@@ -83,8 +83,19 @@ api → application → domain ← ports ← adapters
 
 ### 4.2 개발 명령어
 
-- 구현 진행 중. 명령어는 코드 추가 시점에 본 섹션 갱신
-  <!-- TODO: pyproject.toml/package.json 작성 시 dev/test/lint 명령 추가 -->
+- 패키지·환경 관리자: **uv** (Astral). `brew install uv`로 설치
+- 최초 1회: `uv sync && uv run pre-commit install --install-hooks` (`.venv` 자동 생성 + pre-commit/pre-push 훅 동시 설치). 훅은 `.venv/bin/python` 절대경로를 박아두므로 셸 활성화 불필요
+- lint: `uv run ruff check . && uv run ruff format --check .`
+- test: `uv run pytest`
+- 의존성 추가: `uv add <pkg>` / dev: `uv add --group dev <pkg>`. `uv.lock`은 커밋, `.venv`는 gitignore
+- 훅 우회 금지 — `--no-verify` 사용 시 절대 규칙 위반
+  <!-- TODO: 앱 실행/빌드 명령 추가 (FastAPI uvicorn 등), 프론트 추가 시 npm scripts 병기 -->
+
+### 4.2.1 커밋 훅 정책
+
+- **pre-commit**: ruff lint+format, 시크릿/대용량/병합충돌 검사, `main` 직접 커밋 차단
+- **pre-push**: `pytest` 전체 실행 (느린 테스트 마찰 회피 차원에서 커밋이 아닌 push 시점)
+- 설정: [.pre-commit-config.yaml](../.pre-commit-config.yaml)
 
 ### 4.3 테스트 (TDD 필수)
 
