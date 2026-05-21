@@ -8,6 +8,7 @@
 
 - **시크릿 파일 절대 커밋 금지** — `.env`, `*.key`, `credentials.json` 등. 커밋 전 `git status`로 확인
 - **`main`은 배포(production) 전용** — 모든 개발은 `develop` 브랜치 기준. 기능 브랜치는 `develop`에서 분기, `develop`으로 PR. 배포 시점에만 `develop` → `main` 머지. `main` 직접 push 금지
+- **이슈 단위 브랜치 + 머지 커밋 보존** — 이슈 1건 = 브랜치 1개 (`feat/<issue>-<slug>` / `fix/<issue>-<slug>` 등). `develop` 머지는 반드시 **`--no-ff`** (또는 GitHub PR "Create a merge commit") — squash·rebase merge 금지. 머지 커밋이 이슈 단위 작업 경계를 `develop` 히스토리에 남김
 - **사일런트 에러 실패 금지** — 자막 추출·LLM·임베딩·Qdrant 등 외부 의존 실패 시 명시적 throw + 상태 기록. catch-all로 삼키지 말 것
 - **워크플로우 준수** — 사용자 승인 없는 코드 작성·테스트 없는 구현·hook 우회(`--no-verify`) 금지. 상세: [docs/workflow.md](./docs/workflow.md)
 - **ADR과 코드의 일치 책임** — [docs/adr/](./docs/adr/)의 결정과 어긋나는 변경 시, 코드와 ADR을 같은 PR에서 동시 갱신 (또는 ADR supersede)
@@ -18,7 +19,7 @@
 
 ## 2. 작업 방식 (요약)
 
-- 계획 → 사용자 승인 → 단위별 TDD(Red→Green→Refactor) → 커밋(1단위=1커밋) → PR 초안
+- 이슈 픽 → `develop`에서 브랜치 분기 → 계획 → 사용자 승인 → 단위별 TDD(Red→Green→Refactor) → 커밋(1단위=1커밋) → PR(`develop` 대상) → `--no-ff` 머지
 - 막히거나 결정이 필요하면 즉시 질문. 추측 진행 금지
 - 테스트 실패 3회 반복 시 중단 + 사용자에게 보고
 - 전체 정책: [docs/workflow.md](./docs/workflow.md)
@@ -36,8 +37,9 @@
 | 전체 개요·기술 스택·구조 | [README.md](./README.md) |
 | 도메인 용어집 | [CONTEXT.md](./CONTEXT.md) |
 | Phase 1~7 로드맵·Deferred 목록 | [ROADMAP.md](./ROADMAP.md) |
-| 아키텍처 결정 9건 (Hybrid retrieval / Router-Specialist / Single Qdrant / Cornell 3-field / Eval baseline / Caption-first / Note as Source / Global videos·user notes / Arq) | [docs/adr/](./docs/adr/) |
-| Phase 1 MVP PRD (테스트 정책 포함) | [docs/prd/0001-phase1-text-rag-ask.md](./docs/prd/0001-phase1-text-rag-ask.md) |
+| 아키텍처 결정 9건 | [docs/adr/](./docs/adr/) |
+
+> 명세·다이어그램·PRD는 §3.3 표 참조.
 
 ### 3.2 레이어 책임 경계 (Hexagonal)
 
@@ -82,6 +84,7 @@ api → application → domain ← ports ← adapters
 ### 4.2 개발 명령어
 
 - 구현 진행 중. 명령어는 코드 추가 시점에 본 섹션 갱신
+  <!-- TODO: pyproject.toml/package.json 작성 시 dev/test/lint 명령 추가 -->
 
 ### 4.3 테스트 (TDD 필수)
 
@@ -118,7 +121,7 @@ api → application → domain ← ports ← adapters
 ### 5.2 핵심 데이터 흐름
 
 - **Indexing Pipeline** (Stage 단위 멱등): `transcript_fetch → chapter_split → chunking → chapter_summarize → embedding → qdrant_upsert → bm25_build → note_init (Phase 3) → keyframe_extract (Phase 5) → ocr_vision (Phase 5)`
-- **Ask Graph**: `router_node → retrieve_node → rerank_node → answer_node` (Phase 3: `critic_node` + 재검색 루프 ≤2)
+- **Ask Graph**: `Router → Retrieve → Rerank? → Answer` (Rerank는 조건부, overview Route 우회). Phase 3: `Critic` + 재검색 루프 ≤2. 구현 함수명은 snake_case (§6.2)
 - **Route 분기**: `factual` → caption / `overview` → summary / `visual` → ocr+vision (Phase 5) / `note_recall` → note (Phase 3)
 
 ### 5.3 Phase·일정
@@ -146,7 +149,7 @@ api → application → domain ← ports ← adapters
 ### 6.2 프로젝트 고유 규칙
 
 - **Qdrant 단일 collection**: ADR 0003에 따라 collection 1개 + payload `source` 필드(`caption` / `summary` / `ocr` / `vision` / `note`)로 구분. collection 분리 금지
-- **LangGraph 노드 이름 (PascalCase)**: `Router` / `Specialist` / `Retrieve` / `Rerank` / `Answer` / `Critic`. 노드 간 직접 호출 금지, 엣지로만 전이
+- **LangGraph 노드 명명**: 디자인 명 = **PascalCase** (`Router` / `Specialist` / `Retrieve` / `Rerank` / `Answer` / `Critic`). 구현 함수 명 = **snake_case** (`router_node` / `retrieve_node` / `rerank_node` / `answer_node` / `critic_node`) — Python convention. 문서·다이어그램·논의는 PascalCase 우선, 코드 식별자는 snake_case. 노드 간 직접 호출 금지, 엣지로만 전이
 - **타임스탬프 단위 통일**: 청크 메타·로그·내부 모두 초 단위 정수. UI 표시 시점에만 `[mm:ss]` 포맷팅
 - **임베딩 차원 고정 (Phase 1)**: bge-m3 = 1024. 모델 교체 시 별도 마이그레이션 PR + ADR
 - **Reranker 추상화 유지 (ADR 0001)**: 구체 모델(bge-reranker-v2-m3 / Cohere)에 직접 의존 금지. `Reranker` 포트 경유
