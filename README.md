@@ -138,21 +138,41 @@ Phase 2 PRD에서 EvalRunner·Golden Set 설계 상세화.
 
 ## Development
 
-> 구현 진행 중. 본 섹션은 코드 추가 시 업데이트.
-
 ### Prerequisites
 
 - Python 3.11+
-- Node.js 20+
-- Docker (Postgres·Redis·Qdrant 로컬 컨테이너)
-- Supabase 프로젝트 (Auth · Postgres)
-- OpenAI API key (LLM)
-- Langfuse 계정 (tracing, optional)
+- Docker Desktop (Redis · Qdrant 로컬 컨테이너)
+- [uv](https://docs.astral.sh/uv/) (`brew install uv`)
+- [GitHub CLI](https://cli.github.com/) (`brew install gh`) — GitHub PR 생성에 사용. 최초 1회 `gh auth login`
+
+Phase 1 구현 시 추가로 필요: Supabase 프로젝트 · OpenAI API key · Langfuse 계정(optional) · Node.js 20+ (frontend).
 
 ### Setup
 
 ```bash
-# 추후 추가
+# 1) 클론 후 1회: 가상환경 동기화 + git hooks 설치 (pre-commit + pre-push)
+uv sync
+uv run pre-commit install --install-hooks
+
+# 2) 환경 변수: 템플릿 복사 후 필요한 값 채우기
+#    Phase 1 최소: OPENAI_API_KEY, SUPABASE_* 키
+cp .env.example .env
+
+# 3) 로컬 인프라 기동 (Redis + Qdrant)
+docker compose up -d
+
+# 4) 동작 확인
+uv run pytest
+```
+
+> 커밋 시 pre-commit hook이 ruff · mypy · 시크릿 검사를 자동 실행하고, push 시 pre-push hook이 전체 pytest를 실행합니다. 작업 규약 상세는 [CLAUDE.md](./CLAUDE.md) 참조.
+
+### 일상 명령
+
+```bash
+uv run pytest                                       # 테스트
+uv run ruff check . && uv run ruff format --check . # 린트 + 포맷 검사
+uv run mypy                                         # 타입 체크
 ```
 
 ### Testing (TDD)
