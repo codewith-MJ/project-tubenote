@@ -110,8 +110,9 @@ AgentState = {
 }
 ```
 
-노드: `router_node → retrieve_node → rerank_node? → answer_node`. `rerank_node`는 조건부 — overview Route는 우회.
-Phase 3 추가: `iteration` 필드 + `critic_node` + 조건부 엣지로 `retrieve_node` 재진입.
+노드 (디자인 명 = PascalCase per CLAUDE.md §6.2 / 구현 함수 = snake_case Python convention):
+`Router` (`router_node`) → `Retrieve` (`retrieve_node`) → `Rerank` (`rerank_node`)? → `Answer` (`answer_node`). `Rerank`는 조건부 — overview Route는 우회.
+Phase 3 추가: `iteration` 필드 + `Critic` (`critic_node`) + 조건부 엣지로 `Retrieve` 재진입.
 
 ### Specialist 설정 (Route별)
 
@@ -132,7 +133,7 @@ overview는 Chapter당 summary 1개 → 후보 수가 적고 reranker 효과 미
   - 완료: `200 { video_id, job_id: null, already_indexed: true, already_indexing: false }` (라이브러리 자동 추가)
   - URL 정규화 실패: `400 { error_code: "invalid_url", ... }`
   - 길이 제한 초과: `422 { error_code: "video_too_long", ... }`
-- `GET /jobs/{job_id}` → `{ status: pending|running|completed|failed, stage, stage_index, total_stages, error? }`. `stage_index`는 1-based, `total_stages = 7`.
+- `GET /jobs/{job_id}` → `{ status: pending|running|completed|failed, stage, stage_index, total_stages, error? }`. `stage_index`는 **1-based**. `total_stages = 7`. 초기 상태: `status=pending`일 때 `stage=NULL`, `stage_index=NULL`. Stage 1 진입 시 worker가 `stage="transcript_fetch"`, `stage_index=1`로 set. Stage 완료마다 `stage_index` 증가, 모든 Stage 완료 시 `status=completed, stage_index=7`.
 - `GET /videos/{video_id}` → `{ video_id, title, duration_sec, indexed_at, chapters: [{chapter_index, title, start_sec, end_sec}] }`
 - `GET /videos` (사용자 라이브러리, RLS 적용) → `[ { video_id, title, indexed_at, added_at } ]`
 - `DELETE /videos/{video_id}/library` → `204` (사용자 라이브러리에서만 제거. 글로벌 영상·Chunk는 유지.)

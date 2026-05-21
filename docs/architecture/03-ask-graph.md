@@ -9,7 +9,7 @@
 
 ## 다이어그램 1 — LangGraph 노드 전이 (State Machine)
 
-> 노드 명명: **PascalCase** = CLAUDE.md §6.2 / CONTEXT.md 표준 노드 이름. 괄호 안 `snake_case` = PRD 0001 line 113 implementation function 이름. (두 명세 정합화는 별도 PR)
+> 노드 명명 (CLAUDE.md §6.2 / PRD 0001 line 113 정합화 완료): 디자인 명 = **PascalCase**, 구현 함수 명 = `snake_case` (Python convention). 문서·다이어그램은 PascalCase 우선 표기, 괄호 안 `snake_case`로 구현 식별자 병기.
 
 ```mermaid
 stateDiagram-v2
