@@ -1,0 +1,244 @@
+# C3 — Ask LangGraph + Citation Enforcement
+
+> **목적**: 사용자가 자연어 질문(`Ask`)을 입력했을 때 LangGraph가 Route 분류 → Specialist 서브그래프(retrieve→rerank→answer) → Citation 강제 검증을 거쳐 응답 SSE를 만드는 흐름을 보여주는 다이어그램.
+> **범위**: Phase 1. `note_recall` Route(Phase 3 / ADR 0007), `visual` Route(Phase 5), Critic 노드 + 재검색 루프(Phase 3 / ADR 0005)는 의도적 제외.
+> **명세 의존**: [ADR 0001](../adr/0001-hybrid-retrieval-with-pluggable-reranker.md), [ADR 0002](../adr/0002-langgraph-router-specialist-pattern.md), [CONTEXT.md §Agent](../../CONTEXT.md), [CONTEXT.md §Reference](../../CONTEXT.md)
+> 버전: v0.1 — 2026-05-21
+
+---
+
+## 다이어그램 1 — LangGraph 노드 전이 (State Machine)
+
+> 노드 명명: **PascalCase** = CLAUDE.md §6.2 / CONTEXT.md 표준 노드 이름. 괄호 안 `snake_case` = PRD 0001 line 113 implementation function 이름. (두 명세 정합화는 별도 PR)
+
+```mermaid
+stateDiagram-v2
+  direction TB
+
+  Router: 🧭 Router  (impl: router_node)<br/>키워드 규칙 → LLM 2-class fallback (Phase 1)
+  Retrieve: 🔍 Retrieve  (impl: retrieve_node)<br/>Dense (Qdrant) + Sparse (BM25)<br/>RRF k=60 (baseline)
+  Rerank: 🔀 Rerank  (impl: rerank_node, 조건부)<br/>bge-reranker-v2-m3 (Reranker 포트)
+  Answer: ✍️ Answer  (impl: answer_node)<br/>JSON {answer, citations[]}
+  Validate: 🛡️ AskService.validate<br/>domain.citation (순수 함수)
+  Retry: ♻️ AskService 재호출 (max 1, PRD line 77)
+  NoGround: ❌ no_grounding<br/>SSE event:error
+  Done: ✅ SSE event:done
+
+  [*] --> Router
+  Router --> Retrieve
+  Retrieve --> Rerank: route=factual
+  Retrieve --> Answer: route=overview (rerank 우회)
+  Rerank --> Answer
+  Answer --> Validate
+  Validate --> Done: citations valid
+  Validate --> Retry: citations empty
+  Retry --> Answer: 재호출 (silent)
+  Retry --> NoGround: 재호출 후 still empty
+  Done --> [*]
+  NoGround --> [*]
+
+  note right of Retrieve
+    Route별 파라미터 (PRD 0001 line 116-123):
+    · factual: source=caption, top_K=50 → rerank top_K=5
+    · overview: source=summary, top_K=20 → 3 (rerank off)
+    Router→Retrieve(→Rerank?)→Answer 묶음이
+    ADR 0002 "Specialist" 패턴 (서브그래프 개념)
+  end note
+
+  note right of Validate
+    검증 조건:
+    · citations 배열 non-empty?
+    · anchor_sec ∈ chunk [start_sec, end_sec]?
+    · quote ⊂ chunk.text (또는 segment.text)?
+    Phase 3: Critic 노드 + 재검색 루프 (max 2 iter, ADR 0005)
+  end note
+```
+
+---
+
+## 다이어그램 2 — Ask 시퀀스 (실제 호출 흐름)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as 👤 User
+  participant FE as 🖥️ Frontend
+  participant API as ⚙️ FastAPI (api)
+  participant AS as 🧠 AskService (application)
+  participant G as 🧭 LangGraph (graph)
+  participant Emb as 🔤 bge-m3
+  participant QD as 💾 Qdrant (single collection)
+  participant BM as 🔤 BM25
+  participant RR as 🔀 Reranker (port)
+  participant LLM as 🤖 OpenAI GPT-4o-mini
+  participant DOM as 🧮 domain.citation
+
+  U->>FE: 질문 입력
+  FE->>API: POST /ask {video_id, question}<br/>Accept: text/event-stream
+  API->>AS: ask(video_id, question, user_id)
+  AS->>G: invoke(state)
+
+  rect rgba(255, 243, 205, 0.4)
+    Note over G,LLM: ① Router  (impl: router_node, ADR 0002)
+    G->>G: 키워드 규칙 매칭 시도<br/>(예: "요약"·"전체" → overview)
+    alt 규칙 hit
+      G-->>G: route 결정
+    else fallback
+      G->>LLM: few-shot 2-class 분류 (Phase 1)<br/>※ Phase 3+: +note_recall / Phase 5+: +visual
+      LLM-->>G: route ∈ {factual, overview}
+    end
+  end
+
+  rect rgba(204, 229, 255, 0.4)
+    Note over G,RR: ② Retrieve + Rerank? (impl: retrieve_node + rerank_node, 조건부)
+    G->>Emb: embed(question)
+    Emb-->>G: q_vec(1024d)
+
+    alt route = factual
+      par Dense
+        G->>QD: search(q_vec, filter:{video_id,<br/>source:"caption"}, top_K=50)
+        QD-->>G: caption candidates (payload.segments[] 포함)
+      and Sparse
+        G->>BM: bm25.search(question, video_id, top_K=50)
+        BM-->>G: caption candidates
+      end
+      G->>G: RRF 머지 (k=60, baseline)
+      G->>RR: rerank(question, candidates, top_K=5)
+      RR-->>G: 5 Chunk (정렬)
+    else route = overview
+      G->>QD: search(q_vec, filter:{video_id,<br/>source:"summary"}, top_K=20)
+      QD-->>G: summary candidates (rerank 우회)
+      G->>G: 상위 3 Chunk 선택
+    end
+    Note over G: segments는 Qdrant payload에 embedded — 별도 PG 조회 불필요
+  end
+
+  rect rgba(255, 230, 230, 0.55)
+    Note over G,FE: ③ Answer (스트리밍, 1차 시도)
+    G->>G: 컨텍스트 조립 — Chunk text + segments 메타(caption 시)
+    G->>LLM: JSON schema 강제<br/>{answer, citations:[{anchor_sec, chunk_id, quote}]}<br/>caption Anchor=segment.start_sec / summary Anchor=chapter.start_sec
+    loop 토큰 스트림 (best-effort)
+      LLM-->>G: token
+      G-->>AS: yield delta
+      AS-->>API: SSE event:delta {text}
+      API-->>FE: delta
+    end
+    LLM-->>G: 최종 JSON {answer, citations[]}
+    G-->>AS: 최종 state (answer, citations, route)
+  end
+
+  rect rgba(248, 215, 218, 0.4)
+    Note over AS,DOM: ④ AskService Citation 검증 + 재호출 정책 (PRD 0001 line 77)
+    AS->>DOM: validate(citations, retrieved_chunks)
+    alt 1차 citations valid
+      DOM-->>AS: ok
+      AS-->>API: SSE event:done<br/>{route, citations, latency_ms}
+      API-->>FE: done
+    else 1차 citations empty / anchor·quote 불일치
+      DOM-->>AS: fail
+      Note over AS: AS 책임: 1회 재호출 (silent, non-streaming)
+      AS->>G: invoke(state, stream=false, retry=true)
+      G->>LLM: 재시도 프롬프트 (동일 컨텍스트)
+      LLM-->>G: 재시도 JSON
+      G-->>AS: 재시도 state
+      AS->>DOM: re-validate
+      alt 재시도 ok
+        DOM-->>AS: ok
+        AS-->>API: SSE event:done<br/>{route, citations, latency_ms}
+        API-->>FE: done
+      else 재시도 still empty
+        AS-->>API: SSE event:error<br/>{error_code:"no_grounding", retryable:true}
+        API-->>FE: error
+      end
+    end
+  end
+
+  FE-->>U: 답변 표시 + [mm:ss] Citation 칩 (또는 에러)
+  Note over FE,U: 칩 클릭 → Player.seekTo(anchor_sec)
+```
+
+---
+
+## Citation 강제 — 환각 차단 3단 + 명시적 실패
+
+CONTEXT.md §Reference + PRD 0001 §Cross-cutting 충실 구현.
+
+| 단계 | 동작 | 효과 |
+|---|---|---|
+| ① 컨텍스트 태깅 | Chunk text + caption Source는 payload `segments[]` 메타 포함 주입 | LLM이 응답에 chunk_id·anchor_sec 정확 인용 가능 |
+| ② 출력 스키마 강제 | LLM 호출 JSON schema 강제 `{answer, citations:[{anchor_sec, chunk_id, quote}]}` | answer와 evidence 구조 분리, citations 비면 검증 단계에서 포착 |
+| ③ AskService 후처리 검증 | `domain.citation`(순수 함수)으로 anchor_sec ∈ chunk [start_sec, end_sec], quote ⊂ chunk.text 검증 | 환각 ts·존재하지 않는 인용 차단 |
+
+**실패 경로 (PRD 0001 line 200)**:
+- citations 비면 **1회 재호출**
+- 재호출 후도 citations 비면 SSE `event: error` + `error_code: "no_grounding"` 전송 (retryable:true)
+- Phase 3엔 Critic 노드로 승격하여 재검색 루프 (max 2 iter, ADR 0005 평가 baseline 확정 후)
+
+**Anchor 정밀도 (PRD 0001 line 202)**:
+- caption Source: answer_node가 Chunk payload의 `segments[]` 중 정답 포함 Segment 선택 → `anchor_sec = segment.start_sec`
+- summary Source: `anchor_sec = chapter.start_sec` (Chapter 단위 정밀도)
+
+---
+
+## Specialist 설정 매핑 (PRD 0001 line 116-123)
+
+| Route | 활성 Phase | source 필터 | retrieve top-K | reranker | rerank top-K |
+|---|---|---|---|---|---|
+| `factual` | Phase 1 | `source = caption` | 50 | on (bge-reranker-v2-m3) | 5 |
+| `overview` | Phase 1 | `source = summary` | 20 | **off** (Chapter당 summary 1개 → 후보 적음) | 3 |
+| `note_recall` | Phase 3 | `source = note` | TBD | TBD | TBD |
+| `visual` | Phase 5 | `source ∈ {ocr, vision}` | TBD | TBD | TBD |
+
+→ overview Route는 rerank_node 우회. 운영 파라미터는 application 설정으로 분리 (PRD 0001).
+
+---
+
+## Hybrid Retrieval 상세 (ADR 0001)
+
+| 검색 경로 | 인덱스 | 잘 잡는 것 |
+|---|---|---|
+| Dense | Qdrant (bge-m3 1024d, `source` payload filter) | 의미적 유사 표현, 동의어 |
+| Sparse | BM25 (rank_bm25, in-memory, lazy rebuild from Qdrant) | 고유명사·숫자·코드명 |
+
+**RRF 머지**
+
+```
+score(chunk) = Σ  1 / (k + r_i)     where k = 60 (baseline)
+              i
+```
+
+→ Dense·Sparse 양쪽에서 두루 상위인 Chunk가 가산점. 어느 한쪽 단일 신호는 약화. `k`는 baseline 값으로 Phase 2 Ablation 대상 (ADR 0005).
+
+**Reranker 경계**: `Reranker` 포트 경유 호출. 구체 모델(bge-reranker-v2-m3 / Cohere 등)에 application·graph 레이어가 직접 의존 금지 (CLAUDE.md §6.2 + ADR 0001).
+
+---
+
+## Phase 3 추가 예정 — Critic 루프 (미구현 영역, 참고용)
+
+```mermaid
+flowchart LR
+  Answer --> Critic{Critic<br/>faithfulness 평가}
+  Critic -- pass --> Validate
+  Critic -- fail iter < 2 --> Retrieve
+  Critic -- fail iter ≥ 2 --> Validate
+```
+
+→ ADR 0005 평가 baseline 측정 후 본 다이어그램 갱신 (Phase 3 진입 시).
+
+---
+
+## SPOF · 레이턴시 노트
+
+- **LLM 호출 횟수 (Phase 1)**: Router fallback 0~1회(키워드 규칙 hit 시 0회) + Answer 1~2회 (citations 비면 1회 재호출) = 1~3회
+- **레이턴시 기여**: Embedding(~50ms) + Qdrant(~30ms) + BM25(~10ms) + Reranker factual만(~200ms) + Answer LLM(스트리밍 시작 ~500ms) ≈ 첫 토큰 ~600~800ms 목표 (overview Route는 rerank 우회로 더 빠름)
+- **SPOF**: OpenAI 다운 시 Router LLM fallback·Answer 정지 (단, 키워드 규칙 hit 경로는 Router 정상 동작 — Answer만 차단됨). Phase 3+에서 fallback 모델 검토 — LLMClient 포트 경유로 격리되어 있어 어댑터 교체만 필요
+- **Citation 검증 비용**: 순수 함수, 비용 무시할 수 있음 (factual top_K=5, overview top_K=3)
+
+---
+
+## 변경 이력
+
+| 버전 | 날짜 | 변경 |
+|---|---|---|
+| v0.1 | 2026-05-21 | 초안. Phase 1 한정. PRD 0001 사양 (overview rerank 우회, top_K, no_grounding SSE, Anchor 정밀도, segments payload embedded) 정렬 |
+| v0.2 | 2026-05-21 | C2: 재호출 책임을 LangGraph → AskService로 이전 (PRD line 77 정렬). I3: state diagram을 flat 구조로 재작성 (composite state scope 충돌 회피). I4: 노드 명명 PascalCase 1차 + snake_case implementation hint 병기. C1: BM25 설명 lazy rebuild 통일. M4: Router 2-class 분류를 Phase 1로 명시 |
