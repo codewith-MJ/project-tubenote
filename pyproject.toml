@@ -8,11 +8,14 @@ dev = [
   "pre-commit>=4.0",
   "ruff>=0.8",
   "pytest>=8.0",
+  "mypy>=2.1.0",
+  "pytest-cov>=7.1.0",
 ]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+src = ["apps/api/src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "B", "UP", "SIM", "RUF"]
@@ -22,5 +25,17 @@ ignore = ["E501"]
 quote-style = "double"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["apps/api/tests", "tests"]
 addopts = "-ra --strict-markers"
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+files = ["apps/api/src"]
+
+[tool.coverage.run]
+source = ["apps/api/src/domain", "apps/api/src/application"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
