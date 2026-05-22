@@ -20,7 +20,7 @@ TubeNote는 자막을 의미 단위로 구조화하고, 근거(Citation)를 갖�
 - **Multi-indexing RAG** — 단일 Qdrant collection에 caption·summary Source를 함께 적재. Router가 질의 유형에 따라 분기.
 - **LangGraph Router + Specialist** — `factual` / `overview` Route를 분리해 Source 필터·전략 차별화.
 - **자막 우선 파이프라인** — 수동 자막 우선 사용, 자동생성·없음은 STT 폴백(Phase 5).
-- **사용자 라이브러리** — Supabase Auth (GitHub OAuth), 영상은 글로벌 공유·노트는 사용자별 격리.
+- **사용자 라이브러리** — Supabase Auth (Google OAuth), 영상은 글로벌 공유·노트는 사용자별 격리.
 
 확장 로드맵은 [ROADMAP.md](./ROADMAP.md) 참조.
 
@@ -71,7 +71,7 @@ router_node → retrieve_node → rerank_node → answer_node
 | Retriever | Hybrid (Dense + BM25, RRF) + bge-reranker-v2-m3 | 자막 도메인(고유명사·코드) 대응, reranker 추상화로 Cohere 교체 가능 (ADR 0001) |
 | Agent | LangGraph (Router + Specialist 패턴) | Source별 retrieval 분기 + Routing Eval 분리 (ADR 0002) |
 | DB | Supabase Postgres + RLS | 영상은 글로벌, 노트는 user_id 격리 (ADR 0008) |
-| Auth | Supabase Auth (GitHub OAuth) | RLS 통합으로 boilerplate 최소화 |
+| Auth | Supabase Auth (Google OAuth) | RLS 통합으로 boilerplate 최소화 |
 | Cache / Queue | Upstash Redis | 캐시·세션·Phase 6 Arq broker 통합 (ADR 0009) |
 | LLM (dev) | GPT-4o-mini | 비용 통제, Vision 통합 가능 |
 | LLM (judge, Phase 2) | cross-family 모델 | self-preference bias 방지 |

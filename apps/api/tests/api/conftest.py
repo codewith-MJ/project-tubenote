@@ -1,5 +1,5 @@
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import jwt
@@ -36,6 +36,28 @@ def valid_token() -> str:
 def expired_token() -> str:
     now = int(time.time())
     return _encode({"sub": "user-1", "aud": TEST_AUDIENCE, "iat": now - 7200, "exp": now - 3600})
+
+
+@pytest.fixture
+def token_factory() -> Callable[..., str]:
+    def _make(
+        *,
+        sub: str = "user-1",
+        email: str = "user@example.com",
+        expires_in: int = 3600,
+    ) -> str:
+        now = int(time.time())
+        return _encode(
+            {
+                "sub": sub,
+                "email": email,
+                "aud": TEST_AUDIENCE,
+                "iat": now,
+                "exp": now + expires_in,
+            }
+        )
+
+    return _make
 
 
 @pytest.fixture

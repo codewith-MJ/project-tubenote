@@ -123,7 +123,7 @@ api → application → domain ← ports ← adapters
 | YouTube (yt-dlp) | 자막 수집 | API 키 불필요 | Phase 1 |
 | bge-m3 | 임베딩 (KO+EN, 8K 컨텍스트) | 로컬 모델 | Phase 1 |
 | Qdrant | 벡터 DB | docker, `http://localhost:6333` | Phase 1 |
-| Supabase | Postgres + Auth (GitHub OAuth) + RLS | `.env` Supabase keys | Phase 1 |
+| Supabase | Postgres + Auth (Google OAuth) + RLS | `.env` Supabase keys | Phase 1 |
 | Upstash Redis | 캐시·세션·Arq broker (Phase 6) | `.env` Upstash keys | Phase 1 |
 | Langfuse Cloud | LangGraph·LLM tracing | `.env` Langfuse keys | Phase 2 |
 | Modal.com | GPU 워커 (멀티모달) | `.env` Modal token | Phase 5 |
