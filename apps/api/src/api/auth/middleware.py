@@ -5,7 +5,12 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.types import ASGIApp
 
-from api.auth.jwt_verifier import ExpiredTokenError, InvalidTokenError, verify_jwt
+from api.auth.jwt_verifier import (
+    ExpiredTokenError,
+    InvalidTokenError,
+    JWKSClient,
+    verify_jwt,
+)
 
 PUBLIC_PATHS: frozenset[str] = frozenset({"/health", "/docs", "/openapi.json", "/redoc"})
 
@@ -15,11 +20,11 @@ class AuthGateMiddleware(BaseHTTPMiddleware):
         self,
         app: ASGIApp,
         *,
-        secret: str,
+        jwks_client: JWKSClient,
         audience: str = "authenticated",
     ) -> None:
         super().__init__(app)
-        self._secret = secret
+        self._jwks_client = jwks_client
         self._audience = audience
 
     async def dispatch(
@@ -36,7 +41,11 @@ class AuthGateMiddleware(BaseHTTPMiddleware):
         if header and header.lower().startswith("bearer "):
             token = header.split(" ", 1)[1].strip()
             try:
-                request.state.user = verify_jwt(token, secret=self._secret, audience=self._audience)
+                request.state.user = verify_jwt(
+                    token,
+                    jwks_client=self._jwks_client,
+                    audience=self._audience,
+                )
             except (ExpiredTokenError, InvalidTokenError):
                 request.state.user = None
 

@@ -22,7 +22,6 @@
 |---|---|---|
 | `SUPABASE_URL` | Supabase 프로젝트 URL | Phase 1 |
 | `SUPABASE_ANON_KEY` | Supabase anon 키 (클라이언트 공유 가능) | Phase 1 |
-| `SUPABASE_JWT_SECRET` | JWT 검증 시크릿 (`api/auth/` 미들웨어에서 사용) | Phase 1 |
 | `FRONTEND_ORIGIN` | CORS 허용 origin (기본 `http://localhost:3000`) | Phase 1 |
 | `OPENAI_API_KEY` | LLM 호출 | Phase 1 (도입 시) |
 | `DATABASE_URL` | Supabase Postgres 직접 접속 (Phase 3+) | Phase 3 |

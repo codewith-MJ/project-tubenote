@@ -1,23 +1,45 @@
-from typing import Any
+from typing import Any, Protocol
 
 import jwt
+from jwt import PyJWKClient
 from jwt.exceptions import ExpiredSignatureError, PyJWTError
+
+ALLOWED_ALGORITHMS: list[str] = ["ES256", "RS256"]
 
 
 class InvalidTokenError(Exception):
-    """JWT 서명/형식/audience 오류."""
+    """JWT 서명/형식/audience/알고리즘 오류."""
 
 
 class ExpiredTokenError(Exception):
     """JWT 만료."""
 
 
-def verify_jwt(token: str, *, secret: str, audience: str) -> dict[str, Any]:
+class _SigningKey(Protocol):
+    key: Any
+
+
+class JWKSClient(Protocol):
+    def get_signing_key_from_jwt(self, token: str) -> _SigningKey: ...
+
+
+def build_jwks_client(supabase_url: str) -> PyJWKClient:
+    jwks_uri = f"{supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+    return PyJWKClient(jwks_uri, lifespan=3600)
+
+
+def verify_jwt(
+    token: str,
+    *,
+    jwks_client: JWKSClient,
+    audience: str,
+) -> dict[str, Any]:
     try:
+        signing_key = jwks_client.get_signing_key_from_jwt(token)
         payload: dict[str, Any] = jwt.decode(
             token,
-            secret,
-            algorithms=["HS256"],
+            signing_key.key,
+            algorithms=ALLOWED_ALGORITHMS,
             audience=audience,
             options={
                 "verify_aud": True,
