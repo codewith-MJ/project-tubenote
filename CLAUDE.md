@@ -38,6 +38,8 @@
 | 도메인 용어집 | [CONTEXT.md](./CONTEXT.md) |
 | Phase 1~7 로드맵·Deferred 목록 | [ROADMAP.md](./ROADMAP.md) |
 | 아키텍처 결정 9건 | [docs/adr/](./docs/adr/) |
+| 백엔드(FastAPI) 작업 지침 | [apps/api/CLAUDE.md](./apps/api/CLAUDE.md) |
+| 프론트엔드(Next.js) 작업 지침 | [apps/web/CLAUDE.md](./apps/web/CLAUDE.md) |
 
 > 명세·다이어그램·PRD는 §3.3 표 참조.
 
@@ -89,7 +91,9 @@ api → application → domain ← ports ← adapters
 - test: `uv run pytest`
 - 의존성 추가: `uv add <pkg>` / dev: `uv add --group dev <pkg>`. `uv.lock`은 커밋, `.venv`는 gitignore
 - 훅 우회 금지 — `--no-verify` 사용 시 절대 규칙 위반
-  <!-- TODO: 앱 실행/빌드 명령 추가 (FastAPI uvicorn 등), 프론트 추가 시 npm scripts 병기 -->
+- 앱 실행:
+  - backend: `cd apps/api && uv run uvicorn src.api.main:app --reload --port 8000`
+  - frontend: `cd apps/web && npm run dev` (기본 :3000)
 
 ### 4.2.1 커밋 훅 정책
 
