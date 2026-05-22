@@ -5,6 +5,7 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.136.1",
     "pydantic-settings>=2.14.1",
+    "pyjwt>=2.13.0",
     "uvicorn[standard]>=0.47.0",
 ]
 
