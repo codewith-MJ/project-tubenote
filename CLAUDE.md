@@ -99,6 +99,7 @@ api → application → domain ← ports ← adapters
 
 - **pre-commit**: ruff lint+format, 시크릿/대용량/병합충돌 검사, `main` 직접 커밋 차단
 - **pre-push**: `pytest` 전체 실행 (느린 테스트 마찰 회피 차원에서 커밋이 아닌 push 시점)
+- **훅이 커버하는 검증을 수동 중복 실행 금지** — lint·pytest는 커밋/push 시 훅이 변경 파일 기준으로 자동 실행. `.py` 변경은 pre-commit ruff가 처리하고, toml/설정만 변경하면 ruff 대상이 아니라 스킵됨. PR 체크박스 근거 목적으로 `ruff check .`·`pytest`를 따로 돌리지 말 것 (훅 결과를 근거로 사용)
 - 설정: [.pre-commit-config.yaml](../.pre-commit-config.yaml)
 
 ### 4.3 테스트 (TDD 필수)
