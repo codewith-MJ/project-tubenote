@@ -1,24 +1,20 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
-## Getting Started
+## 개발 서버
 
-First, run the development server:
+`apps/web/.env.example` 를 `.env.local` 로 복사하고 값을 채운다.
+
+| 변수 | 용도 |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon 키 |
+| `NEXT_PUBLIC_API_URL` | backend FastAPI base URL (기본 `http://localhost:8000`) |
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cd apps/web && npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+[http://localhost:3000](http://localhost:3000) 에서 확인한다. 보호 라우트(`/me` 등)는 backend(`:8000`)가 함께 기동돼 있어야 동작하며, backend 실행은 루트 [README](../../README.md) 를 참조한다.
 
 ## Learn More
 
