@@ -92,7 +92,7 @@ api → application → domain ← ports ← adapters
 - 의존성 추가: `uv add <pkg>` / dev: `uv add --group dev <pkg>`. `uv.lock`은 커밋, `.venv`는 gitignore
 - 훅 우회 금지 — `--no-verify` 사용 시 절대 규칙 위반
 - 앱 실행:
-  - backend: `cd apps/api && uv run uvicorn src.api.main:app --reload --port 8000`
+  - backend: `cd apps/api && uv run uvicorn api.main:app --reload --port 8000`
   - frontend: `cd apps/web && npm run dev` (기본 :3000)
 
 ### 4.2.1 커밋 훅 정책
