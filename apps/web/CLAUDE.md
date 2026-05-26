@@ -24,6 +24,9 @@
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 URL (브라우저 노출 OK) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon 키 (RLS 전제로 브라우저 노출 OK) |
 | `NEXT_PUBLIC_API_URL` | backend FastAPI base URL (기본 `http://localhost:8000`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Playwright E2E setup 전용 (테스트 유저 ensure). 서버/Node 런타임에서만 — 클라이언트 노출 금지 |
+| `E2E_TEST_USER_EMAIL` | Playwright E2E 테스트 유저 이메일 |
+| `E2E_TEST_USER_PASSWORD` | Playwright E2E 테스트 유저 비밀번호 |
 
 새 변수 추가 시: `.env.example` 동시 갱신 + 이 표에 한 줄 추가. service role 키·JWT secret 등은 절대 `NEXT_PUBLIC_*` 로 노출 금지
 
