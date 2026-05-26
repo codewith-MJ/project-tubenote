@@ -41,7 +41,6 @@ quote-style = "double"
 [tool.pytest.ini_options]
 testpaths = ["apps/api/tests", "tests"]
 addopts = "-ra --strict-markers"
-pythonpath = ["apps/api/src"]
 
 [tool.mypy]
 strict = true
