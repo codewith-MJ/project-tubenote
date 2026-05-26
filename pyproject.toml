@@ -2,6 +2,12 @@
 name = "tubenote"
 version = "0.1.0"
 requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.136.1",
+    "pydantic-settings>=2.14.1",
+    "pyjwt[crypto]>=2.13.0",
+    "uvicorn[standard]>=0.47.0",
+]
 
 [dependency-groups]
 dev = [
@@ -10,7 +16,15 @@ dev = [
   "pytest>=8.0",
   "mypy>=2.1.0",
   "pytest-cov>=7.1.0",
+  "httpx>=0.28.1",
 ]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["apps/api/src/api"]
 
 [tool.ruff]
 line-length = 100
@@ -27,11 +41,13 @@ quote-style = "double"
 [tool.pytest.ini_options]
 testpaths = ["apps/api/tests", "tests"]
 addopts = "-ra --strict-markers"
+pythonpath = ["apps/api/src"]
 
 [tool.mypy]
 strict = true
 python_version = "3.11"
 files = ["apps/api/src"]
+mypy_path = "apps/api/src"
 
 [tool.coverage.run]
 source = ["apps/api/src/domain", "apps/api/src/application"]

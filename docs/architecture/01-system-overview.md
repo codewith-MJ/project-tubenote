@@ -80,7 +80,7 @@ flowchart LR
     direction TB
     YT["YouTube<br/>caption / metadata"]:::external
     OAI["OpenAI<br/>GPT-4o-mini"]:::external
-    SB["Supabase<br/>Postgres + Auth(GitHub OAuth) + RLS"]:::external
+    SB["Supabase<br/>Postgres + Auth(Google OAuth) + RLS"]:::external
     Up["Upstash Redis<br/>cache · session<br/>(Arq broker, Phase 6)"]:::external
     LF["Langfuse Cloud<br/>(Phase 2)"]:::v1
   end

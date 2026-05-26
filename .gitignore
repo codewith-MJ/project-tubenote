@@ -57,3 +57,11 @@ redis_data/
 
 # Learning notes (개인용, 커밋 안 함)
 docs/learnings/
+
+# Session prompts (개인 세션 메모, 커밋 안 함)
+docs/session-prompts/
+
+# Playwright (apps/web)
+apps/web/.auth/
+apps/web/playwright-report/
+apps/web/test-results/
