@@ -85,6 +85,8 @@ scoring (Recall@K, MRR, Anchor hit rate)·EvalRunner는 Phase 2 PRD에서 정의
 - `SparseIndex.build(video_id, chunks)` / `search(query, video_id, top_k)` (영상별 인덱스, lazy rebuild)
 - `Reranker.rerank(query, candidates, top_k) -> ranked_candidates`
 - `JobStore.create / update_stage / mark_failed / mark_completed / get / find_running_by_video`
+- `VideoStore.get(video_id) -> Video | None / create(video_id, title, duration_sec)` (글로벌 videos 테이블, service_role 로 RLS 우회)
+- `LibraryStore.add(user_id, video_id) / list_by_user(user_id) / remove(user_id, video_id)` (사용자 라이브러리 users_videos)
 
 NoteStore는 Phase 3 PRD에서 정의.
 
