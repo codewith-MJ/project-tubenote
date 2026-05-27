@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     SUPABASE_URL: str
     SUPABASE_ANON_KEY: str
     FRONTEND_ORIGIN: str = "http://localhost:3000"
+    # Postgres 직접 연결(postgres 역할 = RLS 우회). 기본값은 로컬 Supabase(supabase start).
+    # psycopg3 드라이버 명시(+psycopg) — psycopg2 미설치.
+    DATABASE_URL: str = "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres"
 
 
 @lru_cache(maxsize=1)
