@@ -21,3 +21,18 @@ class LibraryItemResponse(BaseModel):
     title: str
     indexed_at: datetime | None  # 미인덱싱 영상도 라이브러리에 보임
     added_at: datetime
+
+
+class ChapterResponse(BaseModel):
+    chapter_index: int
+    title: str
+    start_sec: int
+    end_sec: int
+
+
+class VideoDetailResponse(BaseModel):
+    video_id: str
+    title: str
+    duration_sec: int
+    indexed_at: datetime | None  # 인덱싱 미완료 영상은 null (Phase 1 슬라이스)
+    chapters: list[ChapterResponse]  # 본 슬라이스에선 항상 [] — chapter_split Stage 도입 전

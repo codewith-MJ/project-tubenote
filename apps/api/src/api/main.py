@@ -20,8 +20,9 @@ def create_app() -> FastAPI:
     # SQLAlchemy create_engine 은 lazy(즉시 연결 안 함). 실제 쿼리 시점에 연결.
     engine = create_engine(settings.DATABASE_URL)
     library_store = PostgresLibraryStore(engine)
+    video_store = PostgresVideoStore(engine)
     register_video_service = RegisterVideoService(
-        video_store=PostgresVideoStore(engine),
+        video_store=video_store,
         job_store=PostgresJobStore(engine),
         library_store=library_store,
         transcript_source=YtDlpTranscriptSource(),
@@ -31,6 +32,7 @@ def create_app() -> FastAPI:
     app.state.engine = engine
     app.state.register_video_service = register_video_service
     app.state.library_store = library_store
+    app.state.video_store = video_store
 
     app.add_middleware(
         AuthGateMiddleware,

@@ -16,16 +16,18 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from api.auth.dependencies import get_current_user
-from api.dependencies import get_library_store, get_register_video_service
+from api.dependencies import get_library_store, get_register_video_service, get_video_store
 from api.schemas.videos import (
     LibraryItemResponse,
     RegisterVideoRequest,
     RegisterVideoResponse,
+    VideoDetailResponse,
 )
 from application.register_video_service import RegisterVideoService, VideoTooLongError
 from domain.url_parsing import InvalidYouTubeUrlError
 from ports.library_store import LibraryStore
 from ports.transcript_source import MetadataUnavailableError
+from ports.video_store import VideoStore
 
 router = APIRouter()
 
@@ -77,6 +79,28 @@ def register_video(
         job_id=result.job_id,
         already_indexed=result.already_indexed,
         already_indexing=result.already_indexing,
+    )
+
+
+@router.get("/videos/{video_id}", response_model=VideoDetailResponse)
+def get_video_detail(
+    video_id: str,
+    user: Annotated[dict[str, Any], Depends(get_current_user)],
+    video_store: Annotated[VideoStore, Depends(get_video_store)],
+) -> VideoDetailResponse:
+    video = video_store.get(video_id)
+    if video is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=_error_detail("video_not_found", "Video not found."),
+        )
+    # chapters 는 chapter_split Stage(#5 이후) 도입 전까지 빈 배열로 응답.
+    return VideoDetailResponse(
+        video_id=video.video_id,
+        title=video.title,
+        duration_sec=video.duration_sec,
+        indexed_at=video.indexed_at,
+        chapters=[],
     )
 
 

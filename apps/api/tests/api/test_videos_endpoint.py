@@ -13,12 +13,13 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from api.dependencies import get_library_store, get_register_video_service
+from api.dependencies import get_library_store, get_register_video_service, get_video_store
 from api.main import create_app
 from application.register_video_service import RegisterResult, VideoTooLongError
 from domain.url_parsing import InvalidYouTubeUrlError
 from ports.library_store import LibraryItem
 from ports.transcript_source import MetadataUnavailableError
+from ports.video_store import Video
 
 VIDEO_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -277,3 +278,91 @@ def test_list_library_requires_auth() -> None:
     assert res.status_code == 401
     assert res.json()["detail"]["error_code"] == "auth_required"
     assert library.calls == []
+
+
+# --- GET /videos/{video_id} -------------------------------------------------
+
+
+class FakeVideoStore:
+    """VideoStore 테스트 더블 — get 만 사용. create 는 본 라우터에서 미호출."""
+
+    def __init__(self, videos: dict[str, Video]) -> None:
+        self._videos = videos
+        self.calls: list[str] = []
+
+    def get(self, video_id: str) -> Video | None:
+        self.calls.append(video_id)
+        return self._videos.get(video_id)
+
+    def create(  # pragma: no cover - 미사용
+        self, video_id: str, title: str, duration_sec: int
+    ) -> None:
+        raise NotImplementedError
+
+
+def _build_detail_client(store: FakeVideoStore) -> TestClient:
+    app = create_app()
+    app.dependency_overrides[get_video_store] = lambda: store
+    return TestClient(app)
+
+
+def test_get_video_detail_returns_metadata_with_indexed_at(
+    token_factory: Callable[..., str],
+) -> None:
+    indexed = datetime(2026, 5, 28, 10, 5, tzinfo=UTC)
+    store = FakeVideoStore(
+        {VIDEO_ID: Video(video_id=VIDEO_ID, title="제목", duration_sec=600, indexed_at=indexed)}
+    )
+    client = _build_detail_client(store)
+
+    res = client.get(f"/videos/{VIDEO_ID}", headers=_auth(token_factory()))
+
+    assert res.status_code == 200
+    assert res.json() == {
+        "video_id": VIDEO_ID,
+        "title": "제목",
+        "duration_sec": 600,
+        "indexed_at": "2026-05-28T10:05:00Z",
+        "chapters": [],
+    }
+    assert store.calls == [VIDEO_ID]
+
+
+def test_get_video_detail_allows_null_indexed_at_and_empty_chapters(
+    token_factory: Callable[..., str],
+) -> None:
+    """본 슬라이스에선 indexed_at null + chapters: [] 가 정상 응답(이슈 #4 acceptance)."""
+    store = FakeVideoStore(
+        {VIDEO_ID: Video(video_id=VIDEO_ID, title="대기", duration_sec=1200, indexed_at=None)}
+    )
+    client = _build_detail_client(store)
+
+    res = client.get(f"/videos/{VIDEO_ID}", headers=_auth(token_factory()))
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["indexed_at"] is None
+    assert body["chapters"] == []
+
+
+def test_get_video_detail_returns_404_when_missing(
+    token_factory: Callable[..., str],
+) -> None:
+    store = FakeVideoStore({})
+    client = _build_detail_client(store)
+
+    res = client.get(f"/videos/{VIDEO_ID}", headers=_auth(token_factory()))
+
+    assert res.status_code == 404
+    assert res.json()["detail"]["error_code"] == "video_not_found"
+
+
+def test_get_video_detail_requires_auth() -> None:
+    store = FakeVideoStore({})
+    client = _build_detail_client(store)
+
+    res = client.get(f"/videos/{VIDEO_ID}")
+
+    assert res.status_code == 401
+    assert res.json()["detail"]["error_code"] == "auth_required"
+    assert store.calls == []
