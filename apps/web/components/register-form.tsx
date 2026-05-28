@@ -1,34 +1,102 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { mapApiError } from "@/lib/api/error-messages";
+import { registerVideo } from "@/lib/api/videos";
+import { useLibraryContext } from "@/lib/hooks/library-context";
+import { useSession } from "@/lib/hooks/use-session";
+import { createClient } from "@/lib/supabase/client";
 
 export function RegisterForm() {
+  const router = useRouter();
+  const { session } = useSession();
+  const { refetch } = useLibraryContext();
   const [url, setUrl] = useState<string>("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    // W3에서 registerVideo 연결
+    if (isSubmitting) return;
+
+    setIsSubmitting(true);
+    setErrorMessage(null);
+
+    const token = session?.access_token;
+    if (!token) {
+      setErrorMessage("다시 로그인이 필요해요.");
+      setIsSubmitting(false);
+      return;
+    }
+
+    try {
+      const result = await registerVideo(token, url);
+      if (result.status === 200) {
+        toast.success("노트를 가져왔어요", {
+          description: "이미 분석이 끝난 영상이라 바로 질문해볼 수 있어요.",
+        });
+      } else {
+        toast.success("노트를 시작했어요");
+      }
+      setUrl("");
+      await refetch();
+    } catch (err) {
+      const mapped = mapApiError(err);
+      setErrorMessage(mapped.message);
+      if (mapped.action === "redirect-login") {
+        const supabase = createClient();
+        await supabase.auth.signOut();
+        router.replace("/login");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
+  const isDisabled = isSubmitting || url.trim().length === 0;
+
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="bg-card border-border flex w-full items-center gap-2 rounded-full border p-1.5 shadow-sm"
-    >
-      <input
-        type="url"
-        name="url"
-        placeholder="https://youtube.com/..."
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-        className="text-foreground placeholder:text-muted-foreground flex-1 bg-transparent px-3 py-2 text-sm outline-none"
-        aria-label="유튜브 URL"
-      />
-      <Button type="submit" disabled className="rounded-full">
-        노트 만들기
-      </Button>
-    </form>
+    <div className="w-full">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="bg-card border-border flex w-full items-center gap-2 rounded-full border p-1.5 shadow-sm"
+      >
+        <input
+          type="url"
+          name="url"
+          placeholder="https://youtube.com/..."
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          disabled={isSubmitting}
+          className="text-foreground placeholder:text-muted-foreground flex-1 bg-transparent px-3 py-2 text-sm outline-none disabled:opacity-60"
+          aria-label="유튜브 URL"
+        />
+        <Button type="submit" disabled={isDisabled} className="rounded-full">
+          {isSubmitting ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              만드는 중...
+            </>
+          ) : (
+            "노트 만들기"
+          )}
+        </Button>
+      </form>
+      {errorMessage && (
+        <p
+          role="alert"
+          aria-live="polite"
+          className="text-destructive mt-2 px-3 text-xs"
+        >
+          {errorMessage}
+        </p>
+      )}
+    </div>
   );
 }

@@ -22,8 +22,8 @@ vi.mock("next/navigation", () => ({
 const useLibraryMock = vi.fn();
 const useSidebarStateMock = vi.fn();
 
-vi.mock("@/lib/hooks/use-library", () => ({
-  useLibrary: () => useLibraryMock(),
+vi.mock("@/lib/hooks/library-context", () => ({
+  useLibraryContext: () => useLibraryMock(),
 }));
 
 vi.mock("@/lib/hooks/use-sidebar-state", () => ({

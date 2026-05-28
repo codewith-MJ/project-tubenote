@@ -4,7 +4,8 @@ import { usePathname } from "next/navigation";
 
 import { SidebarItem } from "@/components/sidebar-item";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useLibrary } from "@/lib/hooks/use-library";
+import type { LibraryItem } from "@/lib/api/videos";
+import { useLibraryContext } from "@/lib/hooks/library-context";
 import { useSidebarState } from "@/lib/hooks/use-sidebar-state";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +13,7 @@ const SIDEBAR_WIDTH_PX = 256;
 
 export function AppSidebar() {
   const { isOpen, isMobile, close } = useSidebarState();
-  const { items, isLoading, error } = useLibrary();
+  const { items, isLoading, error } = useLibraryContext();
   const pathname = usePathname();
 
   const selectedVideoId = pathname?.startsWith("/videos/")
@@ -70,7 +71,7 @@ export function AppSidebar() {
 }
 
 type SidebarContentProps = {
-  items: ReturnType<typeof useLibrary>["items"];
+  items: LibraryItem[];
   isLoading: boolean;
   hasError: boolean;
   selectedVideoId: string | undefined;
