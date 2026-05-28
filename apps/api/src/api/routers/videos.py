@@ -1,0 +1,75 @@
+"""POST /videos — URL 등록 + 3-state 응답 + 도메인 예외 HTTP 매핑.
+
+서비스 결과 플래그(already_indexed·already_indexing) → status code 분기:
+  - already_indexed=True            → 200 (이미 인덱싱 완료, job_id null)
+  - already_indexing=True           → 202 (진행 중 job 공유)
+  - 둘 다 False                     → 201 (신규)
+
+도메인 예외 → status code:
+  - InvalidYouTubeUrlError          → 400 invalid_url
+  - VideoTooLongError               → 422 video_too_long
+  - MetadataUnavailableError        → 422 metadata_unavailable (라이브·예정 등)
+"""
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+
+from api.auth.dependencies import get_current_user
+from api.dependencies import get_register_video_service
+from api.schemas.videos import RegisterVideoRequest, RegisterVideoResponse
+from application.register_video_service import RegisterVideoService, VideoTooLongError
+from domain.url_parsing import InvalidYouTubeUrlError
+from ports.transcript_source import MetadataUnavailableError
+
+router = APIRouter()
+
+
+def _error_detail(code: str, message: str) -> dict[str, Any]:
+    return {"error_code": code, "message": message, "retryable": False}
+
+
+@router.post("/videos", response_model=RegisterVideoResponse)
+def register_video(
+    body: RegisterVideoRequest,
+    response: Response,
+    user: Annotated[dict[str, Any], Depends(get_current_user)],
+    service: Annotated[RegisterVideoService, Depends(get_register_video_service)],
+) -> RegisterVideoResponse:
+    try:
+        result = service.register(user["sub"], body.url)
+    except InvalidYouTubeUrlError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=_error_detail("invalid_url", "Invalid YouTube URL."),
+        ) from exc
+    except VideoTooLongError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=_error_detail(
+                "video_too_long",
+                f"Video duration {exc.duration_sec}s exceeds the 90-minute limit.",
+            ),
+        ) from exc
+    except MetadataUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=_error_detail(
+                "metadata_unavailable",
+                "Video metadata is unavailable (live or upcoming streams are not supported).",
+            ),
+        ) from exc
+
+    if result.already_indexed:
+        response.status_code = status.HTTP_200_OK
+    elif result.already_indexing:
+        response.status_code = status.HTTP_202_ACCEPTED
+    else:
+        response.status_code = status.HTTP_201_CREATED
+
+    return RegisterVideoResponse(
+        video_id=result.video_id,
+        job_id=result.job_id,
+        already_indexed=result.already_indexed,
+        already_indexing=result.already_indexing,
+    )
