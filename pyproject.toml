@@ -9,6 +9,7 @@ dependencies = [
     "pyjwt[crypto]>=2.13.0",
     "sqlalchemy>=2.0.50",
     "uvicorn[standard]>=0.47.0",
+    "yt-dlp>=2026.3.17",
 ]
 
 [dependency-groups]
@@ -49,6 +50,12 @@ strict = true
 python_version = "3.11"
 files = ["apps/api/src"]
 mypy_path = "apps/api/src"
+
+# yt-dlp 는 공식 타입 스텁을 제공하지 않으므로 import 단계에서만 타입 검사를 면제한다.
+# 어댑터 내부에서 dict[str, Any] 로 명시 캐스팅해 외부 Any 전파를 막는다.
+[[tool.mypy.overrides]]
+module = ["yt_dlp", "yt_dlp.*"]
+ignore_missing_imports = true
 
 [tool.coverage.run]
 source = ["apps/api/src/domain", "apps/api/src/application"]
