@@ -19,16 +19,18 @@ def create_app() -> FastAPI:
     jwks_client = build_jwks_client(settings.SUPABASE_URL)
     # SQLAlchemy create_engine 은 lazy(즉시 연결 안 함). 실제 쿼리 시점에 연결.
     engine = create_engine(settings.DATABASE_URL)
+    library_store = PostgresLibraryStore(engine)
     register_video_service = RegisterVideoService(
         video_store=PostgresVideoStore(engine),
         job_store=PostgresJobStore(engine),
-        library_store=PostgresLibraryStore(engine),
+        library_store=library_store,
         transcript_source=YtDlpTranscriptSource(),
     )
 
     app = FastAPI(title="TubeNote API")
     app.state.engine = engine
     app.state.register_video_service = register_video_service
+    app.state.library_store = library_store
 
     app.add_middleware(
         AuthGateMiddleware,

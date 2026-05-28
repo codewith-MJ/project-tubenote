@@ -16,10 +16,15 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from api.auth.dependencies import get_current_user
-from api.dependencies import get_register_video_service
-from api.schemas.videos import RegisterVideoRequest, RegisterVideoResponse
+from api.dependencies import get_library_store, get_register_video_service
+from api.schemas.videos import (
+    LibraryItemResponse,
+    RegisterVideoRequest,
+    RegisterVideoResponse,
+)
 from application.register_video_service import RegisterVideoService, VideoTooLongError
 from domain.url_parsing import InvalidYouTubeUrlError
+from ports.library_store import LibraryStore
 from ports.transcript_source import MetadataUnavailableError
 
 router = APIRouter()
@@ -73,3 +78,20 @@ def register_video(
         already_indexed=result.already_indexed,
         already_indexing=result.already_indexing,
     )
+
+
+@router.get("/videos", response_model=list[LibraryItemResponse])
+def list_library(
+    user: Annotated[dict[str, Any], Depends(get_current_user)],
+    library: Annotated[LibraryStore, Depends(get_library_store)],
+) -> list[LibraryItemResponse]:
+    items = library.list_for_user(user["sub"])
+    return [
+        LibraryItemResponse(
+            video_id=item.video_id,
+            title=item.title,
+            indexed_at=item.indexed_at,
+            added_at=item.added_at,
+        )
+        for item in items
+    ]

@@ -65,6 +65,58 @@ def test_library_add_is_idempotent(db_engine: Engine, make_user: Callable[[], st
     assert count == 1
 
 
+def test_library_list_returns_empty_for_user_with_no_videos(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    assert PostgresLibraryStore(db_engine).list_for_user(make_user()) == []
+
+
+def test_library_list_returns_only_caller_rows_joined_with_video_meta(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """사용자 격리(다른 사용자 row 비노출) + videos join(title·indexed_at 동반) 검증."""
+    me = make_user()
+    other = make_user()
+    videos = PostgresVideoStore(db_engine)
+    videos.create("vid_mine_aaa", "내 영상", 600)
+    videos.create("vid_other_bb", "남의 영상", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(me, "vid_mine_aaa")
+    library.add(other, "vid_other_bb")
+
+    items = library.list_for_user(me)
+
+    assert len(items) == 1
+    assert items[0].video_id == "vid_mine_aaa"
+    assert items[0].title == "내 영상"
+    assert items[0].indexed_at is None  # 미인덱싱이어도 라이브러리엔 보임
+    assert items[0].added_at is not None
+
+
+def test_library_list_orders_by_added_at_desc(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    user_id = make_user()
+    videos = PostgresVideoStore(db_engine)
+    videos.create("vid_first_aa", "먼저 담은 영상", 600)
+    videos.create("vid_second_a", "나중에 담은 영상", 600)
+    library = PostgresLibraryStore(db_engine)
+    # added_at default=now() 이므로 명시적으로 시간차를 둔 row 를 직접 insert (now() 충돌 회피).
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "insert into users_videos (user_id, video_id, added_at) values "
+                "(:uid, 'vid_first_aa', now() - interval '1 hour'),"
+                "(:uid, 'vid_second_a', now())"
+            ),
+            {"uid": user_id},
+        )
+
+    items = library.list_for_user(user_id)
+
+    assert [item.video_id for item in items] == ["vid_second_a", "vid_first_aa"]
+
+
 # --- JobStore ---------------------------------------------------------------
 
 
