@@ -1,0 +1,76 @@
+import { renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "@/lib/api/errors";
+import * as videosApi from "@/lib/api/videos";
+import { useVideoDetail } from "@/lib/hooks/use-video-detail";
+
+const useSessionMock = vi.fn();
+vi.mock("@/lib/hooks/use-session", () => ({
+  useSession: () => useSessionMock(),
+}));
+
+const sample: videosApi.VideoDetail = {
+  video_id: "abc",
+  title: "샘플",
+  duration_sec: 120,
+  indexed_at: null,
+  chapters: [],
+};
+
+beforeEach(() => {
+  useSessionMock.mockReturnValue({
+    session: { access_token: "tok" },
+    user: null,
+    isLoading: false,
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
+
+describe("useVideoDetail", () => {
+  it("세션 로딩 중이면 isLoading=true", () => {
+    useSessionMock.mockReturnValue({
+      session: null,
+      user: null,
+      isLoading: true,
+    });
+    const spy = vi.spyOn(videosApi, "getVideoDetail").mockResolvedValue(sample);
+    const { result } = renderHook(() => useVideoDetail("abc"));
+    expect(result.current.isLoading).toBe(true);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("정상 fetch → video 세팅", async () => {
+    vi.spyOn(videosApi, "getVideoDetail").mockResolvedValue(sample);
+    const { result } = renderHook(() => useVideoDetail("abc"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.video).toEqual(sample);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("404 → ApiError 보존", async () => {
+    const err = new ApiError(404, "video_not_found", "not found", false, "");
+    vi.spyOn(videosApi, "getVideoDetail").mockRejectedValue(err);
+    const { result } = renderHook(() => useVideoDetail("abc"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.error).toBe(err);
+    expect(result.current.video).toBeNull();
+  });
+
+  it("videoId 변경 시 refetch", async () => {
+    const spy = vi
+      .spyOn(videosApi, "getVideoDetail")
+      .mockImplementation(async (_t, id) => ({ ...sample, video_id: id }));
+    const { result, rerender } = renderHook(({ id }) => useVideoDetail(id), {
+      initialProps: { id: "abc" },
+    });
+    await waitFor(() => expect(result.current.video?.video_id).toBe("abc"));
+    rerender({ id: "xyz" });
+    await waitFor(() => expect(result.current.video?.video_id).toBe("xyz"));
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+});

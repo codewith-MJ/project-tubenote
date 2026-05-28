@@ -9,14 +9,20 @@ vi.mock("next/link", () => ({
   default: ({
     children,
     href,
+    ...rest
   }: {
     children: React.ReactNode;
     href: string;
-  }) => <a href={href}>{children}</a>,
+  } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
+let mockPathname = "/";
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/",
+  usePathname: () => mockPathname,
 }));
 
 const useLibraryMock = vi.fn();
@@ -44,6 +50,7 @@ function setLib(
 }
 
 beforeEach(() => {
+  mockPathname = "/";
   useSidebarStateMock.mockReturnValue({
     isOpen: true,
     isMobile: false,
@@ -98,6 +105,33 @@ describe("AppSidebar", () => {
     setLib([], false, { message: "x" } as ApiError);
     render(<AppSidebar />);
     expect(screen.getByText("목록을 불러오지 못했어요.")).toBeInTheDocument();
+  });
+
+  it("/videos/{id} 경로면 해당 항목 aria-current=page", () => {
+    mockPathname = "/videos/b";
+    setLib(
+      [
+        {
+          video_id: "a",
+          title: "A",
+          indexed_at: "2026-05-28",
+          added_at: "2026-05-28",
+        },
+        {
+          video_id: "b",
+          title: "B",
+          indexed_at: "2026-05-28",
+          added_at: "2026-05-28",
+        },
+      ],
+      false,
+    );
+    render(<AppSidebar />);
+    const links = screen.getAllByRole("link");
+    const aLink = links.find((l) => l.getAttribute("href") === "/videos/a");
+    const bLink = links.find((l) => l.getAttribute("href") === "/videos/b");
+    expect(bLink).toHaveAttribute("aria-current", "page");
+    expect(aLink).not.toHaveAttribute("aria-current");
   });
 
   it("isOpen=false면 콘텐츠 미렌더 (desktop)", () => {
