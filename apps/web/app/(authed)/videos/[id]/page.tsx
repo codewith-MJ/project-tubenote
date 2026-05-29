@@ -1,0 +1,92 @@
+"use client";
+
+import { Loader2 } from "lucide-react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+
+import { AskPlaceholder } from "@/components/ask-placeholder";
+import { ChapterPlaceholder } from "@/components/chapter-placeholder";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { mapApiError } from "@/lib/api/error-messages";
+import { formatDuration } from "@/lib/format";
+import { useVideoDetail } from "@/lib/hooks/use-video-detail";
+
+export default function VideoDetailPage() {
+  const params = useParams<{ id: string }>();
+  const videoId = params?.id ?? "";
+  const { video, isLoading, error } = useVideoDetail(videoId);
+
+  return (
+    <section className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
+      {isLoading && <DetailSkeleton />}
+
+      {!isLoading && error?.errorCode === "video_not_found" && (
+        <div className="flex flex-col items-center gap-3 py-16 text-center">
+          <p className="text-lg font-semibold">노트를 찾을 수 없어요</p>
+          <Link
+            href="/"
+            className="text-brand-red text-sm underline-offset-4 hover:underline"
+          >
+            홈으로 돌아가기
+          </Link>
+        </div>
+      )}
+
+      {!isLoading && error && error.errorCode !== "video_not_found" && (
+        <p role="alert" className="text-destructive py-16 text-center text-sm">
+          {mapApiError(error).message}
+        </p>
+      )}
+
+      {!isLoading && !error && video && (
+        <div className="flex flex-col gap-6">
+          <iframe
+            title={video.title}
+            src={`https://www.youtube-nocookie.com/embed/${video.video_id}`}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+            loading="lazy"
+            className="aspect-video w-full rounded-lg border"
+          />
+
+          <div className="space-y-2">
+            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+              {video.title}
+            </h1>
+            <div className="text-muted-foreground flex items-center gap-2 text-sm">
+              <span>{formatDuration(video.duration_sec)}</span>
+              {video.indexed_at === null && (
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-amber-300 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-400"
+                >
+                  <Loader2 className="size-2.5 animate-spin" aria-hidden="true" />
+                  준비 중
+                </Badge>
+              )}
+            </div>
+          </div>
+
+          <ChapterPlaceholder />
+          <AskPlaceholder />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="flex flex-col gap-6" aria-label="로딩 중">
+      <Skeleton className="aspect-video w-full rounded-lg" />
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-3/4" />
+        <Skeleton className="h-4 w-32" />
+      </div>
+      <Skeleton className="h-20 w-full rounded-lg" />
+      <Skeleton className="h-20 w-full rounded-lg" />
+    </div>
+  );
+}

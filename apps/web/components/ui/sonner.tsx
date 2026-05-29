@@ -11,6 +11,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      closeButton
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />
@@ -38,7 +39,20 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }
       toastOptions={{
         classNames: {
-          toast: "cn-toast",
+          toast:
+            "cn-toast group-[.toaster]:bg-popover group-[.toaster]:text-popover-foreground " +
+            "group-[.toaster]:border-border group-[.toaster]:shadow-lg " +
+            "group-[.toaster]:rounded-lg group-[.toaster]:p-4",
+          title: "text-sm font-semibold leading-tight",
+          description: "text-muted-foreground text-xs mt-1 leading-relaxed",
+          icon: "text-foreground/70",
+          actionButton:
+            "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
+          cancelButton:
+            "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
+          closeButton:
+            "group-[.toast]:bg-popover group-[.toast]:border-border " +
+            "group-[.toast]:text-muted-foreground group-[.toast]:hover:text-foreground",
         },
       }}
       {...props}
