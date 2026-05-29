@@ -26,6 +26,17 @@ class Chapter:
 
 
 @dataclass(frozen=True)
+class ChapterBoundary:
+    """Chapter 시작 지점 1개 (제목 + 시작초). end_sec·chapter_index 는 아직 미정.
+
+    LLM 분할 결과·기타 출처를 chapters_from_boundaries 로 모으기 위한 중간 값.
+    """
+
+    title: str
+    start_sec: int
+
+
+@dataclass(frozen=True)
 class Chunk:
     """검색·임베딩 단위. Segment N개를 시간 윈도우로 묶은 것.
 
