@@ -22,7 +22,7 @@ Golden Set 영상 3×10 → 5×30 확장, Langfuse 트레이싱, Retrieval/Gener
 Chapter 분할 정교화, Note 자동 생성·누적, Note RAG 인덱스 포함, Importance ★, Search(BM25 재사용), Critic 노드.
 
 ### Phase 4 — UI Polish
-재생 위치 추적, 목차·노트 양방향 하이라이트, Note 인라인 편집, 라이브러리 화면.
+재생 위치 추적, 목차·노트 양방향 하이라이트, native Marker 기반 영상 챕터 네비게이션, Note 인라인 편집, 라이브러리 화면.
 
 ### Phase 5 — Multimodal
 자막 품질 분기, faster-whisper 폴백, ffmpeg scene-change, OCR, Vision caption, 멀티모달 인덱스 통합, 평가 재실행.

@@ -67,7 +67,7 @@ scoring (Recall@K, MRR, Anchor hit rate)·EvalRunner는 Phase 2 PRD에서 정의
 
   Stage 목록:
   1. `transcript_fetch` — TranscriptSource 호출, 자막 종류 판별. 자막 완전 없음(`kind: none`)이면 Job 실패(`no_transcript`). 자동생성 자막(`kind: auto-generated`)은 Phase 1에서 그대로 사용(정확도 한계는 알려진 약점, Phase 5 STT 폴백으로 해소).
-  2. `chapter_split` — Chapter 분할. YouTube native chapter → LLMClient semantic 분할 → 시간 윈도우(10분) fallback. 결과를 `chapters` 테이블에 upsert.
+  2. `chapter_split` — Chapter 분할. 자막을 LLMClient에 넘겨 의미 단위로 분할(구조화 출력). 결과를 `chapters` 테이블에 upsert. LLM 호출 실패·빈 결과는 명시적 에러(`chapter_split` 실패)로 throw — 무작정 시간 윈도우로 가르는 fallback은 두지 않는다.
   3. `chunking` — Segment[] + Chapter[] → Chunk[]. 결정적 chunk_id 생성.
   4. `chapter_summarize` — Chapter별 요약 텍스트 생성(LLMClient) → `source: summary` Chunk 1개씩 추가. `overview` Route의 검색 대상이 됨.
   5. `embedding` — Embedder로 모든 Chunk 임베딩.
@@ -79,7 +79,7 @@ scoring (Recall@K, MRR, Anchor hit rate)·EvalRunner는 Phase 2 PRD에서 정의
 ### Ports (Interfaces)
 
 - `TranscriptSource.fetch(video_id) -> { segments, kind: manual | auto-generated | none, title, duration_sec, native_chapters? }`
-- `LLMClient.complete(messages, schema=None, stream=False) -> string | dict | AsyncIterator` (구조화 출력 + 스트리밍 지원)
+- `LLMClient.complete(messages, schema=None) -> str | BaseModel` (구조화 출력: `schema` 지정 시 해당 모델 인스턴스, 미지정 시 텍스트). 스트리밍은 Ask SSE 단위에서 추가 예정.
 - `Embedder.embed(texts: list[str]) -> list[Vector]`
 - `VectorStore.upsert(collection, points)` / `search(query_vector, filters, top_k)`
 - `SparseIndex.build(video_id, chunks)` / `search(query, video_id, top_k)` (영상별 인덱스, lazy rebuild)
