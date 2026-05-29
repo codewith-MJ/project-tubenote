@@ -45,9 +45,9 @@ sequenceDiagram
 
   rect rgba(212, 237, 218, 0.4)
     Note over W,YT: ① transcript_fetch  (Caption-first, ADR 0006)
-    W->>YT: yt-dlp 자막 + 메타 (kind, title, duration, native_chapters?)
+    W->>YT: yt-dlp 자막 + 메타 (kind, title, duration)
     alt kind ∈ {manual, auto-generated}
-      YT-->>W: Segment[] (메모리 보관, 다음 Stage로 전달)<br/>+ native_chapters? + title/duration
+      YT-->>W: Segment[] (메모리 보관, 다음 Stage로 전달)<br/>+ title/duration
       W->>PG: UPDATE videos SET title, duration_sec
     else kind = none
       W->>JS: Stage failed, error_code="no_transcript"
@@ -56,14 +56,11 @@ sequenceDiagram
   end
 
   rect rgba(255, 243, 205, 0.4)
-    Note over W,LLM: ② chapter_split (3-tier fallback)
-    alt native_chapters 있음
-      W->>W: yt-dlp 결과 사용
-    else LLM 분할
-      W->>LLM: chapter_split 프롬프트 (semantic 분할)
-      LLM-->>W: Chapter 경계
-    else 둘 다 실패
-      W->>W: 10분 윈도우 fallback
+    Note over W,LLM: ② chapter_split (LLM 의미 분할만, ADR 0011)
+    W->>LLM: chapter_split 프롬프트 (semantic 분할)
+    LLM-->>W: Chapter 경계 (title, start_sec)
+    alt 빈 결과 / LLM 호출 실패
+      W->>JS: Stage failed (NoChaptersError, fallback 없음)
     end
     W->>PG: UPSERT chapters (chapter_id, chapter_index,<br/>title, start_sec, end_sec)<br/>UNIQUE (video_id, chapter_index)
   end
@@ -125,8 +122,8 @@ sequenceDiagram
 
 | # | Stage | 출력 | 영속 위치 | 멱등 키 | 실패 정책 |
 |---|---|---|---|---|---|
-| ① | `transcript_fetch` | `Segment[]`, `kind`, title, duration, native_chapters? | videos.title/duration_sec UPDATE. Segment[]는 메모리 (이후 Chunk payload로 흡수) | yt-dlp 결정성 | `kind=none` → Job failed, `error_code=no_transcript` (Phase 5 STT fallback) |
-| ② | `chapter_split` | Chapter 경계 | `chapters` UPSERT (UNIQUE (video_id, chapter_index)) | (video_id, chapter_index) | native → LLM → 10분 윈도우 3-tier. 모두 실패 시에도 Job 계속 |
+| ① | `transcript_fetch` | `Segment[]`, `kind`, title, duration | videos.title/duration_sec UPDATE. Segment[]는 메모리 (이후 Chunk payload로 흡수) | yt-dlp 결정성 | `kind=none` → Job failed, `error_code=no_transcript` (Phase 5 STT fallback) |
+| ② | `chapter_split` | Chapter 경계 | `chapters` UPSERT (UNIQUE (video_id, chapter_index)) | (video_id, chapter_index) | LLM 의미 분할만 (ADR 0011). 빈 결과·LLM 실패 → Job `failed` (fallback 없음) |
 | ③ | `chunking` | caption `Chunk[]` (in-memory) | 별도 테이블 없음. Qdrant payload가 source of truth | 결정적 `chunk_id = {video_id}:caption:{chapter_index}:{offset}` | 입력 segments 0개 → 명시적 throw |
 | ④ | `chapter_summarize` | Chapter 요약 텍스트 → summary `Chunk` (Chapter당 1개) | 별도 테이블 없음. Qdrant payload가 source of truth | 결정적 `chunk_id = {video_id}:summary:{chapter_index}` | OpenAI 일시 실패 → exponential backoff (max 3) |
 | ⑤ | `embedding` | `Vector[1024d]` | 메모리 (다음 Stage로 전달) | Stage 비영속, qdrant_upsert 멱등성에 의존 | bge-m3 미가용 → 명시적 throw, Job `failed` |

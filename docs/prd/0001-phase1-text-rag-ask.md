@@ -78,7 +78,7 @@ scoring (Recall@K, MRR, Anchor hit rate)·EvalRunner는 Phase 2 PRD에서 정의
 
 ### Ports (Interfaces)
 
-- `TranscriptSource.fetch(video_id) -> { segments, kind: manual | auto-generated | none, title, duration_sec, native_chapters? }`
+- `TranscriptSource.fetch(video_id) -> { segments, kind: manual | auto-generated | none, title, duration_sec }`
 - `LLMClient.complete(messages, schema=None) -> str | BaseModel` (구조화 출력: `schema` 지정 시 해당 모델 인스턴스, 미지정 시 텍스트). 스트리밍은 Ask SSE 단위에서 추가 예정.
 - `Embedder.embed(texts: list[str]) -> list[Vector]`
 - `VectorStore.upsert(collection, points)` / `search(query_vector, filters, top_k)`
