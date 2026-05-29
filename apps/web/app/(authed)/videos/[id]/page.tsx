@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 
@@ -57,7 +58,11 @@ export default function VideoDetailPage() {
             <div className="text-muted-foreground flex items-center gap-2 text-sm">
               <span>{formatDuration(video.duration_sec)}</span>
               {video.indexed_at === null && (
-                <Badge variant="secondary" className="text-[10px]">
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-amber-300 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-400"
+                >
+                  <Loader2 className="size-2.5 animate-spin" aria-hidden="true" />
                   준비 중
                 </Badge>
               )}

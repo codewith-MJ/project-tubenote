@@ -1,3 +1,4 @@
+import { Loader2 } from "lucide-react";
 import Link from "next/link";
 
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +26,11 @@ export function SidebarItem({ item, isSelected }: SidebarItemProps) {
     >
       <p className="line-clamp-2 leading-snug">{item.title}</p>
       {isPending && (
-        <Badge variant="secondary" className="mt-1 text-[10px]">
+        <Badge
+          variant="outline"
+          className="mt-1 gap-1 border-amber-300 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-400"
+        >
+          <Loader2 className="size-2.5 animate-spin" aria-hidden="true" />
           준비 중
         </Badge>
       )}

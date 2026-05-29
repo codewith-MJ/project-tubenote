@@ -167,3 +167,11 @@
     @apply font-sans;
   }
 }
+
+/* sonner: 닫기 버튼을 토스트 안쪽 우상단으로 */
+[data-sonner-toaster] [data-close-button] {
+  left: auto !important;
+  right: 0.5rem !important;
+  top: 0.5rem !important;
+  transform: none !important;
+}

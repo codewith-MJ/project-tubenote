@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -72,7 +72,7 @@ describe("RegisterForm", () => {
     expect(screen.getByRole("button", { name: "노트 만들기" })).toBeDisabled();
   });
 
-  it("201 응답 → '노트를 시작했어요' 토스트 + URL 초기화 + refetch 1회", async () => {
+  it("201 응답 → '영상을 분석하고 있어요' 토스트 + URL 초기화 + refetch 1회", async () => {
     registerVideoMock.mockResolvedValue({ status: 201, body: {} });
     const user = userEvent.setup();
     render(<RegisterForm />);
@@ -81,8 +81,14 @@ describe("RegisterForm", () => {
     await user.click(screen.getByRole("button", { name: "노트 만들기" }));
 
     await waitFor(() => {
-      expect(toastSuccessMock).toHaveBeenCalledWith("노트를 시작했어요");
+      expect(toastSuccessMock).toHaveBeenCalledTimes(1);
     });
+    const [body] = toastSuccessMock.mock.calls[0] as [React.ReactElement];
+    const { container } = render(body);
+    expect(within(container).getByText("영상을 분석하고 있어요")).toBeInTheDocument();
+    expect(
+      within(container).getByText("노트가 준비되면 사용 가능해요."),
+    ).toBeInTheDocument();
     expect(refetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("유튜브 URL")).toHaveValue("");
   });
@@ -96,8 +102,11 @@ describe("RegisterForm", () => {
     await user.click(screen.getByRole("button", { name: "노트 만들기" }));
 
     await waitFor(() => {
-      expect(toastSuccessMock).toHaveBeenCalledWith("노트를 시작했어요");
+      expect(toastSuccessMock).toHaveBeenCalledTimes(1);
     });
+    const [body] = toastSuccessMock.mock.calls[0] as [React.ReactElement];
+    const { container } = render(body);
+    expect(within(container).getByText("영상을 분석하고 있어요")).toBeInTheDocument();
     expect(refetchMock).toHaveBeenCalledTimes(1);
   });
 

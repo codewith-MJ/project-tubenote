@@ -41,7 +41,20 @@ export function RegisterForm() {
           description: "이미 분석이 끝난 영상이라 바로 질문해볼 수 있어요.",
         });
       } else {
-        toast.success("노트를 시작했어요");
+        toast.success(
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-semibold leading-tight">
+              영상을 분석하고 있어요
+            </p>
+            <p className="text-muted-foreground text-xs leading-relaxed">
+              노트가 준비되면 사용 가능해요.
+            </p>
+          </div>,
+          {
+            icon: <Loader2 className="size-4 animate-spin text-amber-500" />,
+            duration: Infinity,
+          },
+        );
       }
       setUrl("");
       await refetch();
