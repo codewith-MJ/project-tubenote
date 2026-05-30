@@ -1,0 +1,67 @@
+"""LLMClient 포트의 OpenAI 구현 (Chat Completions, 기본 gpt-4o-mini).
+
+구조화 출력은 chat.completions.parse(response_format=<pydantic 모델>)로 받아
+.parsed 인스턴스를 그대로 돌려준다. 텍스트는 chat.completions.create 의 content.
+
+테스트·버전 견고성을 위해 SDK 의 create/parse 바운드 메서드를 콜러블로 주입받는다
+(ytdlp 어댑터의 fetcher 주입과 동일 패턴). 운영 배선은 from_api_key 가 OpenAI
+클라이언트를 만들어 두 메서드를 묶어 넘긴다.
+
+빈 응답(content/parsed 없음)은 fallback 없이 LLMEmptyResponseError 로 throw 한다.
+"""
+
+from collections.abc import Callable
+from typing import Any, TypeVar, cast, overload
+
+from openai import OpenAI
+from pydantic import BaseModel
+
+from ports.llm_client import Message
+
+T = TypeVar("T", bound=BaseModel)
+
+_DEFAULT_MODEL = "gpt-4o-mini"
+
+
+class LLMEmptyResponseError(Exception):
+    """LLM 이 빈 응답(content/parsed 없음)을 돌려줘 처리를 진행할 수 없음."""
+
+
+class OpenAILLMClient:
+    def __init__(
+        self,
+        *,
+        create: Callable[..., Any],
+        parse: Callable[..., Any],
+        model: str = _DEFAULT_MODEL,
+    ) -> None:
+        self._create = create
+        self._parse = parse
+        self._model = model
+
+    @classmethod
+    def from_api_key(cls, api_key: str, *, model: str = _DEFAULT_MODEL) -> "OpenAILLMClient":
+        client = OpenAI(api_key=api_key)
+        return cls(
+            create=client.chat.completions.create,
+            parse=client.chat.completions.parse,
+            model=model,
+        )
+
+    @overload
+    def complete(self, messages: list[Message]) -> str: ...
+    @overload
+    def complete(self, messages: list[Message], schema: type[T]) -> T: ...
+    def complete(self, messages: list[Message], schema: type[T] | None = None) -> str | T:
+        payload = [{"role": m.role, "content": m.content} for m in messages]
+        if schema is None:
+            completion = self._create(model=self._model, messages=payload)
+            content = completion.choices[0].message.content
+            if not isinstance(content, str):
+                raise LLMEmptyResponseError("LLM 텍스트 응답이 비어 있음")
+            return content
+        completion = self._parse(model=self._model, messages=payload, response_format=schema)
+        parsed = completion.choices[0].message.parsed
+        if parsed is None:
+            raise LLMEmptyResponseError("LLM 구조화 응답(parsed)이 비어 있음")
+        return cast(T, parsed)
