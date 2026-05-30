@@ -204,3 +204,74 @@ def test_non_unique_integrity_error_is_not_swallowed(
 
     with pytest.raises(IntegrityError):
         jobs.create("00000000-0000-0000-0000-000000000000", VIDEO_ID, TOTAL_STAGES)
+
+
+# --- JobStore: 진행 상태 전이 (#5 IndexingPipeline) ---------------------------
+
+
+def _create_job(db_engine: Engine, user_id: str) -> str:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    return PostgresJobStore(db_engine).create(user_id, VIDEO_ID, TOTAL_STAGES).job_id
+
+
+def test_get_returns_none_when_job_absent(db_engine: Engine) -> None:
+    assert PostgresJobStore(db_engine).get("00000000-0000-0000-0000-000000000000") is None
+
+
+def test_get_returns_full_state_of_pending_job(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    jobs = PostgresJobStore(db_engine)
+    job_id = _create_job(db_engine, make_user())
+
+    job = jobs.get(job_id)
+    assert job is not None
+    assert job.status == "pending"
+    assert job.stage is None
+    assert job.stage_index == 0  # 대기 중 기본값
+    assert job.total_stages == TOTAL_STAGES
+    assert job.error is None
+
+
+def test_start_stage_sets_running_and_stage(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    jobs = PostgresJobStore(db_engine)
+    job_id = _create_job(db_engine, make_user())
+
+    jobs.start_stage(job_id, "transcript_fetch", 1)
+
+    job = jobs.get(job_id)
+    assert job is not None
+    assert job.status == "running"  # 첫 Stage 진입 시 pending → running
+    assert job.stage == "transcript_fetch"
+    assert job.stage_index == 1
+
+
+def test_mark_completed_sets_status(db_engine: Engine, make_user: Callable[[], str]) -> None:
+    jobs = PostgresJobStore(db_engine)
+    job_id = _create_job(db_engine, make_user())
+    jobs.start_stage(job_id, "chunking", 3)
+
+    jobs.mark_completed(job_id)
+
+    job = jobs.get(job_id)
+    assert job is not None
+    assert job.status == "completed"
+
+
+def test_mark_failed_records_error_jsonb(db_engine: Engine, make_user: Callable[[], str]) -> None:
+    jobs = PostgresJobStore(db_engine)
+    job_id = _create_job(db_engine, make_user())
+    jobs.start_stage(job_id, "transcript_fetch", 1)
+
+    jobs.mark_failed(job_id, "no_transcript", "자막을 찾을 수 없음", retryable=False)
+
+    job = jobs.get(job_id)
+    assert job is not None
+    assert job.status == "failed"
+    assert job.error == {
+        "error_code": "no_transcript",
+        "message": "자막을 찾을 수 없음",
+        "retryable": False,
+    }
