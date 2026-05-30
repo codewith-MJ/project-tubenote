@@ -50,4 +50,4 @@ def make_user(db_engine: Engine) -> Iterator[Callable[[], str]]:
 def _truncate(db_engine: Engine) -> Iterator[None]:
     yield
     with db_engine.begin() as conn:
-        conn.execute(text("truncate videos, users_videos, indexing_jobs cascade"))
+        conn.execute(text("truncate videos, users_videos, indexing_jobs, chapters cascade"))

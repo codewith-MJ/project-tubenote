@@ -9,9 +9,11 @@ from collections.abc import Callable
 import pytest
 from sqlalchemy import Engine, text
 
+from adapters.postgres.chapter_store import PostgresChapterStore
 from adapters.postgres.job_store import PostgresJobStore
 from adapters.postgres.library_store import PostgresLibraryStore
 from adapters.postgres.video_store import PostgresVideoStore
+from domain.models import Chapter
 from ports.job_store import ActiveJobExists
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -275,3 +277,57 @@ def test_mark_failed_records_error_jsonb(db_engine: Engine, make_user: Callable[
         "message": "자막을 찾을 수 없음",
         "retryable": False,
     }
+
+
+# --- VideoStore: 인덱싱 완료 표시 (#5) ---------------------------------------
+
+
+def test_mark_indexed_sets_indexed_at(db_engine: Engine) -> None:
+    store = PostgresVideoStore(db_engine)
+    store.create(VIDEO_ID, "제목", 600)
+    assert store.get(VIDEO_ID).indexed_at is None  # type: ignore[union-attr]
+
+    store.mark_indexed(VIDEO_ID)
+
+    video = store.get(VIDEO_ID)
+    assert video is not None
+    assert video.indexed_at is not None  # 완료 표시 → register 가 200(already_indexed)로 분기
+
+
+# --- ChapterStore: Stage 2 산출 저장 (#5) ------------------------------------
+
+
+def test_insert_all_persists_chapters_in_order(db_engine: Engine) -> None:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresChapterStore(db_engine)
+    chapters = [
+        Chapter(chapter_index=0, title="인트로", start_sec=0, end_sec=120),
+        Chapter(chapter_index=1, title="본론", start_sec=120, end_sec=600),
+    ]
+
+    store.insert_all(VIDEO_ID, chapters)
+
+    with db_engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "select chapter_index, title, start_sec, end_sec from chapters "
+                "where video_id = :vid order by chapter_index"
+            ),
+            {"vid": VIDEO_ID},
+        ).all()
+    assert [(r.chapter_index, r.title, r.start_sec, r.end_sec) for r in rows] == [
+        (0, "인트로", 0, 120),
+        (1, "본론", 120, 600),
+    ]
+
+
+def test_insert_all_with_empty_list_writes_nothing(db_engine: Engine) -> None:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    PostgresChapterStore(db_engine).insert_all(VIDEO_ID, [])
+
+    with db_engine.connect() as conn:
+        count = conn.execute(
+            text("select count(*) from chapters where video_id = :vid"),
+            {"vid": VIDEO_ID},
+        ).scalar_one()
+    assert count == 0

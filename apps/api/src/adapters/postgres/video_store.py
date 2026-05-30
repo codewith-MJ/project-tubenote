@@ -39,3 +39,11 @@ class PostgresVideoStore:
                 ),
                 {"vid": video_id, "title": title, "dur": duration_sec},
             )
+
+    def mark_indexed(self, video_id: str) -> None:
+        # 인덱싱 완료 표시. 이후 register 는 200(already_indexed)으로 분기한다.
+        with self._engine.begin() as conn:
+            conn.execute(
+                text("update videos set indexed_at = now() where video_id = :vid"),
+                {"vid": video_id},
+            )
