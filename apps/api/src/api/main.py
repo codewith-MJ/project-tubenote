@@ -9,6 +9,7 @@ from adapters.ytdlp.transcript_source import YtDlpTranscriptSource
 from api.auth.jwt_verifier import build_jwks_client
 from api.auth.middleware import AuthGateMiddleware
 from api.config import get_settings
+from api.routers import jobs as jobs_router
 from api.routers import me as me_router
 from api.routers import videos as videos_router
 from application.register_video_service import RegisterVideoService
@@ -21,9 +22,10 @@ def create_app() -> FastAPI:
     engine = create_engine(settings.DATABASE_URL)
     library_store = PostgresLibraryStore(engine)
     video_store = PostgresVideoStore(engine)
+    job_store = PostgresJobStore(engine)
     register_video_service = RegisterVideoService(
         video_store=video_store,
-        job_store=PostgresJobStore(engine),
+        job_store=job_store,
         library_store=library_store,
         transcript_source=YtDlpTranscriptSource(),
     )
@@ -33,6 +35,7 @@ def create_app() -> FastAPI:
     app.state.register_video_service = register_video_service
     app.state.library_store = library_store
     app.state.video_store = video_store
+    app.state.job_store = job_store
 
     app.add_middleware(
         AuthGateMiddleware,
@@ -48,6 +51,7 @@ def create_app() -> FastAPI:
 
     app.include_router(me_router.router)
     app.include_router(videos_router.router)
+    app.include_router(jobs_router.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

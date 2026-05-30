@@ -8,6 +8,7 @@
 from fastapi import Request
 
 from application.register_video_service import RegisterVideoService
+from ports.job_store import JobStore
 from ports.library_store import LibraryStore
 from ports.video_store import VideoStore
 
@@ -31,4 +32,11 @@ def get_video_store(request: Request) -> VideoStore:
     store = getattr(request.app.state, "video_store", None)
     if store is None:
         raise RuntimeError("video_store 가 app.state 에 배선되지 않음")
+    return store  # type: ignore[no-any-return]
+
+
+def get_job_store(request: Request) -> JobStore:
+    store = getattr(request.app.state, "job_store", None)
+    if store is None:
+        raise RuntimeError("job_store 가 app.state 에 배선되지 않음")
     return store  # type: ignore[no-any-return]
