@@ -5,6 +5,8 @@
 로 provider 자체를 fake 로 교체한다(DB·네트워크 우회).
 """
 
+from collections.abc import Callable
+
 from fastapi import Request
 
 from adapters.progress.broker import InMemoryProgressBroker
@@ -49,3 +51,10 @@ def get_progress_broker(request: Request) -> InMemoryProgressBroker:
         raise RuntimeError("progress_broker 가 app.state 에 배선되지 않음")
     assert isinstance(broker, InMemoryProgressBroker)
     return broker
+
+
+def get_indexing_worker(request: Request) -> Callable[[str, str], None]:
+    worker = getattr(request.app.state, "indexing_worker", None)
+    if worker is None:
+        raise RuntimeError("indexing_worker 가 app.state 에 배선되지 않음")
+    return worker  # type: ignore[no-any-return]

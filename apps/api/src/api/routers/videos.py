@@ -11,12 +11,18 @@
   - MetadataUnavailableError        → 422 metadata_unavailable (라이브·예정 등)
 """
 
+from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 
 from api.auth.dependencies import get_current_user
-from api.dependencies import get_library_store, get_register_video_service, get_video_store
+from api.dependencies import (
+    get_indexing_worker,
+    get_library_store,
+    get_register_video_service,
+    get_video_store,
+)
 from api.schemas.videos import (
     LibraryItemResponse,
     RegisterVideoRequest,
@@ -40,8 +46,10 @@ def _error_detail(code: str, message: str) -> dict[str, Any]:
 def register_video(
     body: RegisterVideoRequest,
     response: Response,
+    background_tasks: BackgroundTasks,
     user: Annotated[dict[str, Any], Depends(get_current_user)],
     service: Annotated[RegisterVideoService, Depends(get_register_video_service)],
+    worker: Annotated[Callable[[str, str], None], Depends(get_indexing_worker)],
 ) -> RegisterVideoResponse:
     try:
         result = service.register(user["sub"], body.url)
@@ -73,6 +81,9 @@ def register_video(
         response.status_code = status.HTTP_202_ACCEPTED
     else:
         response.status_code = status.HTTP_201_CREATED
+        # 새 job 만 인덱싱 워커로 enqueue. 200(완료)·202(진행 중 공유)는 재실행 금지.
+        if result.job_id is not None:
+            background_tasks.add_task(worker, result.job_id, result.video_id)
 
     return RegisterVideoResponse(
         video_id=result.video_id,

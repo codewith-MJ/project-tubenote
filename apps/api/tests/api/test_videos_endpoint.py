@@ -13,7 +13,12 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from api.dependencies import get_library_store, get_register_video_service, get_video_store
+from api.dependencies import (
+    get_indexing_worker,
+    get_library_store,
+    get_register_video_service,
+    get_video_store,
+)
 from api.main import create_app
 from application.register_video_service import RegisterResult, VideoTooLongError
 from domain.url_parsing import InvalidYouTubeUrlError
@@ -43,14 +48,28 @@ class FakeRegisterVideoService:
         return self._result
 
 
-ClientBuilder = Callable[[FakeRegisterVideoService], TestClient]
+class FakeIndexingWorker:
+    """워커 enqueue 기록용 — BackgroundTasks 가 호출하면 인자를 모은다."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, job_id: str, video_id: str) -> None:
+        self.calls.append((job_id, video_id))
+
+
+ClientBuilder = Callable[..., TestClient]
 
 
 @pytest.fixture
 def build_client() -> ClientBuilder:
-    def _build(fake: FakeRegisterVideoService) -> TestClient:
+    def _build(
+        fake: FakeRegisterVideoService, worker: FakeIndexingWorker | None = None
+    ) -> TestClient:
         app = create_app()
         app.dependency_overrides[get_register_video_service] = lambda: fake
+        # 실제 워커(yt-dlp·OpenAI·DB)가 BackgroundTasks 로 도는 것을 막는다.
+        app.dependency_overrides[get_indexing_worker] = lambda: worker or FakeIndexingWorker()
         return TestClient(app)
 
     return _build
@@ -120,6 +139,60 @@ def test_register_already_indexed_returns_200_with_null_job_id(
     assert res.status_code == 200
     assert res.json()["job_id"] is None
     assert res.json()["already_indexed"] is True
+
+
+# --- 워커 enqueue (BackgroundTasks) ----------------------------------------
+
+
+def test_new_video_enqueues_worker_with_job_and_video(
+    build_client: ClientBuilder, token_factory: Callable[..., str]
+) -> None:
+    worker = FakeIndexingWorker()
+    fake = FakeRegisterVideoService(
+        result=RegisterResult(
+            video_id=VIDEO_ID, job_id="job-1", already_indexed=False, already_indexing=False
+        )
+    )
+    client = build_client(fake, worker)
+
+    res = client.post("/videos", json={"url": VIDEO_URL}, headers=_auth(token_factory()))
+
+    assert res.status_code == 201
+    assert worker.calls == [("job-1", VIDEO_ID)]  # 새 job 만 워커로 enqueue
+
+
+def test_already_indexing_does_not_enqueue_worker(
+    build_client: ClientBuilder, token_factory: Callable[..., str]
+) -> None:
+    worker = FakeIndexingWorker()
+    fake = FakeRegisterVideoService(
+        result=RegisterResult(
+            video_id=VIDEO_ID, job_id="job-existing", already_indexed=False, already_indexing=True
+        )
+    )
+    client = build_client(fake, worker)
+
+    res = client.post("/videos", json={"url": VIDEO_URL}, headers=_auth(token_factory()))
+
+    assert res.status_code == 202
+    assert worker.calls == []  # 진행 중 job 공유 — 중복 워커 금지
+
+
+def test_already_indexed_does_not_enqueue_worker(
+    build_client: ClientBuilder, token_factory: Callable[..., str]
+) -> None:
+    worker = FakeIndexingWorker()
+    fake = FakeRegisterVideoService(
+        result=RegisterResult(
+            video_id=VIDEO_ID, job_id=None, already_indexed=True, already_indexing=False
+        )
+    )
+    client = build_client(fake, worker)
+
+    res = client.post("/videos", json={"url": VIDEO_URL}, headers=_auth(token_factory()))
+
+    assert res.status_code == 200
+    assert worker.calls == []
 
 
 # --- 도메인 에러 → HTTP 매핑 -----------------------------------------------
