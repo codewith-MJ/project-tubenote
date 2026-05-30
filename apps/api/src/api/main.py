@@ -5,6 +5,7 @@ from sqlalchemy import create_engine
 from adapters.postgres.job_store import PostgresJobStore
 from adapters.postgres.library_store import PostgresLibraryStore
 from adapters.postgres.video_store import PostgresVideoStore
+from adapters.progress.broker import InMemoryProgressBroker
 from adapters.ytdlp.transcript_source import YtDlpTranscriptSource
 from api.auth.jwt_verifier import build_jwks_client
 from api.auth.middleware import AuthGateMiddleware
@@ -23,6 +24,7 @@ def create_app() -> FastAPI:
     library_store = PostgresLibraryStore(engine)
     video_store = PostgresVideoStore(engine)
     job_store = PostgresJobStore(engine)
+    progress_broker = InMemoryProgressBroker()
     register_video_service = RegisterVideoService(
         video_store=video_store,
         job_store=job_store,
@@ -36,6 +38,7 @@ def create_app() -> FastAPI:
     app.state.library_store = library_store
     app.state.video_store = video_store
     app.state.job_store = job_store
+    app.state.progress_broker = progress_broker
 
     app.add_middleware(
         AuthGateMiddleware,

@@ -7,6 +7,7 @@
 
 from fastapi import Request
 
+from adapters.progress.broker import InMemoryProgressBroker
 from application.register_video_service import RegisterVideoService
 from ports.job_store import JobStore
 from ports.library_store import LibraryStore
@@ -40,3 +41,11 @@ def get_job_store(request: Request) -> JobStore:
     if store is None:
         raise RuntimeError("job_store 가 app.state 에 배선되지 않음")
     return store  # type: ignore[no-any-return]
+
+
+def get_progress_broker(request: Request) -> InMemoryProgressBroker:
+    broker = getattr(request.app.state, "progress_broker", None)
+    if broker is None:
+        raise RuntimeError("progress_broker 가 app.state 에 배선되지 않음")
+    assert isinstance(broker, InMemoryProgressBroker)
+    return broker
