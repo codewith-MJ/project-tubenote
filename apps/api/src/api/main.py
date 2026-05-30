@@ -41,7 +41,9 @@ def _make_indexing_worker(
 
     def _llm() -> OpenAILLMClient:
         if "client" not in llm_cache:
-            llm_cache["client"] = OpenAILLMClient.from_api_key(settings.OPENAI_API_KEY)
+            llm_cache["client"] = OpenAILLMClient.from_api_key(
+                settings.OPENAI_API_KEY, model=settings.OPENAI_CHAT_MODEL
+            )
         return llm_cache["client"]
 
     def worker(job_id: str, video_id: str) -> None:
