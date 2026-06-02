@@ -331,3 +331,28 @@ def test_insert_all_with_empty_list_writes_nothing(db_engine: Engine) -> None:
             {"vid": VIDEO_ID},
         ).scalar_one()
     assert count == 0
+
+
+def test_list_for_video_returns_empty_when_no_chapters(db_engine: Engine) -> None:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    assert PostgresChapterStore(db_engine).list_for_video(VIDEO_ID) == []
+
+
+def test_list_for_video_roundtrips_chapters_in_index_order(db_engine: Engine) -> None:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresChapterStore(db_engine)
+    # 일부러 역순으로 insert → 조회가 chapter_index 오름차순으로 정렬하는지 검증.
+    store.insert_all(
+        VIDEO_ID,
+        [
+            Chapter(chapter_index=1, title="본론", start_sec=120, end_sec=600),
+            Chapter(chapter_index=0, title="인트로", start_sec=0, end_sec=120),
+        ],
+    )
+
+    chapters = store.list_for_video(VIDEO_ID)
+
+    assert chapters == [
+        Chapter(chapter_index=0, title="인트로", start_sec=0, end_sec=120),
+        Chapter(chapter_index=1, title="본론", start_sec=120, end_sec=600),
+    ]

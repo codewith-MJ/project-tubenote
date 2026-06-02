@@ -35,3 +35,22 @@ class PostgresChapterStore:
                 ),
                 rows,  # executemany — 단일 트랜잭션에 N행 insert
             )
+
+    def list_for_video(self, video_id: str) -> list[Chapter]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "select chapter_index, title, start_sec, end_sec from chapters "
+                    "where video_id = :vid order by chapter_index"
+                ),
+                {"vid": video_id},
+            ).all()
+        return [
+            Chapter(
+                chapter_index=r.chapter_index,
+                title=r.title,
+                start_sec=r.start_sec,
+                end_sec=r.end_sec,
+            )
+            for r in rows
+        ]
