@@ -14,14 +14,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.dependencies import (
+    get_chapter_store,
     get_indexing_worker,
+    get_job_store,
     get_library_store,
     get_register_video_service,
     get_video_store,
 )
 from api.main import create_app
 from application.register_video_service import RegisterResult, VideoTooLongError
+from domain.models import Chapter
 from domain.url_parsing import InvalidYouTubeUrlError
+from ports.job_store import IndexingJob
 from ports.library_store import LibraryItem
 from ports.transcript_source import MetadataUnavailableError
 from ports.video_store import Video
@@ -372,10 +376,44 @@ class FakeVideoStore:
     ) -> None:
         raise NotImplementedError
 
+    def mark_indexed(self, video_id: str) -> None:  # pragma: no cover - 미사용
+        raise NotImplementedError
 
-def _build_detail_client(store: FakeVideoStore) -> TestClient:
+
+class FakeChapterStore:
+    """ChapterStore 테스트 더블 — list_for_video 만 사용."""
+
+    def __init__(self, chapters_by_video: dict[str, list[Chapter]]) -> None:
+        self._chapters_by_video = chapters_by_video
+
+    def insert_all(  # pragma: no cover - 미사용
+        self, video_id: str, chapters: list[Chapter]
+    ) -> None:
+        raise NotImplementedError
+
+    def list_for_video(self, video_id: str) -> list[Chapter]:
+        return self._chapters_by_video.get(video_id, [])
+
+
+class FakeJobStore:
+    """JobStore 테스트 더블 — find_latest_by_video 만 사용."""
+
+    def __init__(self, latest_by_video: dict[str, IndexingJob]) -> None:
+        self._latest_by_video = latest_by_video
+
+    def find_latest_by_video(self, video_id: str) -> IndexingJob | None:
+        return self._latest_by_video.get(video_id)
+
+
+def _build_detail_client(
+    store: FakeVideoStore,
+    chapter_store: FakeChapterStore | None = None,
+    job_store: FakeJobStore | None = None,
+) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_video_store] = lambda: store
+    app.dependency_overrides[get_chapter_store] = lambda: chapter_store or FakeChapterStore({})
+    app.dependency_overrides[get_job_store] = lambda: job_store or FakeJobStore({})
     return TestClient(app)
 
 
@@ -397,6 +435,7 @@ def test_get_video_detail_returns_metadata_with_indexed_at(
         "duration_sec": 600,
         "indexed_at": "2026-05-28T10:05:00Z",
         "chapters": [],
+        "job": None,  # 인덱싱 기록 없는 영상은 job null
     }
     assert store.calls == [VIDEO_ID]
 
@@ -416,6 +455,120 @@ def test_get_video_detail_allows_null_indexed_at_and_empty_chapters(
     body = res.json()
     assert body["indexed_at"] is None
     assert body["chapters"] == []
+    assert body["job"] is None
+
+
+def test_get_video_detail_running_job_returns_progress_without_chapters(
+    token_factory: Callable[..., str],
+) -> None:
+    """인덱싱 진행 중: 챕터는 아직 없고 job 에 현재 단계·진행도가 실린다."""
+    store = FakeVideoStore(
+        {VIDEO_ID: Video(video_id=VIDEO_ID, title="진행중", duration_sec=600, indexed_at=None)}
+    )
+    job_store = FakeJobStore(
+        {
+            VIDEO_ID: IndexingJob(
+                job_id="job-run",
+                video_id=VIDEO_ID,
+                user_id="u1",
+                status="running",
+                stage="chapter_split",
+                stage_index=2,
+                total_stages=7,
+            )
+        }
+    )
+    client = _build_detail_client(store, job_store=job_store)
+
+    res = client.get(f"/videos/{VIDEO_ID}", headers=_auth(token_factory()))
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["chapters"] == []
+    assert body["job"] == {
+        "job_id": "job-run",
+        "status": "running",
+        "stage": "chapter_split",
+        "stage_index": 2,
+        "total_stages": 7,
+        "error": None,
+    }
+
+
+def test_get_video_detail_completed_job_returns_chapters_ordered(
+    token_factory: Callable[..., str],
+) -> None:
+    """완료: 목차 목록 + completed job 동반."""
+    indexed = datetime(2026, 5, 28, 10, 5, tzinfo=UTC)
+    store = FakeVideoStore(
+        {VIDEO_ID: Video(video_id=VIDEO_ID, title="완료", duration_sec=600, indexed_at=indexed)}
+    )
+    chapter_store = FakeChapterStore(
+        {
+            VIDEO_ID: [
+                Chapter(chapter_index=0, title="인트로", start_sec=0, end_sec=90),
+                Chapter(chapter_index=1, title="본론", start_sec=90, end_sec=600),
+            ]
+        }
+    )
+    job_store = FakeJobStore(
+        {
+            VIDEO_ID: IndexingJob(
+                job_id="job-done",
+                video_id=VIDEO_ID,
+                user_id="u1",
+                status="completed",
+                stage="bm25_build",
+                stage_index=7,
+                total_stages=7,
+            )
+        }
+    )
+    client = _build_detail_client(store, chapter_store=chapter_store, job_store=job_store)
+
+    res = client.get(f"/videos/{VIDEO_ID}", headers=_auth(token_factory()))
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["chapters"] == [
+        {"chapter_index": 0, "title": "인트로", "start_sec": 0, "end_sec": 90},
+        {"chapter_index": 1, "title": "본론", "start_sec": 90, "end_sec": 600},
+    ]
+    assert body["job"]["status"] == "completed"
+    assert body["job"]["job_id"] == "job-done"
+
+
+def test_get_video_detail_failed_job_carries_error(
+    token_factory: Callable[..., str],
+) -> None:
+    """실패: job.status=failed + error 페이로드 그대로 노출."""
+    store = FakeVideoStore(
+        {VIDEO_ID: Video(video_id=VIDEO_ID, title="실패", duration_sec=600, indexed_at=None)}
+    )
+    error = {"error_code": "transcript_unavailable", "message": "자막 없음", "retryable": False}
+    job_store = FakeJobStore(
+        {
+            VIDEO_ID: IndexingJob(
+                job_id="job-fail",
+                video_id=VIDEO_ID,
+                user_id="u1",
+                status="failed",
+                stage="transcript_fetch",
+                stage_index=1,
+                total_stages=7,
+                error=error,
+            )
+        }
+    )
+    client = _build_detail_client(store, job_store=job_store)
+
+    res = client.get(f"/videos/{VIDEO_ID}", headers=_auth(token_factory()))
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["chapters"] == []
+    assert body["job"]["status"] == "failed"
+    assert body["job"]["error"] == error
 
 
 def test_get_video_detail_returns_404_when_missing(

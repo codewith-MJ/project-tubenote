@@ -18,19 +18,25 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 
 from api.auth.dependencies import get_current_user
 from api.dependencies import (
+    get_chapter_store,
     get_indexing_worker,
+    get_job_store,
     get_library_store,
     get_register_video_service,
     get_video_store,
 )
 from api.schemas.videos import (
+    ChapterResponse,
     LibraryItemResponse,
     RegisterVideoRequest,
     RegisterVideoResponse,
     VideoDetailResponse,
+    VideoJobInfo,
 )
 from application.register_video_service import RegisterVideoService, VideoTooLongError
 from domain.url_parsing import InvalidYouTubeUrlError
+from ports.chapter_store import ChapterStore
+from ports.job_store import JobStore
 from ports.library_store import LibraryStore
 from ports.transcript_source import MetadataUnavailableError
 from ports.video_store import VideoStore
@@ -98,6 +104,8 @@ def get_video_detail(
     video_id: str,
     user: Annotated[dict[str, Any], Depends(get_current_user)],
     video_store: Annotated[VideoStore, Depends(get_video_store)],
+    chapter_store: Annotated[ChapterStore, Depends(get_chapter_store)],
+    job_store: Annotated[JobStore, Depends(get_job_store)],
 ) -> VideoDetailResponse:
     video = video_store.get(video_id)
     if video is None:
@@ -105,13 +113,32 @@ def get_video_detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=_error_detail("video_not_found", "Video not found."),
         )
-    # chapters 는 chapter_split Stage(#5 이후) 도입 전까지 빈 배열로 응답.
+    # 진행 중·실패 후 새로고침에도 상태 복구되도록 상태 무관 최신 job 을 함께 싣는다.
+    job = job_store.find_latest_by_video(video_id)
     return VideoDetailResponse(
         video_id=video.video_id,
         title=video.title,
         duration_sec=video.duration_sec,
         indexed_at=video.indexed_at,
-        chapters=[],
+        chapters=[
+            ChapterResponse(
+                chapter_index=chapter.chapter_index,
+                title=chapter.title,
+                start_sec=chapter.start_sec,
+                end_sec=chapter.end_sec,
+            )
+            for chapter in chapter_store.list_for_video(video_id)
+        ],
+        job=None
+        if job is None
+        else VideoJobInfo(
+            job_id=job.job_id,
+            status=job.status,
+            stage=job.stage,
+            stage_index=job.stage_index,
+            total_stages=job.total_stages,
+            error=job.error,
+        ),
     )
 
 

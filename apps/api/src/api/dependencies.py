@@ -11,6 +11,7 @@ from fastapi import Request
 
 from adapters.progress.broker import InMemoryProgressBroker
 from application.register_video_service import RegisterVideoService
+from ports.chapter_store import ChapterStore
 from ports.job_store import JobStore
 from ports.library_store import LibraryStore
 from ports.video_store import VideoStore
@@ -35,6 +36,13 @@ def get_video_store(request: Request) -> VideoStore:
     store = getattr(request.app.state, "video_store", None)
     if store is None:
         raise RuntimeError("video_store 가 app.state 에 배선되지 않음")
+    return store  # type: ignore[no-any-return]
+
+
+def get_chapter_store(request: Request) -> ChapterStore:
+    store = getattr(request.app.state, "chapter_store", None)
+    if store is None:
+        raise RuntimeError("chapter_store 가 app.state 에 배선되지 않음")
     return store  # type: ignore[no-any-return]
 
 

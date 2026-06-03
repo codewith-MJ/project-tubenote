@@ -72,6 +72,7 @@ def create_app() -> FastAPI:
     library_store = PostgresLibraryStore(engine)
     video_store = PostgresVideoStore(engine)
     job_store = PostgresJobStore(engine)
+    chapter_store = PostgresChapterStore(engine)
     progress_broker = InMemoryProgressBroker()
     transcript_source = YtDlpTranscriptSource()  # 메타·자막 fetch 를 register·worker 가 공유
     register_video_service = RegisterVideoService(
@@ -95,6 +96,7 @@ def create_app() -> FastAPI:
     app.state.library_store = library_store
     app.state.video_store = video_store
     app.state.job_store = job_store
+    app.state.chapter_store = chapter_store
     app.state.progress_broker = progress_broker
     app.state.indexing_worker = indexing_worker
 

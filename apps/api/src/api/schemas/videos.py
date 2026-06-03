@@ -30,9 +30,21 @@ class ChapterResponse(BaseModel):
     end_sec: int
 
 
+class VideoJobInfo(BaseModel):
+    """상세 응답에 실리는 최신 indexing job 요약. job_id 는 프론트 SSE 구독에 쓰인다."""
+
+    job_id: str
+    status: str  # pending | running | completed | failed
+    stage: str | None  # 현재 Stage 명, 대기 중 null
+    stage_index: int  # 1-based, 대기 중 0
+    total_stages: int | None
+    error: dict[str, object] | None  # 실패 시 {error_code, message, retryable}
+
+
 class VideoDetailResponse(BaseModel):
     video_id: str
     title: str
     duration_sec: int
     indexed_at: datetime | None  # 인덱싱 미완료 영상은 null (Phase 1 슬라이스)
-    chapters: list[ChapterResponse]  # 본 슬라이스에선 항상 [] — chapter_split Stage 도입 전
+    chapters: list[ChapterResponse]  # 완료 시 chapter_split 산출 목차, 그 전엔 []
+    job: VideoJobInfo | None  # 최신 indexing job. 인덱싱 기록 없으면 null
