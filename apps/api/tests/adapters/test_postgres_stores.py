@@ -208,6 +208,63 @@ def test_non_unique_integrity_error_is_not_swallowed(
         jobs.create("00000000-0000-0000-0000-000000000000", VIDEO_ID, TOTAL_STAGES)
 
 
+# --- JobStore: 영상별 최신 job 조회 (#5 새로고침 후 완료·실패 복구) -------------
+
+
+def test_find_latest_returns_none_when_no_job(db_engine: Engine) -> None:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    assert PostgresJobStore(db_engine).find_latest_by_video(VIDEO_ID) is None
+
+
+def test_find_latest_returns_completed_job(db_engine: Engine, make_user: Callable[[], str]) -> None:
+    # find_running 은 None 이지만, 새로고침 후 완료 표시를 위해 최신 job 을 봐야 함.
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    jobs = PostgresJobStore(db_engine)
+    created = jobs.create(user_id, VIDEO_ID, TOTAL_STAGES)
+    _mark_completed(db_engine, VIDEO_ID)
+
+    found = jobs.find_latest_by_video(VIDEO_ID)
+    assert found is not None
+    assert found.job_id == created.job_id
+    assert found.status == "completed"
+
+
+def test_find_latest_returns_failed_job(db_engine: Engine, make_user: Callable[[], str]) -> None:
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    jobs = PostgresJobStore(db_engine)
+    created = jobs.create(user_id, VIDEO_ID, TOTAL_STAGES)
+    jobs.mark_failed(created.job_id, "no_transcript", "자막을 찾을 수 없음", retryable=False)
+
+    found = jobs.find_latest_by_video(VIDEO_ID)
+    assert found is not None
+    assert found.job_id == created.job_id
+    assert found.status == "failed"
+    assert found.error == {
+        "error_code": "no_transcript",
+        "message": "자막을 찾을 수 없음",
+        "retryable": False,
+    }
+
+
+def test_find_latest_returns_most_recent_of_multiple_jobs(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    # 재인덱싱 등으로 한 영상에 job 이 여러 개 쌓이면 created_at 최신 1개만.
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    jobs = PostgresJobStore(db_engine)
+    older = jobs.create(user_id, VIDEO_ID, TOTAL_STAGES)
+    _mark_completed(db_engine, VIDEO_ID)  # 이전 active job 을 비워 부분 UNIQUE 충돌 회피
+    newer = jobs.create(user_id, VIDEO_ID, TOTAL_STAGES)
+
+    found = jobs.find_latest_by_video(VIDEO_ID)
+    assert found is not None
+    assert found.job_id == newer.job_id
+    assert found.job_id != older.job_id
+
+
 # --- JobStore: 진행 상태 전이 (#5 IndexingPipeline) ---------------------------
 
 

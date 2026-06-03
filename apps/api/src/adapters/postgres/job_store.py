@@ -53,6 +53,19 @@ class PostgresJobStore:
             ).one_or_none()
         return None if row is None else _to_job(row)
 
+    def find_latest_by_video(self, video_id: str) -> IndexingJob | None:
+        # 상태 무관 최신 1개. 새로고침·재방문 시 완료·실패 표시 복구용
+        # (find_running 은 active 만 봐서 종료된 job 을 놓침).
+        with self._engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    f"select {_RETURNING_COLS} from indexing_jobs "
+                    "where video_id = :vid order by created_at desc limit 1"
+                ),
+                {"vid": video_id},
+            ).one_or_none()
+        return None if row is None else _to_job(row)
+
     def create(self, user_id: str, video_id: str, total_stages: int) -> IndexingJob:
         try:
             with self._engine.begin() as conn:
