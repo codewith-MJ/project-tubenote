@@ -97,10 +97,12 @@ export async function listLibrary(
 export async function getVideoDetail(
   accessToken: string,
   videoId: string,
+  signal?: AbortSignal,
 ): Promise<VideoDetail> {
   const res = await fetch(`${BASE_URL}/videos/${videoId}`, {
     method: "GET",
     headers: authHeader(accessToken),
+    signal,
   });
 
   if (!res.ok) {

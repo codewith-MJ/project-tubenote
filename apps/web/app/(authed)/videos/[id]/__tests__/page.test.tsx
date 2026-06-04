@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import VideoDetailPage from "@/app/(authed)/videos/[id]/page";
 import { ApiError } from "@/lib/api/errors";
@@ -24,6 +24,16 @@ vi.mock("@/lib/hooks/use-video-detail", () => ({
   useVideoDetail: () => useVideoDetailMock(),
 }));
 
+const useJobProgressMock = vi.fn();
+vi.mock("@/lib/hooks/use-job-progress", () => ({
+  useJobProgress: (
+    job: JobInfo | null,
+    opts: { onCompleted: () => void },
+  ) => useJobProgressMock(job, opts),
+}));
+
+const idleProgress = { liveStage: null, failed: false, errorMessage: null };
+
 const sample: VideoDetail = {
   video_id: "abc",
   title: "샘플 제목",
@@ -44,6 +54,10 @@ function job(overrides: Partial<JobInfo>): JobInfo {
     ...overrides,
   };
 }
+
+beforeEach(() => {
+  useJobProgressMock.mockReturnValue(idleProgress);
+});
 
 afterEach(() => vi.clearAllMocks());
 
@@ -69,7 +83,7 @@ describe("VideoDetailPage", () => {
     expect(screen.getByText("2분 5초")).toBeInTheDocument();
     expect(screen.getByText("준비 중")).toBeInTheDocument();
     expect(
-      screen.getByText("영상에 질문하면 정확한 구간과 함께 답해드릴게요!"),
+      screen.getByText("영상 분석이 끝나면 질문할 수 있어요"),
     ).toBeInTheDocument();
     const iframe = screen.getByTitle("샘플 제목") as HTMLIFrameElement;
     expect(iframe.tagName).toBe("IFRAME");
@@ -169,6 +183,66 @@ describe("VideoDetailPage", () => {
     render(<VideoDetailPage />);
     expect(screen.getByText("아직 목차가 없어요.")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("useJobProgress 에 video.job 과 refetch 를 배선", () => {
+    const refetch = vi.fn();
+    useVideoDetailMock.mockReturnValue({
+      video: sample,
+      isLoading: false,
+      error: null,
+      refetch,
+    });
+    render(<VideoDetailPage />);
+    expect(useJobProgressMock).toHaveBeenCalledWith(sample.job, {
+      onCompleted: refetch,
+    });
+  });
+
+  it("progress.failed 면 실시간 에러 메시지 노출 (job 진행 중이어도)", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: { ...sample, job: job({ status: "running" }) },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    useJobProgressMock.mockReturnValue({
+      liveStage: null,
+      failed: true,
+      errorMessage: "자막을 찾지 못했어요.",
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByRole("alert")).toHaveTextContent("자막을 찾지 못했어요.");
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("liveStage 가 job 스냅샷보다 우선해 라벨 표시", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: { ...sample, job: job({ stage: "chunking", stage_index: 2 }) },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    useJobProgressMock.mockReturnValue({
+      liveStage: { stage: "transcript_fetch", stageIndex: 0, totalStages: 3 },
+      failed: false,
+      errorMessage: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByText("자막을 가져오고 있어요")).toBeInTheDocument();
+  });
+
+  it("indexed_at 있으면 Ask 안내가 질문 가능 문구", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: { ...sample, indexed_at: "2026-05-28" },
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<VideoDetailPage />);
+    expect(
+      screen.getByText("영상에 질문하면 정확한 구간과 함께 답해드릴게요!"),
+    ).toBeInTheDocument();
   });
 
   it("404 → 노트 못 찾음 + 홈 링크", () => {

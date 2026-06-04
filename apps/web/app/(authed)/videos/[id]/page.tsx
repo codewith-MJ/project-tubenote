@@ -12,12 +12,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { mapApiError } from "@/lib/api/error-messages";
 import type { VideoDetail } from "@/lib/api/videos";
 import { formatDuration } from "@/lib/format";
+import {
+  useJobProgress,
+  type JobProgressState,
+} from "@/lib/hooks/use-job-progress";
 import { useVideoDetail } from "@/lib/hooks/use-video-detail";
 
 export default function VideoDetailPage() {
   const params = useParams<{ id: string }>();
   const videoId = params?.id ?? "";
-  const { video, isLoading, error } = useVideoDetail(videoId);
+  const { video, isLoading, error, refetch } = useVideoDetail(videoId);
+  const progress = useJobProgress(video?.job ?? null, { onCompleted: refetch });
 
   return (
     <section className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
@@ -75,20 +80,26 @@ export default function VideoDetailPage() {
               </div>
             </div>
 
-            <ChapterSection video={video} />
+            <ChapterSection video={video} progress={progress} />
           </div>
 
-          <AskPlaceholder />
+          <AskPlaceholder ready={video.indexed_at !== null} />
         </div>
       )}
     </section>
   );
 }
 
-function ChapterSection({ video }: { video: VideoDetail }) {
+function ChapterSection({
+  video,
+  progress,
+}: {
+  video: VideoDetail;
+  progress: JobProgressState;
+}) {
   const { job, chapters } = video;
 
-  if (job?.status === "failed") {
+  if (progress.failed || job?.status === "failed") {
     return (
       <div
         role="alert"
@@ -96,7 +107,8 @@ function ChapterSection({ video }: { video: VideoDetail }) {
       >
         <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <p>
-          {job.error?.message ??
+          {progress.errorMessage ??
+            job?.error?.message ??
             "영상 분석에 실패했어요. 잠시 후 다시 시도해주세요."}
         </p>
       </div>
@@ -107,11 +119,13 @@ function ChapterSection({ video }: { video: VideoDetail }) {
     return <ChapterList chapters={chapters} />;
   }
 
+  // liveStage(SSE 실시간) 우선, 없으면 job 초기 스냅샷
+  const live = progress.liveStage;
   return (
     <IndexingProgress
-      stage={job?.stage ?? "pending"}
-      stageIndex={job?.stage_index ?? 0}
-      totalStages={job?.total_stages ?? 0}
+      stage={live?.stage ?? job?.stage ?? "pending"}
+      stageIndex={live?.stageIndex ?? job?.stage_index ?? 0}
+      totalStages={live?.totalStages ?? job?.total_stages ?? 0}
     />
   );
 }
