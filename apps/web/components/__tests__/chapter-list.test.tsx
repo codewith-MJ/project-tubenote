@@ -41,8 +41,10 @@ describe("ChapterList", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("빈 배열이면 챕터 줄 없이 안내 문구만", () => {
+  it("빈 배열이어도 '목차' 헤더와 안내 문구는 유지", () => {
     render(<ChapterList chapters={[]} />);
+    expect(screen.getByText("목차")).toBeInTheDocument();
+    expect(screen.getByText("아직 목차가 없어요.")).toBeInTheDocument();
     expect(screen.queryByText("도입부")).not.toBeInTheDocument();
   });
 });

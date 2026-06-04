@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import VideoDetailPage from "@/app/(authed)/videos/[id]/page";
 import { ApiError } from "@/lib/api/errors";
-import type { VideoDetail } from "@/lib/api/videos";
+import type { JobInfo, VideoDetail } from "@/lib/api/videos";
 
 vi.mock("next/link", () => ({
   default: ({
@@ -30,7 +30,20 @@ const sample: VideoDetail = {
   duration_sec: 125,
   indexed_at: null,
   chapters: [],
+  job: null,
 };
+
+function job(overrides: Partial<JobInfo>): JobInfo {
+  return {
+    job_id: "job-1",
+    status: "running",
+    stage: "chunking",
+    stage_index: 2,
+    total_stages: 3,
+    error: null,
+    ...overrides,
+  };
+}
 
 afterEach(() => vi.clearAllMocks());
 
@@ -45,7 +58,7 @@ describe("VideoDetailPage", () => {
     expect(screen.getByLabelText("로딩 중")).toBeInTheDocument();
   });
 
-  it("정상 시 iframe·제목·메타·placeholder 렌더", () => {
+  it("정상 시 iframe·제목·메타·질문 안내 렌더", () => {
     useVideoDetailMock.mockReturnValue({
       video: sample,
       isLoading: false,
@@ -56,14 +69,23 @@ describe("VideoDetailPage", () => {
     expect(screen.getByText("2분 5초")).toBeInTheDocument();
     expect(screen.getByText("준비 중")).toBeInTheDocument();
     expect(
-      screen.getByText("영상의 주요 챕터를 자동으로 정리해 보여드릴게요."),
-    ).toBeInTheDocument();
-    expect(
       screen.getByText("영상에 질문하면 정확한 구간과 함께 답해드릴게요!"),
     ).toBeInTheDocument();
     const iframe = screen.getByTitle("샘플 제목") as HTMLIFrameElement;
     expect(iframe.tagName).toBe("IFRAME");
     expect(iframe.src).toBe("https://www.youtube-nocookie.com/embed/abc");
+  });
+
+  it("넓은 화면용 2단 레이아웃 클래스 존재", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: sample,
+      isLoading: false,
+      error: null,
+    });
+    const { container } = render(<VideoDetailPage />);
+    expect(
+      container.querySelector("[class*='lg:grid-cols']"),
+    ).not.toBeNull();
   });
 
   it("indexed_at 값 있으면 '준비 중' 뱃지 미표시", () => {
@@ -74,6 +96,79 @@ describe("VideoDetailPage", () => {
     });
     render(<VideoDetailPage />);
     expect(screen.queryByText("준비 중")).not.toBeInTheDocument();
+  });
+
+  it("chapters 있으면 목차 리스트 노출", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        chapters: [
+          { chapter_index: 0, title: "도입부", start_sec: 0, end_sec: 30 },
+          { chapter_index: 1, title: "본론", start_sec: 30, end_sec: 90 },
+        ],
+        job: job({ status: "running" }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByText("목차")).toBeInTheDocument();
+    expect(screen.getByText("도입부")).toBeInTheDocument();
+    expect(screen.getByText("본론")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("chapters 없고 진행 중이면 진행 바 노출", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: { ...sample, job: job({ status: "running", stage: "chunking" }) },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(screen.getByText("내용을 정리하고 있어요")).toBeInTheDocument();
+  });
+
+  it("job 없으면 진행 바 폴백 노출", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: sample,
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+
+  it("job 실패면 인라인 에러(alert) 노출", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        job: job({
+          status: "failed",
+          error: {
+            error_code: "no_transcript",
+            message: "자막을 찾지 못했어요.",
+            retryable: false,
+          },
+        }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByRole("alert")).toHaveTextContent("자막을 찾지 못했어요.");
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("completed인데 chapters 비면 목차 빈 안내 노출", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: { ...sample, job: job({ status: "completed" }) },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByText("아직 목차가 없어요.")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
   it("404 → 노트 못 찾음 + 홈 링크", () => {

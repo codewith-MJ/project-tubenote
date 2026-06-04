@@ -1,3 +1,5 @@
+import { Loader2 } from "lucide-react";
+
 import { stageLabel } from "@/lib/api/stage-labels";
 
 type IndexingProgressProps = {
@@ -15,18 +17,26 @@ export function IndexingProgress({
   const percent = Math.max(0, Math.min(1, ratio)) * 100;
 
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-muted-foreground text-sm">{stageLabel(stage)}</p>
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-center gap-2">
+        <Loader2
+          className="text-brand-red size-4 shrink-0 animate-spin"
+          aria-hidden="true"
+        />
+        <p className="text-foreground text-sm font-medium">
+          {stageLabel(stage)}
+        </p>
+      </div>
       <div
         role="progressbar"
         aria-valuenow={stageIndex}
         aria-valuemin={0}
         aria-valuemax={totalStages}
-        className="bg-muted h-2 w-full overflow-hidden rounded-full"
+        className="bg-muted h-3 w-full overflow-hidden rounded-full"
       >
         <div
           data-progress-fill
-          className="bg-primary h-full rounded-full transition-all"
+          className="bg-brand-red h-full rounded-full transition-all duration-500"
           style={{ width: `${percent}%` }}
         />
       </div>
