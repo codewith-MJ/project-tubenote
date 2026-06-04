@@ -24,6 +24,7 @@
 | `SUPABASE_ANON_KEY` | Supabase anon 키 (클라이언트 공유 가능) | Phase 1 |
 | `FRONTEND_ORIGIN` | CORS 허용 origin (기본 `http://localhost:3000`) | Phase 1 |
 | `OPENAI_API_KEY` | LLM 호출 | Phase 1 (도입 시) |
+| `OPENAI_CHAT_MODEL` | chapter_split 모델(기본 `gpt-4o-mini`, 교체·비교용) | Phase 1 |
 | `DATABASE_URL` | Supabase Postgres 직접 접속 (postgres 역할 = RLS 우회). 기본값 로컬 Supabase | Phase 1 |
 | `REDIS_URL` / `QDRANT_URL` | 로컬 인프라 (`docker-compose.yml`) | Phase 1~ |
 | `LANGFUSE_*` | tracing | Phase 2 |

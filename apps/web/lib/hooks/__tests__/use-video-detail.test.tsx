@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/errors";
@@ -16,6 +16,7 @@ const sample: videosApi.VideoDetail = {
   duration_sec: 120,
   indexed_at: null,
   chapters: [],
+  job: null,
 };
 
 beforeEach(() => {
@@ -59,6 +60,17 @@ describe("useVideoDetail", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.error).toBe(err);
     expect(result.current.video).toBeNull();
+  });
+
+  it("refetch 호출 시 재요청", async () => {
+    const spy = vi.spyOn(videosApi, "getVideoDetail").mockResolvedValue(sample);
+    const { result } = renderHook(() => useVideoDetail("abc"));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(spy).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await result.current.refetch();
+    });
+    expect(spy).toHaveBeenCalledTimes(2);
   });
 
   it("videoId 변경 시 refetch", async () => {

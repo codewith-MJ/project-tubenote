@@ -5,9 +5,14 @@
 로 provider 자체를 fake 로 교체한다(DB·네트워크 우회).
 """
 
+from collections.abc import Callable
+
 from fastapi import Request
 
+from adapters.progress.broker import InMemoryProgressBroker
 from application.register_video_service import RegisterVideoService
+from ports.chapter_store import ChapterStore
+from ports.job_store import JobStore
 from ports.library_store import LibraryStore
 from ports.video_store import VideoStore
 
@@ -32,3 +37,32 @@ def get_video_store(request: Request) -> VideoStore:
     if store is None:
         raise RuntimeError("video_store 가 app.state 에 배선되지 않음")
     return store  # type: ignore[no-any-return]
+
+
+def get_chapter_store(request: Request) -> ChapterStore:
+    store = getattr(request.app.state, "chapter_store", None)
+    if store is None:
+        raise RuntimeError("chapter_store 가 app.state 에 배선되지 않음")
+    return store  # type: ignore[no-any-return]
+
+
+def get_job_store(request: Request) -> JobStore:
+    store = getattr(request.app.state, "job_store", None)
+    if store is None:
+        raise RuntimeError("job_store 가 app.state 에 배선되지 않음")
+    return store  # type: ignore[no-any-return]
+
+
+def get_progress_broker(request: Request) -> InMemoryProgressBroker:
+    broker = getattr(request.app.state, "progress_broker", None)
+    if broker is None:
+        raise RuntimeError("progress_broker 가 app.state 에 배선되지 않음")
+    assert isinstance(broker, InMemoryProgressBroker)
+    return broker
+
+
+def get_indexing_worker(request: Request) -> Callable[[str, str], None]:
+    worker = getattr(request.app.state, "indexing_worker", None)
+    if worker is None:
+        raise RuntimeError("indexing_worker 가 app.state 에 배선되지 않음")
+    return worker  # type: ignore[no-any-return]

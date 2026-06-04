@@ -16,6 +16,12 @@ class Settings(BaseSettings):
 
     SUPABASE_URL: str
     SUPABASE_ANON_KEY: str
+    # 빈 값 허용(앱 기동·테스트는 키 없이도 import 가능). 실제 인덱싱 워커가 LLM 을
+    # 호출할 때 비어 있으면 OpenAI 클라이언트 생성에서 명시적으로 실패한다(사일런트 아님).
+    OPENAI_API_KEY: str = ""
+    # chapter_split 이 쓰는 모델. 코드 수정 없이 교체·비교가 가능하도록 설정값으로 노출.
+    # 정량 비교(golden set)는 Phase 2 eval 에서. 기본은 비용 효율적인 mini.
+    OPENAI_CHAT_MODEL: str = "gpt-4o-mini"
     FRONTEND_ORIGIN: str = "http://localhost:3000"
     # Postgres 직접 연결(postgres 역할 = RLS 우회). 기본값은 로컬 Supabase(supabase start).
     # psycopg3 드라이버 명시(+psycopg) — psycopg2 미설치.

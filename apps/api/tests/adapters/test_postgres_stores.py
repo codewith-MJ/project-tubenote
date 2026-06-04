@@ -9,9 +9,11 @@ from collections.abc import Callable
 import pytest
 from sqlalchemy import Engine, text
 
+from adapters.postgres.chapter_store import PostgresChapterStore
 from adapters.postgres.job_store import PostgresJobStore
 from adapters.postgres.library_store import PostgresLibraryStore
 from adapters.postgres.video_store import PostgresVideoStore
+from domain.models import Chapter
 from ports.job_store import ActiveJobExists
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -204,3 +206,210 @@ def test_non_unique_integrity_error_is_not_swallowed(
 
     with pytest.raises(IntegrityError):
         jobs.create("00000000-0000-0000-0000-000000000000", VIDEO_ID, TOTAL_STAGES)
+
+
+# --- JobStore: 영상별 최신 job 조회 (#5 새로고침 후 완료·실패 복구) -------------
+
+
+def test_find_latest_returns_none_when_no_job(db_engine: Engine) -> None:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    assert PostgresJobStore(db_engine).find_latest_by_video(VIDEO_ID) is None
+
+
+def test_find_latest_returns_completed_job(db_engine: Engine, make_user: Callable[[], str]) -> None:
+    # find_running 은 None 이지만, 새로고침 후 완료 표시를 위해 최신 job 을 봐야 함.
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    jobs = PostgresJobStore(db_engine)
+    created = jobs.create(user_id, VIDEO_ID, TOTAL_STAGES)
+    _mark_completed(db_engine, VIDEO_ID)
+
+    found = jobs.find_latest_by_video(VIDEO_ID)
+    assert found is not None
+    assert found.job_id == created.job_id
+    assert found.status == "completed"
+
+
+def test_find_latest_returns_failed_job(db_engine: Engine, make_user: Callable[[], str]) -> None:
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    jobs = PostgresJobStore(db_engine)
+    created = jobs.create(user_id, VIDEO_ID, TOTAL_STAGES)
+    jobs.mark_failed(created.job_id, "no_transcript", "자막을 찾을 수 없음", retryable=False)
+
+    found = jobs.find_latest_by_video(VIDEO_ID)
+    assert found is not None
+    assert found.job_id == created.job_id
+    assert found.status == "failed"
+    assert found.error == {
+        "error_code": "no_transcript",
+        "message": "자막을 찾을 수 없음",
+        "retryable": False,
+    }
+
+
+def test_find_latest_returns_most_recent_of_multiple_jobs(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    # 재인덱싱 등으로 한 영상에 job 이 여러 개 쌓이면 created_at 최신 1개만.
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    jobs = PostgresJobStore(db_engine)
+    older = jobs.create(user_id, VIDEO_ID, TOTAL_STAGES)
+    _mark_completed(db_engine, VIDEO_ID)  # 이전 active job 을 비워 부분 UNIQUE 충돌 회피
+    newer = jobs.create(user_id, VIDEO_ID, TOTAL_STAGES)
+
+    found = jobs.find_latest_by_video(VIDEO_ID)
+    assert found is not None
+    assert found.job_id == newer.job_id
+    assert found.job_id != older.job_id
+
+
+# --- JobStore: 진행 상태 전이 (#5 IndexingPipeline) ---------------------------
+
+
+def _create_job(db_engine: Engine, user_id: str) -> str:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    return PostgresJobStore(db_engine).create(user_id, VIDEO_ID, TOTAL_STAGES).job_id
+
+
+def test_get_returns_none_when_job_absent(db_engine: Engine) -> None:
+    assert PostgresJobStore(db_engine).get("00000000-0000-0000-0000-000000000000") is None
+
+
+def test_get_returns_full_state_of_pending_job(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    jobs = PostgresJobStore(db_engine)
+    job_id = _create_job(db_engine, make_user())
+
+    job = jobs.get(job_id)
+    assert job is not None
+    assert job.status == "pending"
+    assert job.stage is None
+    assert job.stage_index == 0  # 대기 중 기본값
+    assert job.total_stages == TOTAL_STAGES
+    assert job.error is None
+
+
+def test_start_stage_sets_running_and_stage(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    jobs = PostgresJobStore(db_engine)
+    job_id = _create_job(db_engine, make_user())
+
+    jobs.start_stage(job_id, "transcript_fetch", 1)
+
+    job = jobs.get(job_id)
+    assert job is not None
+    assert job.status == "running"  # 첫 Stage 진입 시 pending → running
+    assert job.stage == "transcript_fetch"
+    assert job.stage_index == 1
+
+
+def test_mark_completed_sets_status(db_engine: Engine, make_user: Callable[[], str]) -> None:
+    jobs = PostgresJobStore(db_engine)
+    job_id = _create_job(db_engine, make_user())
+    jobs.start_stage(job_id, "chunking", 3)
+
+    jobs.mark_completed(job_id)
+
+    job = jobs.get(job_id)
+    assert job is not None
+    assert job.status == "completed"
+
+
+def test_mark_failed_records_error_jsonb(db_engine: Engine, make_user: Callable[[], str]) -> None:
+    jobs = PostgresJobStore(db_engine)
+    job_id = _create_job(db_engine, make_user())
+    jobs.start_stage(job_id, "transcript_fetch", 1)
+
+    jobs.mark_failed(job_id, "no_transcript", "자막을 찾을 수 없음", retryable=False)
+
+    job = jobs.get(job_id)
+    assert job is not None
+    assert job.status == "failed"
+    assert job.error == {
+        "error_code": "no_transcript",
+        "message": "자막을 찾을 수 없음",
+        "retryable": False,
+    }
+
+
+# --- VideoStore: 인덱싱 완료 표시 (#5) ---------------------------------------
+
+
+def test_mark_indexed_sets_indexed_at(db_engine: Engine) -> None:
+    store = PostgresVideoStore(db_engine)
+    store.create(VIDEO_ID, "제목", 600)
+    assert store.get(VIDEO_ID).indexed_at is None  # type: ignore[union-attr]
+
+    store.mark_indexed(VIDEO_ID)
+
+    video = store.get(VIDEO_ID)
+    assert video is not None
+    assert video.indexed_at is not None  # 완료 표시 → register 가 200(already_indexed)로 분기
+
+
+# --- ChapterStore: Stage 2 산출 저장 (#5) ------------------------------------
+
+
+def test_insert_all_persists_chapters_in_order(db_engine: Engine) -> None:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresChapterStore(db_engine)
+    chapters = [
+        Chapter(chapter_index=0, title="인트로", start_sec=0, end_sec=120),
+        Chapter(chapter_index=1, title="본론", start_sec=120, end_sec=600),
+    ]
+
+    store.insert_all(VIDEO_ID, chapters)
+
+    with db_engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "select chapter_index, title, start_sec, end_sec from chapters "
+                "where video_id = :vid order by chapter_index"
+            ),
+            {"vid": VIDEO_ID},
+        ).all()
+    assert [(r.chapter_index, r.title, r.start_sec, r.end_sec) for r in rows] == [
+        (0, "인트로", 0, 120),
+        (1, "본론", 120, 600),
+    ]
+
+
+def test_insert_all_with_empty_list_writes_nothing(db_engine: Engine) -> None:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    PostgresChapterStore(db_engine).insert_all(VIDEO_ID, [])
+
+    with db_engine.connect() as conn:
+        count = conn.execute(
+            text("select count(*) from chapters where video_id = :vid"),
+            {"vid": VIDEO_ID},
+        ).scalar_one()
+    assert count == 0
+
+
+def test_list_for_video_returns_empty_when_no_chapters(db_engine: Engine) -> None:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    assert PostgresChapterStore(db_engine).list_for_video(VIDEO_ID) == []
+
+
+def test_list_for_video_roundtrips_chapters_in_index_order(db_engine: Engine) -> None:
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresChapterStore(db_engine)
+    # 일부러 역순으로 insert → 조회가 chapter_index 오름차순으로 정렬하는지 검증.
+    store.insert_all(
+        VIDEO_ID,
+        [
+            Chapter(chapter_index=1, title="본론", start_sec=120, end_sec=600),
+            Chapter(chapter_index=0, title="인트로", start_sec=0, end_sec=120),
+        ],
+    )
+
+    chapters = store.list_for_video(VIDEO_ID)
+
+    assert chapters == [
+        Chapter(chapter_index=0, title="인트로", start_sec=0, end_sec=120),
+        Chapter(chapter_index=1, title="본론", start_sec=120, end_sec=600),
+    ]

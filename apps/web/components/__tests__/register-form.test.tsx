@@ -83,12 +83,16 @@ describe("RegisterForm", () => {
     await waitFor(() => {
       expect(toastSuccessMock).toHaveBeenCalledTimes(1);
     });
-    const [body] = toastSuccessMock.mock.calls[0] as [React.ReactElement];
+    const [body, options] = toastSuccessMock.mock.calls[0] as [
+      React.ReactElement,
+      { duration?: number } | undefined,
+    ];
     const { container } = render(body);
     expect(within(container).getByText("영상을 분석하고 있어요")).toBeInTheDocument();
     expect(
       within(container).getByText("노트가 준비되면 사용 가능해요."),
     ).toBeInTheDocument();
+    expect(options?.duration).not.toBe(Infinity);
     expect(refetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("유튜브 URL")).toHaveValue("");
   });
@@ -104,9 +108,13 @@ describe("RegisterForm", () => {
     await waitFor(() => {
       expect(toastSuccessMock).toHaveBeenCalledTimes(1);
     });
-    const [body] = toastSuccessMock.mock.calls[0] as [React.ReactElement];
+    const [body, options] = toastSuccessMock.mock.calls[0] as [
+      React.ReactElement,
+      { duration?: number } | undefined,
+    ];
     const { container } = render(body);
     expect(within(container).getByText("영상을 분석하고 있어요")).toBeInTheDocument();
+    expect(options?.duration).not.toBe(Infinity);
     expect(refetchMock).toHaveBeenCalledTimes(1);
   });
 

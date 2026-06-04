@@ -180,13 +180,14 @@ describe("listLibrary", () => {
 });
 
 describe("getVideoDetail", () => {
-  it("200 → VideoDetail 반환 (chapters []·indexed_at null)", async () => {
+  it("200 → VideoDetail 반환 (chapters []·indexed_at null·job null)", async () => {
     const detail: VideoDetail = {
       video_id: "v1",
       title: "샘플",
       duration_sec: 600,
       indexed_at: null,
       chapters: [],
+      job: null,
     };
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")

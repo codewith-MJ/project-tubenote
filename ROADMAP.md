@@ -22,13 +22,13 @@ Golden Set 영상 3×10 → 5×30 확장, Langfuse 트레이싱, Retrieval/Gener
 Chapter 분할 정교화, Note 자동 생성·누적, Note RAG 인덱스 포함, Importance ★, Search(BM25 재사용), Critic 노드.
 
 ### Phase 4 — UI Polish
-재생 위치 추적, 목차·노트 양방향 하이라이트, Note 인라인 편집, 라이브러리 화면.
+재생 위치 추적, 목차·노트 양방향 하이라이트, native Marker 기반 영상 챕터 네비게이션, Note 인라인 편집, 라이브러리 화면.
 
 ### Phase 5 — Multimodal
 자막 품질 분기, faster-whisper 폴백, ffmpeg scene-change, OCR, Vision caption, 멀티모달 인덱스 통합, 평가 재실행.
 
 ### Phase 6 — Ops
-Arq 전환, Rate limit, GitHub Actions CI(평가 자동화), 모니터링.
+Arq 전환, Rate limit, GitHub Actions CI(평가 자동화), 모니터링, 진행 알림 broker Redis pub/sub 전환(+ SSE `sse-starlette` 적용).
 
 ### Phase 7 — Extensions
 다중 영상 cross-search(B), 플레이리스트(C), CLIP 시각 검색.
@@ -45,3 +45,4 @@ MVP에서 의도적으로 컷한 항목 (Phase 별 명시):
 - Modal.com GPU 워커 (Phase 5)
 - Arq (Phase 6)
 - Rate limit (Phase 6)
+- SSE `sse-starlette` 전환 + 진행 broker Redis pub/sub (Phase 6) — #5는 `StreamingResponse` 수동 구현 유지

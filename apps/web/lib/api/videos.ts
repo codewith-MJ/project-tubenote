@@ -23,12 +23,30 @@ export type Chapter = {
   end_sec: number;
 };
 
+export type JobStatus = "pending" | "running" | "completed" | "failed";
+
+export type JobError = {
+  error_code: string;
+  message: string;
+  retryable: boolean;
+};
+
+export type JobInfo = {
+  job_id: string;
+  status: JobStatus;
+  stage: string;
+  stage_index: number;
+  total_stages: number;
+  error: JobError | null;
+};
+
 export type VideoDetail = {
   video_id: string;
   title: string;
   duration_sec: number;
   indexed_at: string | null;
   chapters: Chapter[];
+  job: JobInfo | null;
 };
 
 export type RegisterVideoResult = {
@@ -79,10 +97,12 @@ export async function listLibrary(
 export async function getVideoDetail(
   accessToken: string,
   videoId: string,
+  signal?: AbortSignal,
 ): Promise<VideoDetail> {
   const res = await fetch(`${BASE_URL}/videos/${videoId}`, {
     method: "GET",
     headers: authHeader(accessToken),
+    signal,
   });
 
   if (!res.ok) {

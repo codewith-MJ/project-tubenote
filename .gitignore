@@ -61,6 +61,9 @@ docs/learnings/
 # Session prompts (개인 세션 메모, 커밋 안 함)
 docs/session-prompts/
 
+# AI quality log (이력서·면접 어필용 개인 자산, 커밋 안 함)
+docs/ai-quality-log/
+
 # Playwright (apps/web)
 apps/web/.auth/
 apps/web/playwright-report/

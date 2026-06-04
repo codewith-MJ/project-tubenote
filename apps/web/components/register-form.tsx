@@ -50,10 +50,6 @@ export function RegisterForm() {
               노트가 준비되면 사용 가능해요.
             </p>
           </div>,
-          {
-            icon: <Loader2 className="size-4 animate-spin text-amber-500" />,
-            duration: Infinity,
-          },
         );
       }
       setUrl("");
