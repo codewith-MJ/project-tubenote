@@ -25,8 +25,7 @@ def chapters_from_boundaries(boundaries: list[ChapterBoundary], duration_sec: in
     starts = _clean_starts(boundaries, duration_sec)
     if not starts:
         raise NoChaptersError(
-            f"duration={duration_sec}s 안에 유효한 Chapter 경계가 없음 "
-            f"(입력 {len(boundaries)}개)"
+            f"duration={duration_sec}s 안에 유효한 Chapter 경계가 없음 (입력 {len(boundaries)}개)"
         )
 
     chapters: list[Chapter] = []

@@ -113,8 +113,7 @@ class PostgresJobStore:
         with self._engine.begin() as conn:
             conn.execute(
                 text(
-                    f"update indexing_jobs set {set_clause}, updated_at = now() "
-                    "where job_id = :jid"
+                    f"update indexing_jobs set {set_clause}, updated_at = now() where job_id = :jid"
                 ),
                 params,
             )
