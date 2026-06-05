@@ -1,8 +1,10 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useCallback } from "react";
 
 import { AskPlaceholder } from "@/components/ask-placeholder";
 import { ChapterList } from "@/components/chapter-list";
@@ -16,13 +18,28 @@ import {
   useJobProgress,
   type JobProgressState,
 } from "@/lib/hooks/use-job-progress";
-import { useVideoDetail } from "@/lib/hooks/use-video-detail";
+import { LIBRARY_QUERY_KEY } from "@/lib/hooks/use-library";
+import {
+  useVideoDetail,
+  videoDetailQueryKey,
+} from "@/lib/hooks/use-video-detail";
 
 export default function VideoDetailPage() {
   const params = useParams<{ id: string }>();
   const videoId = params?.id ?? "";
-  const { video, isLoading, error, refetch } = useVideoDetail(videoId);
-  const progress = useJobProgress(video?.job ?? null, { onCompleted: refetch });
+  const queryClient = useQueryClient();
+  const { video, isLoading, error } = useVideoDetail(videoId);
+  // SSE 완료/연결오류 시 상세와 라이브러리 캐시를 무효화한다. 상세는 목차·상태를
+  // 다시 가져오고, 라이브러리는 사이드바의 "준비 중" 배지를 완료 상태로 갱신한다.
+  // useCallback으로 참조를 고정한다 — useJobProgress의 구독 effect가 onCompleted를
+  // 의존성으로 가져, 매 렌더 새 함수면 인덱싱 중 SSE를 끊고 다시 여는 재연결이 반복된다.
+  const handleCompleted = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: videoDetailQueryKey(videoId) });
+    queryClient.invalidateQueries({ queryKey: LIBRARY_QUERY_KEY });
+  }, [queryClient, videoId]);
+  const progress = useJobProgress(video?.job ?? null, {
+    onCompleted: handleCompleted,
+  });
 
   return (
     <section className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">

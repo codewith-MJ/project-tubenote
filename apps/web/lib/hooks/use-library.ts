@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 import { listLibrary, type LibraryItem } from "@/lib/api/videos";
 import { ApiError } from "@/lib/api/errors";
@@ -10,46 +10,33 @@ type LibraryState = {
   items: LibraryItem[];
   isLoading: boolean;
   error: ApiError | null;
-  refetch: () => Promise<void>;
+  refetch: () => Promise<unknown>;
 };
+
+export const LIBRARY_QUERY_KEY = ["library"] as const;
 
 export function useLibrary(): LibraryState {
   const { session, isLoading: sessionLoading } = useSession();
-  const [items, setItems] = useState<LibraryItem[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [error, setError] = useState<ApiError | null>(null);
-
   const accessToken = session?.access_token ?? null;
 
-  const fetchLibrary = useCallback(async (): Promise<void> => {
-    if (!accessToken) return;
-    setIsLoading(true);
-    setError(null);
-    try {
-      const data = await listLibrary(accessToken);
-      setItems(data);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err);
-      } else {
-        throw err;
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  }, [accessToken]);
+  const query = useQuery({
+    queryKey: LIBRARY_QUERY_KEY,
+    // 토큰은 queryFn 클로저로 주입한다. enabled로 세션 확정 전·미인증 시
+    // 요청을 막으므로 이 시점 accessToken은 항상 존재한다.
+    queryFn: () => listLibrary(accessToken as string),
+    enabled: !sessionLoading && accessToken !== null,
+  });
 
-  useEffect(() => {
-    if (sessionLoading) return;
-    if (!accessToken) {
-      // 세션 확정 + 토큰 없음 → 미인증 안전망 (layout에서 redirect되었어야 함)
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setItems([]);
-      setIsLoading(false);
-      return;
-    }
-    void fetchLibrary();
-  }, [sessionLoading, accessToken, fetchLibrary]);
+  // ApiError(서버 응답 오류)만 error 상태로 노출한다. 네트워크 실패 등
+  // 예상치 못한 에러는 삼키지 않고 다시 throw해 상위 에러 경계로 전파한다.
+  if (query.error && !(query.error instanceof ApiError)) {
+    throw query.error;
+  }
 
-  return { items, isLoading, error, refetch: fetchLibrary };
+  return {
+    items: query.data ?? [],
+    isLoading: query.isPending,
+    error: query.error as ApiError | null,
+    refetch: query.refetch,
+  };
 }

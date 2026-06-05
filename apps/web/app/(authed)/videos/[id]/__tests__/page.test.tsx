@@ -19,9 +19,17 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "abc" }),
 }));
 
+const { invalidateQueriesMock } = vi.hoisted(() => ({
+  invalidateQueriesMock: vi.fn(),
+}));
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: invalidateQueriesMock }),
+}));
+
 const useVideoDetailMock = vi.fn();
 vi.mock("@/lib/hooks/use-video-detail", () => ({
   useVideoDetail: () => useVideoDetailMock(),
+  videoDetailQueryKey: (videoId: string) => ["video-detail", videoId],
 }));
 
 const useJobProgressMock = vi.fn();
@@ -185,17 +193,27 @@ describe("VideoDetailPage", () => {
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
-  it("useJobProgress 에 video.job 과 refetch 를 배선", () => {
-    const refetch = vi.fn();
+  it("useJobProgress 에 video.job 을 넘기고 완료 시 상세·라이브러리 캐시를 무효화", () => {
     useVideoDetailMock.mockReturnValue({
       video: sample,
       isLoading: false,
       error: null,
-      refetch,
     });
     render(<VideoDetailPage />);
-    expect(useJobProgressMock).toHaveBeenCalledWith(sample.job, {
-      onCompleted: refetch,
+    expect(useJobProgressMock).toHaveBeenCalledWith(
+      sample.job,
+      expect.objectContaining({ onCompleted: expect.any(Function) }),
+    );
+    // onCompleted(SSE 완료/연결오류 콜백) 호출 → 상세·라이브러리 캐시 무효화
+    const opts = useJobProgressMock.mock.calls[0][1] as {
+      onCompleted: () => void;
+    };
+    opts.onCompleted();
+    expect(invalidateQueriesMock).toHaveBeenCalledWith({
+      queryKey: ["video-detail", "abc"],
+    });
+    expect(invalidateQueriesMock).toHaveBeenCalledWith({
+      queryKey: ["library"],
     });
   });
 

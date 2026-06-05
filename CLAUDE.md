@@ -28,7 +28,7 @@
 
 ## 3. 아키텍처
 
-> 상세 의사결정은 [docs/adr/](./docs/adr/) 11건 + [docs/prd/0001-phase1-text-rag-ask.md](./docs/prd/0001-phase1-text-rag-ask.md). 이 섹션은 빠른 참조용 요약.
+> 상세 의사결정은 [docs/adr/](./docs/adr/) 12건 + [docs/prd/0001-phase1-text-rag-ask.md](./docs/prd/0001-phase1-text-rag-ask.md). 이 섹션은 빠른 참조용 요약.
 
 ### 3.1 문서 위치 매핑
 
@@ -37,7 +37,7 @@
 | 전체 개요·기술 스택·구조 | [README.md](./README.md) |
 | 도메인 용어집 | [CONTEXT.md](./CONTEXT.md) |
 | Phase 1~7 로드맵·Deferred 목록 | [ROADMAP.md](./ROADMAP.md) |
-| 아키텍처 결정 11건 | [docs/adr/](./docs/adr/) |
+| 아키텍처 결정 12건 | [docs/adr/](./docs/adr/) |
 | 백엔드(FastAPI) 작업 지침 | [apps/api/CLAUDE.md](./apps/api/CLAUDE.md) |
 | 프론트엔드(Next.js) 작업 지침 | [apps/web/CLAUDE.md](./apps/web/CLAUDE.md) |
 
