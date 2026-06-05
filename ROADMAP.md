@@ -16,7 +16,7 @@
 yt-dlp 자막 수집, Chunking, bge-m3 + Qdrant, Hybrid retriever + bge-reranker, LangGraph Router(factual/overview) + Specialist, Citation 강제, Ask UI(Next.js + SSE), Supabase Auth, Fly.io + Vercel 배포.
 
 ### Phase 2 — Evaluation Baseline
-Golden Set 영상 3×10 → 5×30 확장, Langfuse 트레이싱, Retrieval/Generation/Routing/Anchor Eval, Ablation(chunking·retriever·reranker).
+Golden Set 영상 3×10 → 5×30 확장, Langfuse 트레이싱, Retrieval/Generation/Routing/Anchor Eval, Ablation(chunking·retriever·reranker·**BM25 형태소 토큰화** ← Deferred 참조).
 
 ### Phase 3 — Differentiators
 Chapter 분할 정교화, Note 자동 생성·누적, Note RAG 인덱스 포함, Importance ★, Search(BM25 재사용), Critic 노드.
@@ -46,3 +46,4 @@ MVP에서 의도적으로 컷한 항목 (Phase 별 명시):
 - Arq (Phase 6)
 - Rate limit (Phase 6)
 - SSE `sse-starlette` 전환 + 진행 broker Redis pub/sub (Phase 6) — #5는 `StreamingResponse` 수동 구현 유지
+- BM25 한국어 형태소 토큰화 (kiwi 등) — Phase 2 Ablation 항목. Phase 1은 화이트스페이스 토큰화로 baseline 확보, Golden Set Eval 구축 후 형태소 적용 전후 Retrieval 점수를 측정해 개선폭을 `docs/ai-quality-log/results.md`에 기록한 뒤 도입 여부 결정

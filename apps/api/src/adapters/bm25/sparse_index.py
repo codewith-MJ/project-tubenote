@@ -27,7 +27,8 @@ def _tokenize(text: str) -> list[str]:
 
     BM25 는 "토큰(단어) 단위"로 점수를 매기므로 문자열을 토큰 리스트로 쪼개야 한다.
     한국어는 조사·어미가 붙어 화이트스페이스만으론 정밀도가 낮다(예: "배포를" 과 "배포"
-    가 다른 토큰). 후속 개선 여지: 형태소 분석기(kiwi 등) 도입 — 별도 이슈.
+    가 다른 토큰). 후속 개선 여지: 형태소 분석기(kiwi 등) 도입 — Phase 2 Ablation 으로
+    화이트스페이스 baseline 대비 측정 후 결정(ROADMAP Deferred 참조).
     """
     return text.lower().split()
 
