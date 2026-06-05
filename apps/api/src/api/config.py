@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     OLLAMA_URL: str = "http://localhost:11434"
     EMBEDDING_MODEL: str = "bge-m3"
     EMBEDDING_DIM: int = 1024
+    # Qdrant 벡터 DB(docker). 단일 collection + payload source 로 구분(ADR 0003).
+    QDRANT_URL: str = "http://localhost:6333"
+    QDRANT_COLLECTION: str = "chunks"
 
 
 @lru_cache(maxsize=1)
