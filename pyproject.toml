@@ -10,6 +10,7 @@ dependencies = [
     "pydantic-settings>=2.14.1",
     "pyjwt[crypto]>=2.13.0",
     "qdrant-client>=1.12,<1.13",
+    "rank-bm25>=0.2.2",
     "sqlalchemy>=2.0.50",
     "uvicorn[standard]>=0.47.0",
     "yt-dlp>=2026.3.17",
@@ -58,6 +59,11 @@ mypy_path = "apps/api/src"
 # 어댑터 내부에서 dict[str, Any] 로 명시 캐스팅해 외부 Any 전파를 막는다.
 [[tool.mypy.overrides]]
 module = ["yt_dlp", "yt_dlp.*"]
+ignore_missing_imports = true
+
+# rank_bm25 도 공식 타입 스텁이 없어 import 단계에서만 면제한다.
+[[tool.mypy.overrides]]
+module = ["rank_bm25", "rank_bm25.*"]
 ignore_missing_imports = true
 
 [tool.coverage.run]
