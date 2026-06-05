@@ -27,6 +27,8 @@
 | `OPENAI_CHAT_MODEL` | chapter_split 모델(기본 `gpt-4o-mini`, 교체·비교용) | Phase 1 |
 | `DATABASE_URL` | Supabase Postgres 직접 접속 (postgres 역할 = RLS 우회). 기본값 로컬 Supabase | Phase 1 |
 | `REDIS_URL` / `QDRANT_URL` | 로컬 인프라 (`docker-compose.yml`) | Phase 1~ |
+| `OLLAMA_URL` | 임베딩 런타임 (`docker-compose.yml`, 기본 `http://localhost:11434`) | Phase 1 |
+| `EMBEDDING_MODEL` / `EMBEDDING_DIM` | 임베딩 모델·차원 (기본 `bge-m3` / `1024`, 교체·비교용) | Phase 1 |
 | `LANGFUSE_*` | tracing | Phase 2 |
 
 ---

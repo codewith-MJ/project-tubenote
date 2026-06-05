@@ -27,3 +27,17 @@ services:
       timeout: 3s
       retries: 5
     restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:0.30.5
+    container_name: tubenote-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ./ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped

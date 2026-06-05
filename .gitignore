@@ -54,6 +54,7 @@ skills-lock.json
 qdrant_storage/
 postgres_data/
 redis_data/
+ollama_data/
 
 # Learning notes (개인용, 커밋 안 함)
 docs/learnings/
