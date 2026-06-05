@@ -1,27 +1,40 @@
-"""IndexingPipeline (Stage 1~3) 테스트 — 모든 포트는 fake.
+"""IndexingPipeline (Stage 1~6) 테스트 — 모든 포트는 fake.
 
 검증 대상:
-- 성공 경로의 JobStore 상태 전이 순서·ChapterStore 적재·임시 완료(job 만 completed)
-- 임시 완료 시 video.indexed_at 미기록(completed 이벤트 indexed_at=None)
-- ProgressPublisher 이벤트 시퀀스(stage_started/stage_completed 3쌍 → completed)
+- 성공 경로의 JobStore 상태 전이 순서(6 Stage)·ChapterStore 적재·완주 처리
+- 완주 시에만 job completed + video.indexed_at 기록(Stage 진행 중엔 아님)
+- ProgressPublisher 이벤트 시퀀스(stage_started/stage_completed 6쌍 → completed)
+- qdrant_upsert 로 넘어간 payload 의 source="caption"·segments 채워짐
+- 동일 영상 재실행 시 동일 chunk_id 집합(결정성 → upsert 멱등)
+- 외부 실패(임베딩·Qdrant) 시 job failed + error 이벤트(retryable=True)·미완료
 - 자막 없음(no_transcript)·목차 없음(chapter_split_failed) 실패 분기와 부분 실패 시 미적재(멱등)
 - 사용자 노출 error.message 에 video_id 가 새지 않음
 """
+
+from datetime import UTC, datetime
 
 import pytest
 
 from application.indexing_pipeline import (
     ERROR_CHAPTER_SPLIT_FAILED,
+    ERROR_EMBEDDING_FAILED,
     ERROR_NO_TRANSCRIPT,
+    ERROR_VECTOR_UPSERT_FAILED,
+    STAGE_BM25_BUILD,
     STAGE_CHAPTER_SPLIT,
     STAGE_CHUNKING,
+    STAGE_EMBEDDING,
+    STAGE_QDRANT_UPSERT,
     STAGE_TRANSCRIPT_FETCH,
     TOTAL_STAGES,
     run_indexing,
 )
 from domain.models import Segment
+from ports.embedder import EmbeddingError
 from ports.progress_publisher import ProgressEvent
 from ports.transcript_source import NoTranscriptError, Transcript
+from ports.vector_store import VectorPoint, VectorStoreError
+from ports.video_store import Video
 
 VIDEO_ID = "dQw4w9WgXcQ"
 JOB_ID = "job-1"
@@ -56,6 +69,61 @@ class _FakeChapterStore:
 
     def insert_all(self, video_id: str, chapters: list) -> None:
         self.insert_all_calls.append((video_id, chapters))
+
+
+class _FakeEmbedder:
+    """텍스트마다 dense 벡터 1개를 입력 순서대로 돌려준다(차원은 fake 에선 무의미)."""
+
+    def __init__(self, raises: Exception | None = None) -> None:
+        self._raises = raises
+        self.embed_calls: list[list[str]] = []
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        if self._raises is not None:
+            raise self._raises
+        self.embed_calls.append(texts)
+        return [[float(i)] for i in range(len(texts))]
+
+
+class _FakeVectorStore:
+    def __init__(self, raises: Exception | None = None) -> None:
+        self._raises = raises
+        self.ensure_collection_calls = 0
+        self.upserted: list[VectorPoint] = []
+
+    def ensure_collection(self) -> None:
+        self.ensure_collection_calls += 1
+
+    def upsert(self, points: list[VectorPoint]) -> None:
+        if self._raises is not None:
+            raise self._raises
+        self.upserted.extend(points)
+
+
+class _FakeSparseIndex:
+    def __init__(self) -> None:
+        self.build_calls: list[tuple[str, list[tuple[str, str]]]] = []
+
+    def build(self, video_id: str, docs: list[tuple[str, str]]) -> None:
+        self.build_calls.append((video_id, docs))
+
+
+class _FakeVideoStore:
+    def __init__(self) -> None:
+        self._indexed_at: datetime | None = None
+        self.mark_indexed_calls: list[str] = []
+
+    def get(self, video_id: str) -> Video | None:
+        return Video(
+            video_id=video_id,
+            title="t",
+            duration_sec=DURATION_SEC,
+            indexed_at=self._indexed_at,
+        )
+
+    def mark_indexed(self, video_id: str) -> None:
+        self.mark_indexed_calls.append(video_id)
+        self._indexed_at = datetime.now(UTC)
 
 
 class _FakeJobStore:
@@ -96,6 +164,10 @@ def _run(
     transcript_source,
     llm,
     chapter_store,
+    embedder,
+    vector_store,
+    sparse_index,
+    video_store,
     job_store,
     publisher,
 ):
@@ -106,6 +178,10 @@ def _run(
         transcript_source=transcript_source,
         llm=llm,
         chapter_store=chapter_store,
+        embedder=embedder,
+        vector_store=vector_store,
+        sparse_index=sparse_index,
+        video_store=video_store,
         job_store=job_store,
         progress=publisher,
     )
@@ -116,6 +192,10 @@ def _happy_deps():
         "transcript_source": _FakeTranscriptSource(Transcript(kind="manual", segments=_segments())),
         "llm": _FakeLLM([{"title": "Intro", "start_sec": 0}, {"title": "Body", "start_sec": 60}]),
         "chapter_store": _FakeChapterStore(),
+        "embedder": _FakeEmbedder(),
+        "vector_store": _FakeVectorStore(),
+        "sparse_index": _FakeSparseIndex(),
+        "video_store": _FakeVideoStore(),
         "job_store": _FakeJobStore(),
         "publisher": _FakePublisher(),
     }
@@ -129,11 +209,16 @@ def test_happy_path_stage_transitions():
         (JOB_ID, STAGE_TRANSCRIPT_FETCH, 1),
         (JOB_ID, STAGE_CHAPTER_SPLIT, 2),
         (JOB_ID, STAGE_CHUNKING, 3),
+        (JOB_ID, STAGE_EMBEDDING, 4),
+        (JOB_ID, STAGE_QDRANT_UPSERT, 5),
+        (JOB_ID, STAGE_BM25_BUILD, 6),
     ]
     assert len(deps["chapter_store"].insert_all_calls) == 1
     assert deps["chapter_store"].insert_all_calls[0][0] == VIDEO_ID
     assert deps["job_store"].completed == [JOB_ID]
     assert deps["job_store"].failed == []
+    # 완주 시에만 video.indexed_at 기록
+    assert deps["video_store"].mark_indexed_calls == [VIDEO_ID]
 
 
 def test_happy_path_event_sequence():
@@ -141,6 +226,12 @@ def test_happy_path_event_sequence():
     _run(**deps)
 
     assert deps["publisher"].event_names == [
+        "stage_started",
+        "stage_completed",
+        "stage_started",
+        "stage_completed",
+        "stage_started",
+        "stage_completed",
         "stage_started",
         "stage_completed",
         "stage_started",
@@ -155,10 +246,73 @@ def test_happy_path_event_sequence():
         "stage_index": 1,
         "total_stages": TOTAL_STAGES,
     }
+    assert TOTAL_STAGES == 6
     completed = deps["publisher"].events[-1][1]
     assert completed.data["job_id"] == JOB_ID
-    # 임시 완료: 임베딩 전이라 영상은 아직 indexed 아님 → indexed_at=None (#6 에서 채움)
-    assert completed.data["indexed_at"] is None
+    # 완주: 임베딩·적재까지 끝나 영상이 indexed → indexed_at 채워짐(DB video.indexed_at 출처)
+    assert completed.data["indexed_at"] is not None
+
+
+def test_upsert_payload_has_caption_source_and_segments():
+    deps = _happy_deps()
+    _run(**deps)
+
+    points = deps["vector_store"].upserted
+    assert len(points) > 0
+    assert deps["vector_store"].ensure_collection_calls == 1
+    for point in points:
+        assert point.source == "caption"
+        assert len(point.segments) > 0  # Anchor 정밀도용 원본 Segment 묶음 전달
+        assert isinstance(point.segments[0], Segment)
+    # BM25 도 같은 (chunk_id, text) 집합으로 build
+    video_id, docs = deps["sparse_index"].build_calls[0]
+    assert video_id == VIDEO_ID
+    assert {chunk_id for chunk_id, _ in docs} == {p.chunk_id for p in points}
+
+
+def test_rerun_same_video_yields_same_chunk_ids_idempotent():
+    deps1 = _happy_deps()
+    _run(**deps1)
+    ids1 = {p.chunk_id for p in deps1["vector_store"].upserted}
+
+    deps2 = _happy_deps()
+    _run(**deps2)
+    ids2 = {p.chunk_id for p in deps2["vector_store"].upserted}
+
+    assert ids1 == ids2
+    assert len(ids1) > 0  # 결정적 chunk_id → 재upsert 시 동일 point 덮어쓰기(멱등)
+
+
+def test_embedding_failure_marks_failed_and_does_not_complete():
+    deps = _happy_deps()
+    deps["embedder"] = _FakeEmbedder(raises=EmbeddingError("Ollama 연결 실패"))
+    _run(**deps)
+
+    assert deps["job_store"].failed[0][:2] == (JOB_ID, ERROR_EMBEDDING_FAILED)
+    assert deps["job_store"].failed[0][3] is True  # 인프라 실패 → retryable
+    assert deps["job_store"].completed == []
+    assert deps["video_store"].mark_indexed_calls == []
+    # 임베딩에서 멈춤 — upsert·bm25 미진입
+    assert deps["vector_store"].upserted == []
+    assert deps["sparse_index"].build_calls == []
+    error = deps["publisher"].events[-1][1]
+    assert error.event == "error"
+    assert error.data["error_code"] == ERROR_EMBEDDING_FAILED
+    assert error.data["retryable"] is True
+    assert VIDEO_ID not in str(error.data["message"])
+
+
+def test_vector_upsert_failure_marks_failed_and_does_not_complete():
+    deps = _happy_deps()
+    deps["vector_store"] = _FakeVectorStore(raises=VectorStoreError("Qdrant 연결 실패"))
+    _run(**deps)
+
+    assert deps["job_store"].failed[0][:2] == (JOB_ID, ERROR_VECTOR_UPSERT_FAILED)
+    assert deps["job_store"].failed[0][3] is True
+    assert deps["job_store"].completed == []
+    assert deps["video_store"].mark_indexed_calls == []
+    assert deps["sparse_index"].build_calls == []  # upsert 실패 → bm25 미진입
+    assert deps["publisher"].events[-1][1].data["error_code"] == ERROR_VECTOR_UPSERT_FAILED
 
 
 @pytest.mark.parametrize(
@@ -176,9 +330,12 @@ def test_no_transcript_marks_failed(transcript_source):
     assert deps["job_store"].failed == [
         (JOB_ID, ERROR_NO_TRANSCRIPT, deps["job_store"].failed[0][2], False)
     ]
-    # 부분 실패: chapter 미적재·미완료 — 멱등(중복 row 없음)
+    # 부분 실패: chapter 미적재·미완료·indexed 안 됨 — 멱등(중복 row 없음)
     assert deps["chapter_store"].insert_all_calls == []
     assert deps["job_store"].completed == []
+    assert deps["video_store"].mark_indexed_calls == []
+    assert deps["vector_store"].upserted == []
+    assert deps["sparse_index"].build_calls == []
     assert deps["job_store"].start_stage_calls == [(JOB_ID, STAGE_TRANSCRIPT_FETCH, 1)]
 
     error = deps["publisher"].events[-1][1]
@@ -195,7 +352,8 @@ def test_no_chapters_marks_failed():
     assert deps["job_store"].failed[0][:2] == (JOB_ID, ERROR_CHAPTER_SPLIT_FAILED)
     assert deps["chapter_store"].insert_all_calls == []
     assert deps["job_store"].completed == []
-    # chunking(stage 3) 진입 안 함
+    assert deps["video_store"].mark_indexed_calls == []
+    # chunking(stage 3) 이후 단계 진입 안 함
     assert (JOB_ID, STAGE_CHUNKING, 3) not in deps["job_store"].start_stage_calls
     assert deps["publisher"].event_names[-1] == "error"
 
