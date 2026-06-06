@@ -9,7 +9,8 @@ transcript_fetch → chapter_split → chunking → embedding → qdrant_upsert 
 - 임베딩(EmbeddingError)·벡터 적재(VectorStoreError): 네트워크·타임아웃 등 일시 장애 가능 →
   retryable=True. 예외를 삼키면 job 이 running 으로 남아 SSE 가 종료 이벤트를 못 보내고
   사용자 화면이 영원히 진행 중으로 매달리므로(사일런트 실패), 반드시 잡아 failed 로 전이한다.
-그 외 예외는 삼키지 않고 전파한다(catch-all 금지).
+- 그 외 예상 못한 예외(indexing_failed): job 을 failed 로 마감한 뒤 재throw 한다. 삼키지
+  않으면서(스택트레이스는 서버 로그로) running 고착도 막는 최후 방어선이다.
 
 source of truth 는 영속 저장소다: chapters→ChapterStore, dense 벡터→VectorStore(Qdrant,
 source="caption"), 키워드 인덱스→SparseIndex(BM25), 완료 시각→videos.indexed_at.
@@ -46,12 +47,15 @@ ERROR_NO_TRANSCRIPT = "no_transcript"
 ERROR_CHAPTER_SPLIT_FAILED = "chapter_split_failed"
 ERROR_EMBEDDING_FAILED = "embedding_failed"
 ERROR_VECTOR_UPSERT_FAILED = "vector_upsert_failed"
+# 예상하지 못한 예외(위 4종에 안 잡힘) 마감용 — job 을 failed 로 닫는 최후 방어선.
+ERROR_INDEXING_FAILED = "indexing_failed"
 
 # 사용자 노출 메시지 — video_id 등 내부 식별자 비노출(일반화).
 _MSG_NO_TRANSCRIPT = "자막이 없어 인덱싱할 수 없습니다."
 _MSG_CHAPTER_SPLIT_FAILED = "목차를 생성하지 못했습니다."
 _MSG_EMBEDDING_FAILED = "임베딩 생성에 실패했습니다. 잠시 후 다시 시도해 주세요."
 _MSG_VECTOR_UPSERT_FAILED = "검색 색인 적재에 실패했습니다. 잠시 후 다시 시도해 주세요."
+_MSG_INDEXING_FAILED = "인덱싱 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
 
 
 def run_indexing(
@@ -78,8 +82,14 @@ def run_indexing(
         _exit_stage(progress, job_id, STAGE_TRANSCRIPT_FETCH, 1)
 
         _enter_stage(job_store, progress, job_id, STAGE_CHAPTER_SPLIT, 2)
-        chapters = split_chapters(duration_sec, transcript.segments, llm)
-        chapter_store.insert_all(video_id, chapters)
+        # 장애 복구 재인덱싱: 이미 만든 목차가 있으면 재사용한다(LLM 재생성·중복 insert 회피).
+        # 정상 흐름엔 완료 영상 재인덱싱이 register 에서 막혀 이 경로가 없고, 미완(indexed_at
+        # null) 영상의 목차는 같은 코드·자막 산출물이라 재사용이 안전하다. 완료 영상 품질
+        # 재처리(목차부터 재생성)는 force 경로로 Phase 2 에서 다룬다(ROADMAP Deferred).
+        chapters = chapter_store.list_for_video(video_id)
+        if not chapters:
+            chapters = split_chapters(duration_sec, transcript.segments, llm)
+            chapter_store.insert_all(video_id, chapters)
         _exit_stage(progress, job_id, STAGE_CHAPTER_SPLIT, 2)
 
         _enter_stage(job_store, progress, job_id, STAGE_CHUNKING, 3)
@@ -131,6 +141,15 @@ def run_indexing(
             retryable=True,
         )
         return
+    except Exception:
+        # 최후 방어선: 위 4종에 안 잡힌 예상 못한 예외(예: DB 무결성 위반)도 job 을 failed 로
+        # 마감한다. 삼키지 않고(catch-all 흡수 금지) 재throw 해 서버 로그에 스택트레이스를
+        # 남기되, job 이 running 으로 고착돼 SSE 가 종료 이벤트를 못 보내는 사일런트 실패를
+        # 막는다(루트 절대 규칙).
+        _fail(
+            job_store, progress, job_id, ERROR_INDEXING_FAILED, _MSG_INDEXING_FAILED, retryable=True
+        )
+        raise
 
     _complete(job_store, video_store, progress, job_id, video_id)
 

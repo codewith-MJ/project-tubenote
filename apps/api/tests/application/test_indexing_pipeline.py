@@ -18,6 +18,7 @@ import pytest
 from application.indexing_pipeline import (
     ERROR_CHAPTER_SPLIT_FAILED,
     ERROR_EMBEDDING_FAILED,
+    ERROR_INDEXING_FAILED,
     ERROR_NO_TRANSCRIPT,
     ERROR_VECTOR_UPSERT_FAILED,
     STAGE_BM25_BUILD,
@@ -29,7 +30,7 @@ from application.indexing_pipeline import (
     TOTAL_STAGES,
     run_indexing,
 )
-from domain.models import Segment
+from domain.models import Chapter, Segment
 from ports.embedder import EmbeddingError
 from ports.progress_publisher import ProgressEvent
 from ports.transcript_source import NoTranscriptError, Transcript
@@ -58,17 +59,28 @@ class _FakeLLM:
 
     def __init__(self, chapters: list[dict] | None):
         self._chapters = chapters
+        self.complete_calls: list = []
 
     def complete(self, messages, schema=None):
+        self.complete_calls.append(messages)
         return schema(chapters=self._chapters or [])
 
 
 class _FakeChapterStore:
-    def __init__(self) -> None:
+    def __init__(
+        self, existing: list[Chapter] | None = None, insert_raises: Exception | None = None
+    ) -> None:
         self.insert_all_calls: list[tuple[str, list]] = []
+        self._existing = existing or []
+        self._insert_raises = insert_raises
 
     def insert_all(self, video_id: str, chapters: list) -> None:
+        if self._insert_raises is not None:
+            raise self._insert_raises
         self.insert_all_calls.append((video_id, chapters))
+
+    def list_for_video(self, video_id: str) -> list[Chapter]:
+        return self._existing
 
 
 class _FakeEmbedder:
@@ -270,6 +282,29 @@ def test_upsert_payload_has_caption_source_and_segments():
     assert {chunk_id for chunk_id, _ in docs} == {p.chunk_id for p in points}
 
 
+def test_chapter_split_reuses_existing_chapters_on_retry():
+    """장애 복구 재인덱싱: 이미 목차가 있으면 LLM 재생성·insert 없이 재사용한다.
+
+    비싼 목차(LLM 호출)를 보존하고, 같은 영상에 insert 가 두 번 도는 충돌도 막는다.
+    재사용해도 이후 단계(chunking·embedding·upsert·bm25)는 정상 진행해 완주한다."""
+    deps = _happy_deps()
+    existing = [
+        Chapter(chapter_index=0, title="기존 인트로", start_sec=0, end_sec=60),
+        Chapter(chapter_index=1, title="기존 본론", start_sec=60, end_sec=120),
+    ]
+    deps["chapter_store"] = _FakeChapterStore(existing=existing)
+    _run(**deps)
+
+    # 목차 재사용: LLM 미호출 + insert 미호출
+    assert deps["llm"].complete_calls == []
+    assert deps["chapter_store"].insert_all_calls == []
+    # 그래도 완주: 기존 목차로 chunking → embedding → upsert → bm25 진행
+    assert deps["job_store"].completed == [JOB_ID]
+    assert deps["job_store"].failed == []
+    assert len(deps["vector_store"].upserted) > 0
+    assert deps["video_store"].mark_indexed_calls == [VIDEO_ID]
+
+
 def test_rerun_same_video_yields_same_chunk_ids_idempotent():
     deps1 = _happy_deps()
     _run(**deps1)
@@ -342,6 +377,28 @@ def test_no_transcript_marks_failed(transcript_source):
     assert error.event == "error"
     assert error.data["error_code"] == ERROR_NO_TRANSCRIPT
     assert error.data["retryable"] is False
+
+
+def test_unexpected_error_marks_failed_and_reraises():
+    """예상 못한 예외(4종 분기에 안 잡힘, 예: DB 무결성 위반)도 job 을 failed 로 마감한다.
+
+    삼키지 않고 재throw 해 서버 로그에 스택트레이스를 남기되, job 은 failed 로 닫아
+    running 고착(사일런트 실패)을 막는다. 사용자 메시지에 video_id 가 새지 않는다."""
+    deps = _happy_deps()
+    boom = RuntimeError("예상 못한 DB 무결성 위반")
+    deps["chapter_store"] = _FakeChapterStore(insert_raises=boom)
+
+    with pytest.raises(RuntimeError):
+        _run(**deps)
+
+    assert deps["job_store"].failed[0][:2] == (JOB_ID, ERROR_INDEXING_FAILED)
+    assert deps["job_store"].failed[0][3] is True  # 일시적일 수 있음 → retryable
+    assert deps["job_store"].completed == []
+    assert deps["video_store"].mark_indexed_calls == []
+    error = deps["publisher"].events[-1][1]
+    assert error.event == "error"
+    assert error.data["error_code"] == ERROR_INDEXING_FAILED
+    assert VIDEO_ID not in str(error.data["message"])
 
 
 def test_no_chapters_marks_failed():
