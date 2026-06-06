@@ -1,0 +1,98 @@
+"""HybridRetrieve — dense(VectorStore) + sparse(SparseIndex) 후보를 RRF 로 융합 (ADR 0001).
+
+query 를 임베딩해 Qdrant dense 검색과 BM25 sparse 검색을 각각 top_k 만큼 받고, domain 의
+reciprocal_rank_fusion 으로 하나의 순위로 합쳐 상위 top_k 를 반환한다. reranker 는 적용하지
+않는다(#9). 이번 슬라이스는 source="caption" 만 대상.
+
+payload(text·start_sec·end_sec·chapter_index)는 dense SearchHit 에서만 취득한다. sparse 는
+chunk_id 와 점수만 돌려주므로(인메모리 BM25), dense top_k 에 없고 sparse 에만 잡힌 chunk 는
+payload 출처가 없어 해당 필드를 None 으로 둔다. 이는 영상 chunk 수 > top_k 일 때의 꼬리
+케이스이며, 의도적으로 명시적 None 으로 남긴다(사일런트로 빈 문자열 등으로 위장하지 않음).
+sparse-only chunk 의 payload 완비(Qdrant native sparse 이전)는 Phase 2 retriever ablation
+에서 다룬다 — docs/ai-quality-log/decisions.md D-002.
+
+dense_score/sparse_score 는 각 인덱스의 원점수(코사인·BM25)다. 해당 인덱스에 등장하지 않은
+chunk 는 그 인덱스 점수를 None 으로 둔다(0 은 실제 0점과 구분되지 않아 미등장 표현에 부적합).
+RRF 총점은 score 필드(순위만으로 계산, 원점수와 무관).
+"""
+
+from dataclasses import dataclass
+
+from domain.retrieval import reciprocal_rank_fusion
+from ports.embedder import Embedder
+from ports.sparse_index import SparseIndex
+from ports.vector_store import SearchHit, Source, VectorStore
+
+# factual Route 의 retrieve top-K (PRD Specialist 설정). reranker 미적용(#9).
+FACTUAL_RETRIEVE_TOP_K = 50
+
+# 이번 슬라이스가 검색하는 유일한 payload source (ADR 0003 단일 collection + source 필드).
+_SOURCE_CAPTION: Source = "caption"
+
+
+@dataclass(frozen=True)
+class RetrievedChunk:
+    """융합 후 결과 1건. payload 는 dense SearchHit 에서 채우며, sparse-only 는 None.
+
+    score 는 RRF 총점(정렬 기준). dense_score/sparse_score 는 각 인덱스 원점수(미등장 시 None).
+    """
+
+    chunk_id: str
+    score: float
+    dense_score: float | None
+    sparse_score: float | None
+    text: str | None
+    start_sec: int | None
+    end_sec: int | None
+    chapter_index: int | None
+
+
+def hybrid_retrieve(
+    video_id: str,
+    query: str,
+    *,
+    embedder: Embedder,
+    vector_store: VectorStore,
+    sparse_index: SparseIndex,
+    top_k: int = FACTUAL_RETRIEVE_TOP_K,
+    source: Source = _SOURCE_CAPTION,
+) -> list[RetrievedChunk]:
+    """query 에 대해 dense+sparse 를 RRF 로 융합한 상위 top_k 청크를 반환한다."""
+    query_vector = embedder.embed([query])[0]
+
+    dense_hits = vector_store.search(query_vector, video_id=video_id, source=source, top_k=top_k)
+    sparse_results = sparse_index.search(video_id, query, top_k)
+
+    dense_by_id: dict[str, SearchHit] = {hit.chunk_id: hit for hit in dense_hits}
+    sparse_score_by_id: dict[str, float] = dict(sparse_results)
+
+    fused = reciprocal_rank_fusion(
+        [hit.chunk_id for hit in dense_hits],
+        [chunk_id for chunk_id, _ in sparse_results],
+        top_k=top_k,
+    )
+
+    return [
+        _to_result(ranked.chunk_id, ranked.score, dense_by_id, sparse_score_by_id)
+        for ranked in fused
+    ]
+
+
+def _to_result(
+    chunk_id: str,
+    score: float,
+    dense_by_id: dict[str, SearchHit],
+    sparse_score_by_id: dict[str, float],
+) -> RetrievedChunk:
+    """RRF 결과 1건에 dense payload·원점수와 sparse 원점수를 붙인다."""
+    hit = dense_by_id.get(chunk_id)
+    return RetrievedChunk(
+        chunk_id=chunk_id,
+        score=score,
+        dense_score=hit.score if hit is not None else None,
+        sparse_score=sparse_score_by_id.get(chunk_id),
+        text=hit.text if hit is not None else None,
+        start_sec=hit.start_sec if hit is not None else None,
+        end_sec=hit.end_sec if hit is not None else None,
+        chapter_index=hit.chapter_index if hit is not None else None,
+    )
