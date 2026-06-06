@@ -38,6 +38,8 @@ _DEFAULT_DIM = 1024
 _POINT_NAMESPACE = uuid.UUID("6f2a1e7c-9b4d-5a3e-8c1f-2d4b6a8e0c13")
 # search 가 항상 필터하는 payload 키 — collection 생성 시 keyword 인덱스를 건다.
 _FILTERED_KEYS = ("video_id", "source")
+# list_chunk_texts scroll 의 페이지 크기 — 한 영상 chunk 수가 이를 넘으면 여러 번 긁는다.
+_SCROLL_PAGE_SIZE = 256
 
 _QdrantError = (ResponseHandlingException, UnexpectedResponse)
 
@@ -102,17 +104,11 @@ class QdrantVectorStore:
         source: Source,
         top_k: int,
     ) -> list[SearchHit]:
-        query_filter = Filter(
-            must=[
-                FieldCondition(key="video_id", match=MatchValue(value=video_id)),
-                FieldCondition(key="source", match=MatchValue(value=source)),
-            ]
-        )
         try:
             response = self._client.query_points(
                 self._collection,
                 query=query_vector,
-                query_filter=query_filter,
+                query_filter=self._video_source_filter(video_id, source),
                 limit=top_k,
                 with_payload=True,
             )
@@ -121,6 +117,34 @@ class QdrantVectorStore:
                 f"search 실패(video_id={video_id}, source={source}): {exc}"
             ) from exc
         return [self._to_hit(point) for point in response.points]
+
+    def list_chunk_texts(self, video_id: str, *, source: Source) -> list[tuple[str, str]]:
+        query_filter = self._video_source_filter(video_id, source)
+        results: list[tuple[str, str]] = []
+        offset: str | int | None = None
+        try:
+            while True:
+                # BM25 재구성엔 chunk_id·text 만 필요 — segments 등 무거운 payload·벡터는 제외.
+                points, offset = self._client.scroll(
+                    self._collection,
+                    scroll_filter=query_filter,
+                    with_payload=["chunk_id", "text"],
+                    with_vectors=False,
+                    limit=_SCROLL_PAGE_SIZE,
+                    offset=offset,
+                )
+                results.extend(
+                    (point.payload["chunk_id"], point.payload["text"])
+                    for point in points
+                    if point.payload is not None
+                )
+                if offset is None:  # 다음 페이지 없음 = 마지막 페이지
+                    break
+        except _QdrantError as exc:
+            raise VectorStoreError(
+                f"list_chunk_texts 실패(video_id={video_id}, source={source}): {exc}"
+            ) from exc
+        return results
 
     def _to_struct(self, point: VectorPoint) -> PointStruct:
         if len(point.vector) != self._dim:
@@ -143,6 +167,16 @@ class QdrantVectorStore:
                     for s in point.segments
                 ],
             },
+        )
+
+    @staticmethod
+    def _video_source_filter(video_id: str, source: Source) -> Filter:
+        """search·list_chunk_texts 공통 필터 — video_id + source 로 chunk 를 좁힌다."""
+        return Filter(
+            must=[
+                FieldCondition(key="video_id", match=MatchValue(value=video_id)),
+                FieldCondition(key="source", match=MatchValue(value=source)),
+            ]
         )
 
     @staticmethod

@@ -75,3 +75,11 @@ class VectorStore(Protocol):
     ) -> list[SearchHit]:
         """video_id + source 로 필터링한 top_k 유사 청크를 score 내림차순으로 반환."""
         ...
+
+    def list_chunk_texts(self, video_id: str, *, source: Source) -> list[tuple[str, str]]:
+        """video_id + source 의 모든 chunk 를 (chunk_id, text) 로 반환한다(순서 무관).
+
+        search(top_k 유사도)와 달리 영상 전체를 훑는다. BM25 SparseIndex 의 lazy rebuild
+        용도다 — 인메모리 인덱스가 비는 서버 재시작 후, 검색 시점에 이 텍스트로 재구성한다.
+        """
+        ...

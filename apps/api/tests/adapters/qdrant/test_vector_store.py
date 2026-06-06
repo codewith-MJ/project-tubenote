@@ -4,6 +4,7 @@
 - upsert → search happy path (payload·segments 복원 포함)
 - video_id + source 필터가 다른 영상·다른 source 를 제외하는지
 - 동일 chunk_id 재upsert 시 point 수 불변(결정적 point id 매핑에 의한 멱등)
+- list_chunk_texts 가 video_id + source 의 모든 (chunk_id, text) 를 반환하는지 (BM25 lazy rebuild)
 """
 
 import pytest
@@ -92,6 +93,43 @@ def test_reupsert_same_chunk_id_is_idempotent(
 
     count = qdrant_client.count(store.collection).count
     assert count == 1
+
+
+def test_list_chunk_texts_returns_all_caption_chunks(store: QdrantVectorStore) -> None:
+    """BM25 lazy rebuild 용 — search(top_k 유사도)와 달리 영상의 caption chunk 전부를 돌려준다."""
+    store.upsert(
+        [
+            _point(chunk_id="vidA:caption:0:0", video_id="vidA", source="caption", value=1.0),
+            _point(chunk_id="vidA:caption:0:1", video_id="vidA", source="caption", value=0.5),
+            _point(chunk_id="vidA:caption:1:0", video_id="vidA", source="caption", value=0.2),
+        ]
+    )
+
+    chunks = store.list_chunk_texts("vidA", source="caption")
+
+    assert set(chunks) == {
+        ("vidA:caption:0:0", "text-vidA:caption:0:0"),
+        ("vidA:caption:0:1", "text-vidA:caption:0:1"),
+        ("vidA:caption:1:0", "text-vidA:caption:1:0"),
+    }
+
+
+def test_list_chunk_texts_filters_by_video_and_source(store: QdrantVectorStore) -> None:
+    store.upsert(
+        [
+            _point(chunk_id="vidA:caption:0:0", video_id="vidA", source="caption", value=1.0),
+            _point(chunk_id="vidB:caption:0:0", video_id="vidB", source="caption", value=1.0),
+            _point(chunk_id="vidA:summary:0:0", video_id="vidA", source="summary", value=1.0),
+        ]
+    )
+
+    chunks = store.list_chunk_texts("vidA", source="caption")
+
+    assert chunks == [("vidA:caption:0:0", "text-vidA:caption:0:0")]
+
+
+def test_list_chunk_texts_unknown_video_returns_empty(store: QdrantVectorStore) -> None:
+    assert store.list_chunk_texts("missing", source="caption") == []
 
 
 def test_ensure_collection_creates_payload_indexes(

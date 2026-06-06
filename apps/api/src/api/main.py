@@ -30,16 +30,18 @@ from ports.vector_store import VectorStore
 from ports.video_store import VideoStore
 
 
-def _bm25_rebuild_not_wired(video_id: str) -> list[tuple[str, str]]:
-    """BM25 lazy rebuild 콜백 — retrieve 미배선 단계의 명시적 실패.
+def _make_bm25_rebuild(vector_store: VectorStore) -> Callable[[str], list[tuple[str, str]]]:
+    """BM25 SparseIndex 의 lazy rebuild 콜백 — caption chunk 텍스트를 VectorStore 에서 읽는다.
 
-    인덱싱이 build() 로 인덱스를 채우므로 같은 프로세스 생애에선 호출되지 않는다. 서버
-    재시작 후 검색 시점에 필요해지며, 그 배선(VectorStore 의 chunk 텍스트 읽기)은 retrieve
-    단위에서 한다. 빈 결과로 위장하지 않도록(루트 절대 규칙) 명시적으로 throw 한다."""
-    raise RuntimeError(
-        f"BM25 인덱스 lazy rebuild 가 아직 배선되지 않음(video_id={video_id!r}). "
-        "retrieve 단위에서 VectorStore chunk 읽기를 연결해야 함."
-    )
+    인덱싱이 build() 로 인메모리 인덱스를 채우므로 같은 프로세스 생애에선 호출되지 않는다.
+    서버 재시작 후 첫 검색 시점에 인덱스가 비어 호출되며, Qdrant 에 적재된 caption chunk
+    전체를 (chunk_id, text) 로 돌려줘 BM25 를 재구성한다. provider 예외는 전파한다(SparseIndex
+    가 빈 결과로 위장하지 않음 — 루트 절대 규칙)."""
+
+    def rebuild(video_id: str) -> list[tuple[str, str]]:
+        return vector_store.list_chunk_texts(video_id, source="caption")
+
+    return rebuild
 
 
 def _make_indexing_worker(
@@ -109,7 +111,7 @@ def create_app() -> FastAPI:
     )
     # BM25 는 영상별 in-memory 인덱스 1개를 프로세스 생애 동안 공유한다(인덱싱이 채우고
     # retrieve 가 읽음). lazy rebuild 배선은 retrieve 단위에서.
-    sparse_index = Bm25SparseIndex(chunk_text_provider=_bm25_rebuild_not_wired)
+    sparse_index = Bm25SparseIndex(chunk_text_provider=_make_bm25_rebuild(vector_store))
     register_video_service = RegisterVideoService(
         video_store=video_store,
         job_store=job_store,
