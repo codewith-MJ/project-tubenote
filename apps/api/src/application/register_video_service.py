@@ -11,6 +11,7 @@ DB 무지(無知). 모든 영속성은 포트 뒤에 있고 이 서비스는 순
 
 from dataclasses import dataclass
 
+from application.indexing_pipeline import TOTAL_STAGES
 from domain.url_parsing import extract_video_id
 from ports.job_store import ActiveJobExists, JobStore
 from ports.library_store import LibraryStore
@@ -18,7 +19,8 @@ from ports.transcript_source import TranscriptSource
 from ports.video_store import VideoStore
 
 MAX_DURATION_SEC = 5400  # 90분. 초과 영상은 등록 거부 (PRD §제약).
-TOTAL_STAGES = 7  # Phase 1 활성 Stage 수 (PRD §API Contracts GET /jobs).
+# TOTAL_STAGES 는 indexing_pipeline 이 단일 소유(=Stage 수). job 행에 같은 값을 저장해
+# GET /jobs·SSE 진행도가 파이프라인과 어긋나지 않게 한다(PRD §API Contracts GET /jobs).
 
 
 class VideoTooLongError(Exception):

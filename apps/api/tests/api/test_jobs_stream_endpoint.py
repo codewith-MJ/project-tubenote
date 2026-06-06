@@ -9,17 +9,20 @@ import json
 import threading
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
 from adapters.progress.broker import InMemoryProgressBroker
-from api.dependencies import get_job_store, get_progress_broker
+from api.dependencies import get_job_store, get_progress_broker, get_video_store
 from api.main import create_app
 from ports.job_store import IndexingJob
 from ports.progress_publisher import ProgressEvent
+from ports.video_store import Video
 
 JOB_ID = "11111111-1111-1111-1111-111111111111"
 VIDEO_ID = "dQw4w9WgXcQ"
+INDEXED_AT = datetime(2026, 5, 28, 12, 0, tzinfo=UTC)
 
 
 class FakeJobStore:
@@ -28,6 +31,16 @@ class FakeJobStore:
 
     def get(self, job_id: str) -> IndexingJob | None:
         return self._job
+
+
+class FakeVideoStore:
+    """completed 스냅샷이 읽는 videos.indexed_at 만 돌려준다."""
+
+    def __init__(self, indexed_at: datetime | None = INDEXED_AT) -> None:
+        self._indexed_at = indexed_at
+
+    def get(self, video_id: str) -> Video:
+        return Video(video_id=video_id, title="t", duration_sec=120, indexed_at=self._indexed_at)
 
 
 def _job(**overrides: object) -> IndexingJob:
@@ -45,10 +58,15 @@ def _job(**overrides: object) -> IndexingJob:
     return IndexingJob(**base)  # type: ignore[arg-type]
 
 
-def _build(store: FakeJobStore, broker: InMemoryProgressBroker) -> TestClient:
+def _build(
+    store: FakeJobStore,
+    broker: InMemoryProgressBroker,
+    video_store: FakeVideoStore | None = None,
+) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_job_store] = lambda: store
     app.dependency_overrides[get_progress_broker] = lambda: broker
+    app.dependency_overrides[get_video_store] = lambda: video_store or FakeVideoStore()
     return TestClient(app)
 
 
@@ -87,7 +105,8 @@ def test_stream_already_completed_emits_completed_and_closes(
 
     assert res.status_code == 200
     events = _parse_events(res.text)
-    assert events == [("completed", {"job_id": JOB_ID, "indexed_at": None})]
+    # 완주 스냅샷: indexed_at 은 videos.indexed_at(라이브 완료 이벤트와 동일 정보원)에서 읽음
+    assert events == [("completed", {"job_id": JOB_ID, "indexed_at": INDEXED_AT.isoformat()})]
 
 
 def test_stream_already_failed_emits_error(token_factory: Callable[..., str]) -> None:

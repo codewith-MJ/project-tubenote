@@ -4,24 +4,45 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import Engine, create_engine
 
+from adapters.bm25.sparse_index import Bm25SparseIndex
+from adapters.ollama.embedder import OllamaEmbedder
 from adapters.openai.llm_client import OpenAILLMClient
 from adapters.postgres.chapter_store import PostgresChapterStore
 from adapters.postgres.job_store import PostgresJobStore
 from adapters.postgres.library_store import PostgresLibraryStore
 from adapters.postgres.video_store import PostgresVideoStore
 from adapters.progress.broker import InMemoryProgressBroker
+from adapters.qdrant.vector_store import QdrantVectorStore
 from adapters.ytdlp.transcript_source import YtDlpTranscriptSource
 from api.auth.jwt_verifier import build_jwks_client
 from api.auth.middleware import AuthGateMiddleware
 from api.config import Settings, get_settings
 from api.routers import jobs as jobs_router
 from api.routers import me as me_router
+from api.routers import retrieve as retrieve_router
 from api.routers import videos as videos_router
 from application.indexing_pipeline import run_indexing
 from application.register_video_service import RegisterVideoService
+from ports.embedder import Embedder
 from ports.job_store import JobStore
+from ports.sparse_index import SparseIndex
 from ports.transcript_source import TranscriptSource
+from ports.vector_store import VectorStore
 from ports.video_store import VideoStore
+
+
+def _make_bm25_rebuild(vector_store: VectorStore) -> Callable[[str], list[tuple[str, str]]]:
+    """BM25 SparseIndex 의 lazy rebuild 콜백 — caption chunk 텍스트를 VectorStore 에서 읽는다.
+
+    인덱싱이 build() 로 인메모리 인덱스를 채우므로 같은 프로세스 생애에선 호출되지 않는다.
+    서버 재시작 후 첫 검색 시점에 인덱스가 비어 호출되며, Qdrant 에 적재된 caption chunk
+    전체를 (chunk_id, text) 로 돌려줘 BM25 를 재구성한다. provider 예외는 전파한다(SparseIndex
+    가 빈 결과로 위장하지 않음 — 루트 절대 규칙)."""
+
+    def rebuild(video_id: str) -> list[tuple[str, str]]:
+        return vector_store.list_chunk_texts(video_id, source="caption")
+
+    return rebuild
 
 
 def _make_indexing_worker(
@@ -29,6 +50,9 @@ def _make_indexing_worker(
     settings: Settings,
     engine: Engine,
     transcript_source: TranscriptSource,
+    embedder: Embedder,
+    vector_store: VectorStore,
+    sparse_index: SparseIndex,
     job_store: JobStore,
     progress_broker: InMemoryProgressBroker,
     video_store: VideoStore,
@@ -57,6 +81,10 @@ def _make_indexing_worker(
             transcript_source=transcript_source,
             llm=_llm(),
             chapter_store=chapter_store,
+            embedder=embedder,
+            vector_store=vector_store,
+            sparse_index=sparse_index,
+            video_store=video_store,
             job_store=job_store,
             progress=progress_broker,
         )
@@ -75,6 +103,16 @@ def create_app() -> FastAPI:
     chapter_store = PostgresChapterStore(engine)
     progress_broker = InMemoryProgressBroker()
     transcript_source = YtDlpTranscriptSource()  # 메타·자막 fetch 를 register·worker 가 공유
+    # 임베딩·벡터·희소 인덱스 어댑터(클라이언트는 URL 만으로 생성 — 호출 시점에 연결).
+    embedder = OllamaEmbedder.from_url(
+        settings.OLLAMA_URL, model=settings.EMBEDDING_MODEL, dim=settings.EMBEDDING_DIM
+    )
+    vector_store = QdrantVectorStore.from_url(
+        settings.QDRANT_URL, collection=settings.QDRANT_COLLECTION, dim=settings.EMBEDDING_DIM
+    )
+    # BM25 는 영상별 in-memory 인덱스 1개를 프로세스 생애 동안 공유한다(인덱싱이 채우고
+    # retrieve 가 읽음). lazy rebuild 배선은 retrieve 단위에서.
+    sparse_index = Bm25SparseIndex(chunk_text_provider=_make_bm25_rebuild(vector_store))
     register_video_service = RegisterVideoService(
         video_store=video_store,
         job_store=job_store,
@@ -85,6 +123,9 @@ def create_app() -> FastAPI:
         settings=settings,
         engine=engine,
         transcript_source=transcript_source,
+        embedder=embedder,
+        vector_store=vector_store,
+        sparse_index=sparse_index,
         job_store=job_store,
         progress_broker=progress_broker,
         video_store=video_store,
@@ -99,6 +140,11 @@ def create_app() -> FastAPI:
     app.state.chapter_store = chapter_store
     app.state.progress_broker = progress_broker
     app.state.indexing_worker = indexing_worker
+    # retrieve(B6) 가 동일 인스턴스를 재사용한다 — 특히 BM25 in-memory 인덱스는 인덱싱이
+    # 채운 그 객체를 검색이 그대로 읽어야 한다.
+    app.state.embedder = embedder
+    app.state.vector_store = vector_store
+    app.state.sparse_index = sparse_index
 
     app.add_middleware(
         AuthGateMiddleware,
@@ -115,6 +161,7 @@ def create_app() -> FastAPI:
     app.include_router(me_router.router)
     app.include_router(videos_router.router)
     app.include_router(jobs_router.router)
+    app.include_router(retrieve_router.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

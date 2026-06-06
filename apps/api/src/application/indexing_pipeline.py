@@ -1,40 +1,61 @@
-"""IndexingPipeline — Stage 1~3 오케스트레이션 (아키텍처 02).
+"""IndexingPipeline — Stage 1~6 오케스트레이션 (아키텍처 02).
 
-transcript_fetch → chapter_split → chunking 을 순차 실행하며, 각 Stage 진입 시
-JobStore 상태 전이 + ProgressPublisher 이벤트(stage_started/stage_completed)를 발행한다.
-실패는 fallback 없이 Job failed + error 이벤트로 명시 기록(NoTranscriptError·NoChaptersError).
-그 외 예외는 삼키지 않고 전파한다(catch-all 금지).
+transcript_fetch → chapter_split → chunking → embedding → qdrant_upsert → bm25_build 를
+순차 실행하며, 각 Stage 진입 시 JobStore 상태 전이 + ProgressPublisher 이벤트
+(stage_started/stage_completed)를 발행한다. 완주 시 job completed + video.indexed_at 기록.
 
-Stage 결과의 source of truth 는 영속 저장소: chapters 는 ChapterStore 가 적재,
-chunk 는 #6 에서 Qdrant 적재(이번 슬라이스는 메모리에서만 산출).
+실패는 fallback 없이 Job failed + error 이벤트로 명시 기록한다:
+- 자막 없음(NoTranscriptError)·목차 없음(NoChaptersError): 재시도해도 동일 → retryable=False.
+- 임베딩(EmbeddingError)·벡터 적재(VectorStoreError): 네트워크·타임아웃 등 일시 장애 가능 →
+  retryable=True. 예외를 삼키면 job 이 running 으로 남아 SSE 가 종료 이벤트를 못 보내고
+  사용자 화면이 영원히 진행 중으로 매달리므로(사일런트 실패), 반드시 잡아 failed 로 전이한다.
+- 그 외 예상 못한 예외(indexing_failed): job 을 failed 로 마감한 뒤 재throw 한다. 삼키지
+  않으면서(스택트레이스는 서버 로그로) running 고착도 막는 최후 방어선이다.
 
-임시: Stage 4~7 미구현이라 Stage 3 완료 후 job 만 completed 로 표시한다(무한 running 회피).
-      video.indexed_at 은 임베딩까지 끝나는 #6 에서 찍는다 — 검색 인덱스 0 인 상태로 영상을
-      indexed 표시하면 Ask 가 거짓 활성화되기 때문(User Story 10). 이 임시 동작은 #6 에서 제거.
+source of truth 는 영속 저장소다: chapters→ChapterStore, dense 벡터→VectorStore(Qdrant,
+source="caption"), 키워드 인덱스→SparseIndex(BM25), 완료 시각→videos.indexed_at.
 """
 
 from application.chapter_split_service import split_chapters
 from domain.chapter_split import NoChaptersError
 from domain.chunking import chunk
+from domain.models import Chunk
 from ports.chapter_store import ChapterStore
+from ports.embedder import Embedder, EmbeddingError
 from ports.job_store import JobStore
 from ports.llm_client import LLMClient
 from ports.progress_publisher import ProgressEvent, ProgressPublisher
+from ports.sparse_index import SparseIndex
 from ports.transcript_source import NoTranscriptError, TranscriptSource
+from ports.vector_store import Source, VectorPoint, VectorStore, VectorStoreError
+from ports.video_store import VideoStore
 
-# Stage 이름·1-based 인덱스 (PRD GET /jobs). total_stages 는 전체 7개 중 현재 슬라이스가 1~3.
+# Stage 이름·1-based 인덱스 (PRD GET /jobs). Phase 1 활성 Stage 는 6개(요약은 #8).
 STAGE_TRANSCRIPT_FETCH = "transcript_fetch"
 STAGE_CHAPTER_SPLIT = "chapter_split"
 STAGE_CHUNKING = "chunking"
-TOTAL_STAGES = 7
+STAGE_EMBEDDING = "embedding"
+STAGE_QDRANT_UPSERT = "qdrant_upsert"
+STAGE_BM25_BUILD = "bm25_build"
+TOTAL_STAGES = 6
+
+# 이번 슬라이스가 적재하는 유일한 payload source (ADR 0003 단일 collection + source 필드).
+_SOURCE_CAPTION: Source = "caption"
 
 # 실패 error_code (SSE error 이벤트·indexing_jobs.error 에 기록).
 ERROR_NO_TRANSCRIPT = "no_transcript"
 ERROR_CHAPTER_SPLIT_FAILED = "chapter_split_failed"
+ERROR_EMBEDDING_FAILED = "embedding_failed"
+ERROR_VECTOR_UPSERT_FAILED = "vector_upsert_failed"
+# 예상하지 못한 예외(위 4종에 안 잡힘) 마감용 — job 을 failed 로 닫는 최후 방어선.
+ERROR_INDEXING_FAILED = "indexing_failed"
 
 # 사용자 노출 메시지 — video_id 등 내부 식별자 비노출(일반화).
 _MSG_NO_TRANSCRIPT = "자막이 없어 인덱싱할 수 없습니다."
 _MSG_CHAPTER_SPLIT_FAILED = "목차를 생성하지 못했습니다."
+_MSG_EMBEDDING_FAILED = "임베딩 생성에 실패했습니다. 잠시 후 다시 시도해 주세요."
+_MSG_VECTOR_UPSERT_FAILED = "검색 색인 적재에 실패했습니다. 잠시 후 다시 시도해 주세요."
+_MSG_INDEXING_FAILED = "인덱싱 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
 
 
 def run_indexing(
@@ -45,10 +66,14 @@ def run_indexing(
     transcript_source: TranscriptSource,
     llm: LLMClient,
     chapter_store: ChapterStore,
+    embedder: Embedder,
+    vector_store: VectorStore,
+    sparse_index: SparseIndex,
+    video_store: VideoStore,
     job_store: JobStore,
     progress: ProgressPublisher,
 ) -> None:
-    """job_id 에 대해 Stage 1~3 을 실행한다. 실패는 Job failed + error 이벤트로 기록."""
+    """job_id 에 대해 Stage 1~6 을 실행한다. 실패는 Job failed + error 이벤트로 기록."""
     try:
         _enter_stage(job_store, progress, job_id, STAGE_TRANSCRIPT_FETCH, 1)
         transcript = transcript_source.fetch_transcript(video_id)
@@ -57,21 +82,94 @@ def run_indexing(
         _exit_stage(progress, job_id, STAGE_TRANSCRIPT_FETCH, 1)
 
         _enter_stage(job_store, progress, job_id, STAGE_CHAPTER_SPLIT, 2)
-        chapters = split_chapters(duration_sec, transcript.segments, llm)
-        chapter_store.insert_all(video_id, chapters)
+        # 장애 복구 재인덱싱: 이미 만든 목차가 있으면 재사용한다(LLM 재생성·중복 insert 회피).
+        # 정상 흐름엔 완료 영상 재인덱싱이 register 에서 막혀 이 경로가 없고, 미완(indexed_at
+        # null) 영상의 목차는 같은 코드·자막 산출물이라 재사용이 안전하다. 완료 영상 품질
+        # 재처리(목차부터 재생성)는 force 경로로 Phase 2 에서 다룬다(ROADMAP Deferred).
+        chapters = chapter_store.list_for_video(video_id)
+        if not chapters:
+            chapters = split_chapters(duration_sec, transcript.segments, llm)
+            chapter_store.insert_all(video_id, chapters)
         _exit_stage(progress, job_id, STAGE_CHAPTER_SPLIT, 2)
 
         _enter_stage(job_store, progress, job_id, STAGE_CHUNKING, 3)
-        chunk(video_id, transcript.segments, chapters)  # 메모리 산출만(#6 에서 Qdrant 적재)
+        chunks = chunk(video_id, transcript.segments, chapters)
         _exit_stage(progress, job_id, STAGE_CHUNKING, 3)
+
+        _enter_stage(job_store, progress, job_id, STAGE_EMBEDDING, 4)
+        vectors = embedder.embed([c.text for c in chunks])
+        _exit_stage(progress, job_id, STAGE_EMBEDDING, 4)
+
+        _enter_stage(job_store, progress, job_id, STAGE_QDRANT_UPSERT, 5)
+        vector_store.ensure_collection()
+        vector_store.upsert(_to_points(chunks, vectors))
+        _exit_stage(progress, job_id, STAGE_QDRANT_UPSERT, 5)
+
+        _enter_stage(job_store, progress, job_id, STAGE_BM25_BUILD, 6)
+        sparse_index.build(video_id, [(c.chunk_id, c.text) for c in chunks])
+        _exit_stage(progress, job_id, STAGE_BM25_BUILD, 6)
     except NoTranscriptError:
-        _fail(job_store, progress, job_id, ERROR_NO_TRANSCRIPT, _MSG_NO_TRANSCRIPT)
+        _fail(job_store, progress, job_id, ERROR_NO_TRANSCRIPT, _MSG_NO_TRANSCRIPT, retryable=False)
         return
     except NoChaptersError:
-        _fail(job_store, progress, job_id, ERROR_CHAPTER_SPLIT_FAILED, _MSG_CHAPTER_SPLIT_FAILED)
+        _fail(
+            job_store,
+            progress,
+            job_id,
+            ERROR_CHAPTER_SPLIT_FAILED,
+            _MSG_CHAPTER_SPLIT_FAILED,
+            retryable=False,
+        )
         return
+    except EmbeddingError:
+        _fail(
+            job_store,
+            progress,
+            job_id,
+            ERROR_EMBEDDING_FAILED,
+            _MSG_EMBEDDING_FAILED,
+            retryable=True,
+        )
+        return
+    except VectorStoreError:
+        _fail(
+            job_store,
+            progress,
+            job_id,
+            ERROR_VECTOR_UPSERT_FAILED,
+            _MSG_VECTOR_UPSERT_FAILED,
+            retryable=True,
+        )
+        return
+    except Exception:
+        # 최후 방어선: 위 4종에 안 잡힌 예상 못한 예외(예: DB 무결성 위반)도 job 을 failed 로
+        # 마감한다. 삼키지 않고(catch-all 흡수 금지) 재throw 해 서버 로그에 스택트레이스를
+        # 남기되, job 이 running 으로 고착돼 SSE 가 종료 이벤트를 못 보내는 사일런트 실패를
+        # 막는다(루트 절대 규칙).
+        _fail(
+            job_store, progress, job_id, ERROR_INDEXING_FAILED, _MSG_INDEXING_FAILED, retryable=True
+        )
+        raise
 
-    _temp_mark_complete(job_store, progress, job_id)
+    _complete(job_store, video_store, progress, job_id, video_id)
+
+
+def _to_points(chunks: list[Chunk], vectors: list[list[float]]) -> list[VectorPoint]:
+    """Chunk + dense 벡터 → upsert 단위. strict zip 으로 개수 불일치를 즉시 드러낸다."""
+    return [
+        VectorPoint(
+            chunk_id=c.chunk_id,
+            vector=vector,
+            video_id=c.video_id,
+            chapter_index=c.chapter_index,
+            start_sec=c.start_sec,
+            end_sec=c.end_sec,
+            text=c.text,
+            source=_SOURCE_CAPTION,
+            segments=c.segments,
+        )
+        for c, vector in zip(chunks, vectors, strict=True)
+    ]
 
 
 def _enter_stage(
@@ -104,29 +202,35 @@ def _fail(
     job_id: str,
     error_code: str,
     message: str,
+    *,
+    retryable: bool,
 ) -> None:
-    # Phase 1 의 두 실패(자막·목차)는 재시도해도 동일 결과 → retryable=False.
-    job_store.mark_failed(job_id, error_code, message, retryable=False)
+    job_store.mark_failed(job_id, error_code, message, retryable=retryable)
     progress.publish(
         job_id,
         ProgressEvent(
             "error",
-            {"error_code": error_code, "message": message, "retryable": False},
+            {"error_code": error_code, "message": message, "retryable": retryable},
         ),
     )
 
 
-def _temp_mark_complete(
+def _complete(
     job_store: JobStore,
+    video_store: VideoStore,
     progress: ProgressPublisher,
     job_id: str,
+    video_id: str,
 ) -> None:
-    """임시 완료 처리 — job 만 completed. video.indexed_at 은 #6(임베딩 후)에서 찍는다.
+    """완주 처리 — job completed + video.indexed_at 기록 + completed 이벤트.
 
-    아직 검색 인덱스가 없어 indexed_at 을 NULL 로 둬야 Ask 가 거짓 활성화되지 않는다.
-    completed 이벤트의 indexed_at 도 그래서 null."""
+    indexed_at 은 videos.indexed_at 을 단일 정보원으로 읽는다(스냅샷 재구성 경로와 동일 값).
+    검색 인덱스가 채워진 뒤에야 indexed 로 표시돼 Ask 가 정상 활성화된다(User Story 10)."""
     job_store.mark_completed(job_id)
+    video_store.mark_indexed(video_id)
+    video = video_store.get(video_id)
+    indexed_at = video.indexed_at.isoformat() if video and video.indexed_at else None
     progress.publish(
         job_id,
-        ProgressEvent("completed", {"job_id": job_id, "indexed_at": None}),
+        ProgressEvent("completed", {"job_id": job_id, "indexed_at": indexed_at}),
     )
