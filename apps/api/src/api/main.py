@@ -19,6 +19,7 @@ from api.auth.middleware import AuthGateMiddleware
 from api.config import Settings, get_settings
 from api.routers import jobs as jobs_router
 from api.routers import me as me_router
+from api.routers import retrieve as retrieve_router
 from api.routers import videos as videos_router
 from application.indexing_pipeline import run_indexing
 from application.register_video_service import RegisterVideoService
@@ -160,6 +161,7 @@ def create_app() -> FastAPI:
     app.include_router(me_router.router)
     app.include_router(videos_router.router)
     app.include_router(jobs_router.router)
+    app.include_router(retrieve_router.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:
