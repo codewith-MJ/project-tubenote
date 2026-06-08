@@ -177,6 +177,23 @@ def test_sparse_only_chunk_has_none_payload():
     assert c4.chapter_index is None
 
 
+def test_segments_filled_from_dense_searchhit():
+    results, *_ = _run(hits=_DENSE_HITS, sparse=_SPARSE_RESULTS)
+    by_id = {r.chunk_id: r for r in results}
+
+    # dense SearchHit 의 segments(자막 줄)가 그대로 부착됨 — Anchor 정밀도 원천
+    c3 = by_id["c3"]
+    assert c3.segments == (Segment(start_sec=20, end_sec=30, text="셋째 청크"),)
+
+
+def test_sparse_only_chunk_has_none_segments():
+    results, *_ = _run(hits=_DENSE_HITS, sparse=_SPARSE_RESULTS)
+    by_id = {r.chunk_id: r for r in results}
+
+    c4 = by_id["c4"]  # dense 미등장 → segments 출처 없음
+    assert c4.segments is None
+
+
 def test_default_top_k_is_factual_50_and_passed_through():
     _, _, vector_store, sparse_index = _run(hits=_DENSE_HITS, sparse=_SPARSE_RESULTS)
 

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from api.dependencies import get_retrieve_service, get_video_store
 from api.main import create_app
 from application.retrieve_service import RetrievedChunk
+from domain.models import Segment
 from ports.video_store import Video
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -74,6 +75,7 @@ def test_retrieve_returns_fused_results_shape(token_factory: Callable[..., str])
             start_sec=0,
             end_sec=60,
             chapter_index=0,
+            segments=(Segment(start_sec=0, end_sec=60, text="안녕하세요"),),
         ),
         RetrievedChunk(
             chunk_id="c2",
@@ -84,6 +86,7 @@ def test_retrieve_returns_fused_results_shape(token_factory: Callable[..., str])
             start_sec=None,
             end_sec=None,
             chapter_index=None,
+            segments=None,
         ),
     ]
     store = FakeVideoStore({VIDEO_ID: _indexed_video()})
