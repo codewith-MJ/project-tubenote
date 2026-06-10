@@ -19,7 +19,7 @@ yt-dlp 자막 수집, Chunking, bge-m3 + Qdrant, Hybrid retriever + bge-reranker
 Golden Set 영상 3×10 → 5×30 확장, Langfuse 트레이싱, Retrieval/Generation/Routing/Anchor Eval, Ablation(chunking·retriever·reranker·**BM25 형태소 토큰화** ← Deferred 참조).
 
 ### Phase 3 — Differentiators
-Chapter 분할 정교화, Note 자동 생성·누적, Note RAG 인덱스 포함, Importance ★, Search(BM25 재사용), Critic 노드.
+대화형 Ask(멀티턴) — 대화 이력 기반 후속 질문(`/ask` 요청에 이력 포함·검색 전 질의 재작성 노드·Answer 프롬프트 이력 반영). 핵심 Ask 루프 심화라 인접 기능보다 앞서며 Phase 2 Eval 선행(질의 재작성의 Retrieval 회귀 측정 후 도입). 이어 Chapter 분할 정교화, Note 자동 생성·누적, Note RAG 인덱스 포함, Importance ★, Search(BM25 재사용), Critic 노드.
 
 ### Phase 4 — UI Polish
 재생 위치 추적, 목차·노트 양방향 하이라이트, native Marker 기반 영상 챕터 네비게이션, Note 인라인 편집, 라이브러리 화면.
