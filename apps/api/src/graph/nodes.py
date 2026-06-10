@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from langchain_core.runnables import RunnableConfig
+from langgraph.graph import END
 from pydantic import BaseModel
 
 from application.retrieve_service import RetrievedChunk, hybrid_retrieve
@@ -92,6 +93,16 @@ def make_retrieve_node(
     return retrieve_node
 
 
+def grounding_gate(state: AgentState) -> str:
+    """검색 게이트: 인용 가능한(본문 보유) chunk 가 하나라도 있으면 rerank, 없으면 END.
+
+    근거가 없으면 Rerank·Answer 를 둘 다 건너뛰어 answer_node 가 emit 을 호출하지 못하게 한다
+    (토큰 한 개도 흘리기 전 차단 = 화면 깜빡임 방지). 0건/sparse-only(payload None, 인용 불가)는
+    근거 없음으로 본다. "0건이면 no_grounding" 결론은 application(AskService) 책임."""
+    has_grounding = any(_is_payload_bearing(chunk) for chunk in state["retrieved_chunks"])
+    return "rerank" if has_grounding else END
+
+
 def rerank_node(state: AgentState) -> AgentState:
     """no-op 통과 (reranked = retrieved, K2=K1). 실제 reranker 통합은 #8/#9."""
     return {"reranked_chunks": state["retrieved_chunks"]}
@@ -118,9 +129,14 @@ def _emit_from_config(config: RunnableConfig) -> Callable[[str], None] | None:
     return config.get("configurable", {}).get("emit")
 
 
+def _is_payload_bearing(chunk: RetrievedChunk) -> bool:
+    """인용 가능한 chunk 인지: 본문(text)·자막 줄(segments)을 모두 가졌는지. sparse-only 는 False."""
+    return chunk.text is not None and chunk.segments is not None
+
+
 def _select_context(chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
     """payload(text·segments) 보유분만 상위 ANSWER_CONTEXT_TOP_N 개. sparse-only 제외."""
-    payload_bearing = [c for c in chunks if c.text is not None and c.segments is not None]
+    payload_bearing = [c for c in chunks if _is_payload_bearing(c)]
     return payload_bearing[:ANSWER_CONTEXT_TOP_N]
 
 

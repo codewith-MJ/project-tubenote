@@ -102,3 +102,43 @@ def test_ask_graph_runs_factual_path_end_to_end() -> None:
     assert final["draft_answer"] == answer
     assert [c.chunk_id for c in final["citations"]] == ["c1"]
     assert "".join(received) == answer
+
+
+def _build(*, hits: list[SearchHit], sparse: list[tuple[str, float]]) -> Any:
+    return build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_FakeVectorStore(hits),
+        sparse_index=_FakeSparseIndex(sparse),
+        llm=_FakeLLM(answer="X", citations=[("c1", "X")]),
+    )
+
+
+def test_search_gate_skips_answer_when_no_results() -> None:
+    """검색 0건 → 게이트가 END 로 보내 answer 미실행(emit 미호출, 산출 키 없음)."""
+    graph = _build(hits=[], sparse=[])
+
+    received: list[str] = []
+    final = graph.invoke(
+        {"query": QUERY, "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": received.append}},
+    )
+
+    assert received == []
+    assert "draft_answer" not in final
+    assert "citations" not in final
+
+
+def test_search_gate_skips_answer_when_only_sparse_only_chunk() -> None:
+    """본문 없는 sparse-only chunk 만 잡히면 인용 불가 → 게이트가 answer 를 건너뛴다."""
+    graph = _build(hits=[], sparse=[("c9", 1.0)])  # dense 미등장 → payload(text/segments)=None
+
+    received: list[str] = []
+    final = graph.invoke(
+        {"query": QUERY, "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": received.append}},
+    )
+
+    assert [c.chunk_id for c in final["retrieved_chunks"]] == ["c9"]
+    assert received == []
+    assert "draft_answer" not in final
+    assert "citations" not in final
