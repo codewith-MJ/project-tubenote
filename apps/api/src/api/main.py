@@ -21,7 +21,6 @@ from api.config import Settings, get_settings
 from api.routers import ask as ask_router
 from api.routers import jobs as jobs_router
 from api.routers import me as me_router
-from api.routers import retrieve as retrieve_router
 from api.routers import videos as videos_router
 from application.indexing_pipeline import run_indexing
 from application.register_video_service import RegisterVideoService
@@ -172,12 +171,9 @@ def create_app() -> FastAPI:
     app.state.chapter_store = chapter_store
     app.state.progress_broker = progress_broker
     app.state.indexing_worker = indexing_worker
-    # retrieve(B6) 가 동일 인스턴스를 재사용한다 — 특히 BM25 in-memory 인덱스는 인덱싱이
-    # 채운 그 객체를 검색이 그대로 읽어야 한다.
-    app.state.embedder = embedder
-    app.state.vector_store = vector_store
-    app.state.sparse_index = sparse_index
     # Ask(#7) 그래프는 지연 컴파일·캐시 — 첫 /ask 요청에서 LLM 생성 + 그래프 빌드.
+    # BM25 in-memory 인덱스는 인덱싱 워커와 Ask 그래프가 같은 sparse_index 인스턴스를
+    # 클로저로 공유한다(인덱싱이 채운 그 객체를 검색이 그대로 읽음).
     app.state.ask_graph_provider = _make_ask_graph_provider(
         settings=settings,
         embedder=embedder,
@@ -200,7 +196,6 @@ def create_app() -> FastAPI:
     app.include_router(me_router.router)
     app.include_router(videos_router.router)
     app.include_router(jobs_router.router)
-    app.include_router(retrieve_router.router)
     app.include_router(ask_router.router)
 
     @app.get("/health")

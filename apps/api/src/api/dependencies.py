@@ -7,31 +7,17 @@
 
 import functools
 from collections.abc import Callable
-from typing import Annotated, Protocol
+from typing import Protocol
 
-from fastapi import Depends, Request
+from fastapi import Request
 
 from adapters.progress.broker import InMemoryProgressBroker
 from application.ask_service import AskResult
 from application.register_video_service import RegisterVideoService
-from application.retrieve_service import RetrievedChunk, hybrid_retrieve
 from ports.chapter_store import ChapterStore
-from ports.embedder import Embedder
 from ports.job_store import JobStore
 from ports.library_store import LibraryStore
-from ports.sparse_index import SparseIndex
-from ports.vector_store import Source, VectorStore
 from ports.video_store import VideoStore
-
-
-class RetrieveService(Protocol):
-    """라우터가 받는 retrieve 서비스 — 와이어링된 어댑터에 바인딩된 hybrid_retrieve 콜러블.
-
-    호출 시그니처를 명시해, 라우터가 잘못된 인자로 부르면 mypy 가 잡도록 한다."""
-
-    def __call__(
-        self, video_id: str, query: str, *, top_k: int, source: Source
-    ) -> list[RetrievedChunk]: ...
 
 
 class AskService(Protocol):
@@ -99,44 +85,6 @@ def get_indexing_worker(request: Request) -> Callable[[str, str], None]:
     if worker is None:
         raise RuntimeError("indexing_worker 가 app.state 에 배선되지 않음")
     return worker  # type: ignore[no-any-return]
-
-
-def get_embedder(request: Request) -> Embedder:
-    embedder = getattr(request.app.state, "embedder", None)
-    if embedder is None:
-        raise RuntimeError("embedder 가 app.state 에 배선되지 않음")
-    return embedder  # type: ignore[no-any-return]
-
-
-def get_vector_store(request: Request) -> VectorStore:
-    store = getattr(request.app.state, "vector_store", None)
-    if store is None:
-        raise RuntimeError("vector_store 가 app.state 에 배선되지 않음")
-    return store  # type: ignore[no-any-return]
-
-
-def get_sparse_index(request: Request) -> SparseIndex:
-    index = getattr(request.app.state, "sparse_index", None)
-    if index is None:
-        raise RuntimeError("sparse_index 가 app.state 에 배선되지 않음")
-    return index  # type: ignore[no-any-return]
-
-
-def get_retrieve_service(
-    embedder: Annotated[Embedder, Depends(get_embedder)],
-    vector_store: Annotated[VectorStore, Depends(get_vector_store)],
-    sparse_index: Annotated[SparseIndex, Depends(get_sparse_index)],
-) -> RetrieveService:
-    """와이어링된 어댑터를 hybrid_retrieve 에 바인딩한 콜러블을 만든다.
-
-    라우터가 ports(Embedder/VectorStore/SparseIndex)를 직접 만지지 않도록, 합성은 여기서
-    끝내고 라우터는 service(video_id, query, top_k, source) 형태로만 호출한다."""
-    return functools.partial(
-        hybrid_retrieve,
-        embedder=embedder,
-        vector_store=vector_store,
-        sparse_index=sparse_index,
-    )
 
 
 def get_ask_service(request: Request) -> AskService:
