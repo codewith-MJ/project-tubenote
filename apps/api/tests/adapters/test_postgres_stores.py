@@ -119,6 +119,37 @@ def test_library_list_orders_by_added_at_desc(
     assert [item.video_id for item in items] == ["vid_second_a", "vid_first_aa"]
 
 
+def test_library_contains_true_when_owned(db_engine: Engine, make_user: Callable[[], str]) -> None:
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(user_id, VIDEO_ID)
+
+    assert library.contains(user_id, VIDEO_ID) is True
+
+
+def test_library_contains_false_when_not_owned(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    # 영상은 존재하지만 사용자가 담지 않음
+    assert PostgresLibraryStore(db_engine).contains(user_id, VIDEO_ID) is False
+
+
+def test_library_contains_false_for_other_users_video(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """다른 사용자가 담은 영상은 내게 보유로 잡히지 않는다(사용자 격리)."""
+    me = make_user()
+    other = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(other, VIDEO_ID)
+
+    assert library.contains(me, VIDEO_ID) is False
+
+
 # --- JobStore ---------------------------------------------------------------
 
 

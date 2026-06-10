@@ -12,6 +12,7 @@ from typing import Annotated, Protocol
 from fastapi import Depends, Request
 
 from adapters.progress.broker import InMemoryProgressBroker
+from application.ask_service import AskResult
 from application.register_video_service import RegisterVideoService
 from application.retrieve_service import RetrievedChunk, hybrid_retrieve
 from ports.chapter_store import ChapterStore
@@ -31,6 +32,22 @@ class RetrieveService(Protocol):
     def __call__(
         self, video_id: str, query: str, *, top_k: int, source: Source
     ) -> list[RetrievedChunk]: ...
+
+
+class AskService(Protocol):
+    """라우터가 받는 ask 서비스 — Ask 그래프에 바인딩된 application.ask_service.ask 콜러블.
+
+    그래프는 컴파일 비용이 있어 app.state 에 1회 캐시된 것을 partial 로 바인딩한다.
+    emit 콜백은 요청별이라 라우터가 호출 시 넘긴다(SSE 큐로 델타 전달)."""
+
+    def __call__(
+        self,
+        user_id: str,
+        video_id: str,
+        query: str,
+        *,
+        emit: Callable[[str], None] | None = None,
+    ) -> AskResult: ...
 
 
 def get_register_video_service(request: Request) -> RegisterVideoService:
@@ -120,3 +137,17 @@ def get_retrieve_service(
         vector_store=vector_store,
         sparse_index=sparse_index,
     )
+
+
+def get_ask_service(request: Request) -> AskService:
+    """app.state 에 지연 컴파일·캐시된 Ask 그래프를 ask 에 바인딩한 콜러블을 만든다.
+
+    그래프 컴파일·LLM 생성은 main 의 provider 가 첫 호출에 1회 수행하고 캐시한다(빈
+    OPENAI_API_KEY 로 앱 import 가 깨지지 않도록 지연). 라우터는 ports·graph 를 직접 만지지
+    않고 service(user_id, video_id, query, emit=...) 형태로만 호출한다."""
+    provider = getattr(request.app.state, "ask_graph_provider", None)
+    if provider is None:  # 배선 누락 = 프로그래밍 오류, 사일런트 실패 금지
+        raise RuntimeError("ask_graph_provider 가 app.state 에 배선되지 않음")
+    from application.ask_service import ask
+
+    return functools.partial(ask, provider())

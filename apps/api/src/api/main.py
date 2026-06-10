@@ -2,6 +2,7 @@ from collections.abc import Callable
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy import Engine, create_engine
 
 from adapters.bm25.sparse_index import Bm25SparseIndex
@@ -17,12 +18,15 @@ from adapters.ytdlp.transcript_source import YtDlpTranscriptSource
 from api.auth.jwt_verifier import build_jwks_client
 from api.auth.middleware import AuthGateMiddleware
 from api.config import Settings, get_settings
+from api.routers import ask as ask_router
 from api.routers import jobs as jobs_router
 from api.routers import me as me_router
 from api.routers import retrieve as retrieve_router
 from api.routers import videos as videos_router
 from application.indexing_pipeline import run_indexing
 from application.register_video_service import RegisterVideoService
+from graph.build import build_ask_graph
+from graph.state import AgentState
 from ports.embedder import Embedder
 from ports.job_store import JobStore
 from ports.sparse_index import SparseIndex
@@ -92,6 +96,34 @@ def _make_indexing_worker(
     return worker
 
 
+def _make_ask_graph_provider(
+    *,
+    settings: Settings,
+    embedder: Embedder,
+    vector_store: VectorStore,
+    sparse_index: SparseIndex,
+) -> Callable[[], CompiledStateGraph[AgentState]]:
+    """Ask 그래프를 지연 컴파일·캐시하는 provider 를 만든다. LLM 클라이언트는 첫 호출 때 지연
+    생성(빈 OPENAI_API_KEY 로는 OpenAI 생성자가 즉시 실패하므로 app import 시점엔 안 만든다).
+    그래프 컴파일 비용을 매 요청마다 치르지 않도록 1회 빌드 후 캐시한다."""
+    cache: dict[str, CompiledStateGraph[AgentState]] = {}
+
+    def provider() -> CompiledStateGraph[AgentState]:
+        if "graph" not in cache:
+            llm = OpenAILLMClient.from_api_key(
+                settings.OPENAI_API_KEY, model=settings.OPENAI_CHAT_MODEL
+            )
+            cache["graph"] = build_ask_graph(
+                embedder=embedder,
+                vector_store=vector_store,
+                sparse_index=sparse_index,
+                llm=llm,
+            )
+        return cache["graph"]
+
+    return provider
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     jwks_client = build_jwks_client(settings.SUPABASE_URL)
@@ -145,6 +177,13 @@ def create_app() -> FastAPI:
     app.state.embedder = embedder
     app.state.vector_store = vector_store
     app.state.sparse_index = sparse_index
+    # Ask(#7) 그래프는 지연 컴파일·캐시 — 첫 /ask 요청에서 LLM 생성 + 그래프 빌드.
+    app.state.ask_graph_provider = _make_ask_graph_provider(
+        settings=settings,
+        embedder=embedder,
+        vector_store=vector_store,
+        sparse_index=sparse_index,
+    )
 
     app.add_middleware(
         AuthGateMiddleware,
@@ -162,6 +201,7 @@ def create_app() -> FastAPI:
     app.include_router(videos_router.router)
     app.include_router(jobs_router.router)
     app.include_router(retrieve_router.router)
+    app.include_router(ask_router.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:
