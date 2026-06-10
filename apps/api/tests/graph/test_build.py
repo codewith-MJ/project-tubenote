@@ -1,0 +1,104 @@
+"""Ask 그래프 배선 테스트 — START→Router→Retrieve→Rerank→Answer→END 통합(부품 fake).
+
+컴파일된 그래프를 invoke 해, 노드들이 엣지 순서대로 전이하며 state 를 채우는지 검증한다.
+emit 은 요청별 런타임 값이므로 config={"configurable":{"emit":...}} 로 주입한다.
+"""
+
+from typing import Any
+
+from pydantic import BaseModel
+
+from domain.models import Segment
+from graph.build import build_ask_graph
+from ports.llm_client import Message
+from ports.vector_store import SearchHit
+
+VIDEO_ID = "dQw4w9WgXcQ"
+QUERY = "useEffect 는 언제 실행되나요?"
+
+
+class _FakeEmbedder:
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return [[0.1, 0.2, 0.3] for _ in texts]
+
+
+class _FakeVectorStore:
+    def __init__(self, hits: list[SearchHit]) -> None:
+        self._hits = hits
+
+    def search(
+        self, query_vector: Any, *, video_id: str, source: str, top_k: int
+    ) -> list[SearchHit]:
+        return self._hits
+
+
+class _FakeSparseIndex:
+    def __init__(self, results: list[tuple[str, float]]) -> None:
+        self._results = results
+
+    def search(self, video_id: str, query: str, top_k: int) -> list[tuple[str, float]]:
+        return self._results
+
+
+class _FakeLLM:
+    def __init__(self, *, answer: str, citations: list[tuple[str, str]]) -> None:
+        self._answer = answer
+        self._citations = citations
+
+    def complete(self, messages: list[Message], schema: Any = None) -> Any:  # pragma: no cover
+        raise AssertionError("answer 노드는 stream_structured 만 사용")
+
+    def stream_structured(
+        self,
+        messages: list[Message],
+        schema: type[BaseModel],
+        *,
+        emit: Any = None,
+        text_field: str = "answer",
+    ) -> BaseModel:
+        if emit is not None:
+            for i in range(0, len(self._answer), 4):
+                emit(self._answer[i : i + 4])
+        return schema(
+            answer=self._answer,
+            citations=[{"chunk_id": cid, "quote": q} for cid, q in self._citations],
+        )
+
+
+def _hit(chunk_id: str, *, start: int, end: int, text: str) -> SearchHit:
+    return SearchHit(
+        chunk_id=chunk_id,
+        video_id=VIDEO_ID,
+        chapter_index=0,
+        start_sec=start,
+        end_sec=end,
+        text=text,
+        source="caption",
+        segments=(Segment(start_sec=start, end_sec=end, text=text),),
+        score=1.0,
+    )
+
+
+def test_ask_graph_runs_factual_path_end_to_end() -> None:
+    answer = "useEffect 는 렌더링 후에 실행됩니다 [00:18]"
+    graph = build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_FakeVectorStore(
+            [_hit("c1", start=18, end=24, text="useEffect 는 렌더링 후에 실행됩니다")]
+        ),
+        sparse_index=_FakeSparseIndex([("c1", 2.0)]),
+        llm=_FakeLLM(answer=answer, citations=[("c1", "useEffect 는 렌더링 후에 실행됩니다")]),
+    )
+
+    received: list[str] = []
+    final = graph.invoke(
+        {"query": QUERY, "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": received.append}},
+    )
+
+    assert final["route"] == "factual"
+    assert [c.chunk_id for c in final["retrieved_chunks"]] == ["c1"]
+    assert [c.chunk_id for c in final["reranked_chunks"]] == ["c1"]
+    assert final["draft_answer"] == answer
+    assert [c.chunk_id for c in final["citations"]] == ["c1"]
+    assert "".join(received) == answer
