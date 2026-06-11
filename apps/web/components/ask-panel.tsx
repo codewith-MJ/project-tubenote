@@ -136,7 +136,7 @@ function MessageItem({
   if (message.role === "user") {
     return (
       <div className="flex justify-end">
-        <div className="bg-primary text-primary-foreground max-w-[85%] rounded-lg rounded-br-sm px-3 py-2 text-sm whitespace-pre-wrap">
+        <div className="bg-primary text-primary-foreground after:border-l-primary relative max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap after:absolute after:bottom-2 after:-right-1.5 after:h-0 after:w-0 after:border-y-[6px] after:border-l-[7px] after:border-y-transparent after:content-['']">
           {message.content}
         </div>
       </div>
@@ -145,7 +145,7 @@ function MessageItem({
 
   return (
     <div className="flex justify-start">
-      <div className="bg-muted text-foreground max-w-[85%] rounded-lg rounded-bl-sm px-3 py-2 text-sm">
+      <div className="bg-muted text-foreground after:border-r-muted relative max-w-[85%] rounded-lg px-3 py-2 text-sm after:absolute after:bottom-2 after:-left-1.5 after:h-0 after:w-0 after:border-y-[6px] after:border-r-[7px] after:border-y-transparent after:content-['']">
         <AssistantBody message={message} onSeek={onSeek} />
       </div>
     </div>

@@ -79,6 +79,30 @@ vi.mock("@/components/ask-panel", () => ({
   },
 }));
 
+// resizable 은 ResizeObserver 의존이라 jsdom 에서 패스스루로 대체(레이아웃 동작은 라이브러리 책임).
+const panelGroupPropsMock = vi.fn();
+vi.mock("@/components/ui/resizable", () => ({
+  ResizablePanelGroup: ({
+    children,
+    orientation,
+  }: {
+    children: React.ReactNode;
+    orientation: string;
+  }) => {
+    panelGroupPropsMock({ orientation });
+    return <div data-testid="panel-group">{children}</div>;
+  },
+  ResizablePanel: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  ResizableHandle: () => <div data-testid="resize-handle" />,
+}));
+
+// 넓은 화면(가로 분할) 기준으로 고정.
+vi.mock("@/lib/hooks/use-media-query", () => ({
+  useMediaQuery: () => true,
+}));
+
 const idleProgress = { liveStage: null, failed: false, errorMessage: null };
 
 const sample: VideoDetail = {
@@ -102,7 +126,27 @@ function job(overrides: Partial<JobInfo>): JobInfo {
   };
 }
 
+// jsdom 의 localStorage 는 이 환경에서 불안정해 메모리 구현으로 대체한다
+// (use-sidebar-state 테스트와 동일 패턴). 분할 비율 영속화가 이를 사용한다.
+function installMemoryStorage() {
+  const store = new Map<string, string>();
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, String(v)),
+      removeItem: (k: string) => void store.delete(k),
+      clear: () => store.clear(),
+      key: (i: number) => Array.from(store.keys())[i] ?? null,
+      get length() {
+        return store.size;
+      },
+    },
+  });
+}
+
 beforeEach(() => {
+  installMemoryStorage();
   useJobProgressMock.mockReturnValue(idleProgress);
 });
 
@@ -149,16 +193,19 @@ describe("VideoDetailPage", () => {
     expect(seekToMock).toHaveBeenCalledWith(130);
   });
 
-  it("넓은 화면용 2단 레이아웃 클래스 존재", () => {
+  it("리사이즈 가능한 2단 레이아웃(패널 그룹 + 핸들) 렌더", () => {
     useVideoDetailMock.mockReturnValue({
       video: sample,
       isLoading: false,
       error: null,
     });
-    const { container } = render(<VideoDetailPage />);
-    expect(
-      container.querySelector("[class*='lg:grid-cols']"),
-    ).not.toBeNull();
+    render(<VideoDetailPage />);
+    expect(screen.getByTestId("panel-group")).toBeInTheDocument();
+    expect(screen.getByTestId("resize-handle")).toBeInTheDocument();
+    // 넓은 화면이면 가로 분할.
+    expect(panelGroupPropsMock).toHaveBeenCalledWith({
+      orientation: "horizontal",
+    });
   });
 
   it("indexed_at 값 있으면 '준비 중' 뱃지 미표시", () => {
@@ -171,7 +218,8 @@ describe("VideoDetailPage", () => {
     expect(screen.queryByText("준비 중")).not.toBeInTheDocument();
   });
 
-  it("chapters 있으면 목차 리스트 노출", () => {
+  it("인덱싱 중에는 목차가 떠도 진행 바를 함께 노출", () => {
+    // 목차는 중간 단계에서 생성되고 이후 단계가 남으므로, 완료 전까지 진행 표시 유지.
     useVideoDetailMock.mockReturnValue({
       video: {
         ...sample,
@@ -187,7 +235,25 @@ describe("VideoDetailPage", () => {
     render(<VideoDetailPage />);
     expect(screen.getByText("목차")).toBeInTheDocument();
     expect(screen.getByText("도입부")).toBeInTheDocument();
-    expect(screen.getByText("본론")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+
+  it("완료되면(indexed_at) 목차만 노출하고 진행 바는 사라짐", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        indexed_at: "2026-05-28",
+        chapters: [
+          { chapter_index: 0, title: "도입부", start_sec: 0, end_sec: 30 },
+        ],
+        job: job({ status: "completed" }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByText("목차")).toBeInTheDocument();
+    expect(screen.getByText("도입부")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 

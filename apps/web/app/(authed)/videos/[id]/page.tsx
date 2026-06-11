@@ -4,12 +4,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import type { GroupImperativeHandle, Layout } from "react-resizable-panels";
 
 import { AskPanel } from "@/components/ask-panel";
 import { ChapterList } from "@/components/chapter-list";
 import { IndexingProgress } from "@/components/indexing-progress";
 import { Badge } from "@/components/ui/badge";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable";
 import {
   YoutubePlayer,
   type YoutubePlayerHandle,
@@ -23,20 +29,44 @@ import {
   type JobProgressState,
 } from "@/lib/hooks/use-job-progress";
 import { LIBRARY_QUERY_KEY } from "@/lib/hooks/use-library";
+import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import {
   useVideoDetail,
   videoDetailQueryKey,
 } from "@/lib/hooks/use-video-detail";
+
+// 이 폭 이상이면 영상·질문을 좌우로(가로 분할), 미만이면 위아래로(세로 분할) 둔다.
+// Tailwind lg 브레이크포인트와 동일.
+const WIDE_SCREEN_QUERY = "(min-width: 1024px)";
+// 사용자가 드래그로 정한 분할 비율을 저장하는 localStorage 키.
+const SPLIT_STORAGE_KEY = "video-detail-split";
 
 export default function VideoDetailPage() {
   const params = useParams<{ id: string }>();
   const videoId = params?.id ?? "";
   const queryClient = useQueryClient();
   const { video, isLoading, error } = useVideoDetail(videoId);
+  const isWide = useMediaQuery(WIDE_SCREEN_QUERY);
   // citation 칩 클릭 시 플레이어를 해당 초로 점프시킨다(명령형 ref 호출).
   const playerRef = useRef<YoutubePlayerHandle>(null);
   const handleSeek = useCallback((sec: number) => {
     playerRef.current?.seekTo(sec);
+  }, []);
+
+  // 분할 비율 영속화: 저장된 레이아웃을 mount 후 복원하고(SSR/hydration 은 기본 비율로
+  // 일치시켜 둠), 드래그로 바뀔 때마다 저장한다.
+  const splitRef = useRef<GroupImperativeHandle>(null);
+  useEffect(() => {
+    const saved = window.localStorage.getItem(SPLIT_STORAGE_KEY);
+    if (saved === null) return;
+    try {
+      splitRef.current?.setLayout(JSON.parse(saved) as Layout);
+    } catch (err) {
+      console.warn("저장된 분할 레이아웃을 복원하지 못했습니다", err);
+    }
+  }, []);
+  const handleLayoutChanged = useCallback((layout: Layout) => {
+    window.localStorage.setItem(SPLIT_STORAGE_KEY, JSON.stringify(layout));
   }, []);
   // SSE 완료/연결오류 시 상세와 라이브러리 캐시를 무효화한다. 상세는 목차·상태를
   // 다시 가져오고, 라이브러리는 사이드바의 "준비 중" 배지를 완료 상태로 갱신한다.
@@ -73,46 +103,71 @@ export default function VideoDetailPage() {
       )}
 
       {!isLoading && !error && video && (
-        <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-          <div className="flex flex-col gap-6">
-            <YoutubePlayer
-              ref={playerRef}
-              videoId={video.video_id}
-              title={video.title}
-            />
+        <div className="h-[calc(100dvh-6.5rem)]">
+          <ResizablePanelGroup
+            // 넓은 화면은 좌우, 좁은 화면은 위아래로 분할. 경계는 드래그로 조절되고
+            // 바뀐 비율은 handleLayoutChanged 가 localStorage 에 저장한다.
+            orientation={isWide ? "horizontal" : "vertical"}
+            id="video-detail-split"
+            groupRef={splitRef}
+            onLayoutChanged={handleLayoutChanged}
+          >
+            <ResizablePanel
+              id="main"
+              defaultSize="62%"
+              minSize="40%"
+              className="min-h-0"
+            >
+              <div className="flex h-full flex-col gap-6 overflow-y-auto pr-3">
+                <YoutubePlayer
+                  ref={playerRef}
+                  videoId={video.video_id}
+                  title={video.title}
+                />
 
-            <div className="space-y-2">
-              <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-                {video.title}
-              </h1>
-              <div className="text-muted-foreground flex items-center gap-2 text-sm">
-                <span>{formatDuration(video.duration_sec)}</span>
-                {video.indexed_at === null && (
-                  <Badge
-                    variant="outline"
-                    className="gap-1 border-amber-300 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-400"
-                  >
-                    <Loader2
-                      className="size-2.5 animate-spin"
-                      aria-hidden="true"
-                    />
-                    준비 중
-                  </Badge>
-                )}
+                <div className="space-y-2">
+                  <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+                    {video.title}
+                  </h1>
+                  <div className="text-muted-foreground flex items-center gap-2 text-sm">
+                    <span>{formatDuration(video.duration_sec)}</span>
+                    {video.indexed_at === null && (
+                      <Badge
+                        variant="outline"
+                        className="gap-1 border-amber-300 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-400"
+                      >
+                        <Loader2
+                          className="size-2.5 animate-spin"
+                          aria-hidden="true"
+                        />
+                        준비 중
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                <ChapterSection video={video} progress={progress} />
               </div>
-            </div>
+            </ResizablePanel>
 
-            <ChapterSection video={video} progress={progress} />
-          </div>
+            <ResizableHandle withHandle />
 
-          <div className="h-[28rem] lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)] lg:self-start">
-            <AskPanel
-              key={video.video_id}
-              videoId={video.video_id}
-              ready={video.indexed_at !== null}
-              onSeek={handleSeek}
-            />
-          </div>
+            <ResizablePanel
+              id="ask"
+              defaultSize="38%"
+              minSize="25%"
+              className="min-h-0"
+            >
+              <div className="h-full pt-3 pl-0 lg:pt-0 lg:pl-3">
+                <AskPanel
+                  key={video.video_id}
+                  videoId={video.video_id}
+                  ready={video.indexed_at !== null}
+                  onSeek={handleSeek}
+                />
+              </div>
+            </ResizablePanel>
+          </ResizablePanelGroup>
         </div>
       )}
     </section>
@@ -144,18 +199,25 @@ function ChapterSection({
     );
   }
 
-  if (chapters.length > 0 || job?.status === "completed") {
-    return <ChapterList chapters={chapters} />;
-  }
+  // 목차는 파이프라인 중간(chapter_split)에서 생성되고 이후 임베딩·적재 단계가 남는다.
+  // 따라서 "목차 존재"가 아니라 indexed_at/job 완료를 진짜 완료 신호로 본다 —
+  // 목차가 떠도 완료 전까지 진행 표시를 유지해 "분석 중"임을 알린다.
+  const isComplete = video.indexed_at !== null || job?.status === "completed";
+  const live = progress.liveStage; // SSE 실시간 우선, 없으면 job 초기 스냅샷
 
-  // liveStage(SSE 실시간) 우선, 없으면 job 초기 스냅샷
-  const live = progress.liveStage;
   return (
-    <IndexingProgress
-      stage={live?.stage ?? job?.stage ?? "pending"}
-      stageIndex={live?.stageIndex ?? job?.stage_index ?? 0}
-      totalStages={live?.totalStages ?? job?.total_stages ?? 0}
-    />
+    <div className="flex flex-col gap-6">
+      {(chapters.length > 0 || isComplete) && (
+        <ChapterList chapters={chapters} />
+      )}
+      {!isComplete && (
+        <IndexingProgress
+          stage={live?.stage ?? job?.stage ?? "pending"}
+          stageIndex={live?.stageIndex ?? job?.stage_index ?? 0}
+          totalStages={live?.totalStages ?? job?.total_stages ?? 0}
+        />
+      )}
+    </div>
   );
 }
 
