@@ -40,6 +40,9 @@ import {
 const WIDE_SCREEN_QUERY = "(min-width: 1024px)";
 // 사용자가 드래그로 정한 분할 비율을 저장하는 localStorage 키.
 const SPLIT_STORAGE_KEY = "video-detail-split";
+// 목차는 chapter_split(2단계)에서 생성된다. 그 다음 단계(3단계~)에 들어서면 목차가
+// DB 에 있으므로, 완료를 기다리지 않고 상세를 다시 불러 목차를 미리 띄운다.
+const CHAPTERS_READY_STAGE_INDEX = 3;
 
 export default function VideoDetailPage() {
   const params = useParams<{ id: string }>();
@@ -79,6 +82,16 @@ export default function VideoDetailPage() {
   const progress = useJobProgress(video?.job ?? null, {
     onCompleted: handleCompleted,
   });
+
+  // 목차 생성 단계가 지나면 상세를 한 번 다시 불러 목차를 미리 띄운다(완료 invalidate 까지
+  // 기다리면 목차가 끝에야 보인다). 목차가 들어오면 hasChapters 가 참이 돼 멈춘다.
+  const liveStageIndex = progress.liveStage?.stageIndex ?? 0;
+  const hasChapters = (video?.chapters.length ?? 0) > 0;
+  useEffect(() => {
+    if (liveStageIndex >= CHAPTERS_READY_STAGE_INDEX && !hasChapters) {
+      queryClient.invalidateQueries({ queryKey: videoDetailQueryKey(videoId) });
+    }
+  }, [liveStageIndex, hasChapters, queryClient, videoId]);
 
   return (
     <section className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">

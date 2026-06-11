@@ -238,6 +238,24 @@ describe("VideoDetailPage", () => {
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
   });
 
+  it("목차 생성 단계가 지나고 목차가 비어 있으면 상세를 다시 불러옴", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: { ...sample, chapters: [], job: job({ status: "running" }) },
+      isLoading: false,
+      error: null,
+    });
+    // 3단계(chunking)에 들어섰지만 클라이언트엔 아직 목차가 없음 → 재요청.
+    useJobProgressMock.mockReturnValue({
+      liveStage: { stage: "chunking", stageIndex: 3, totalStages: 6 },
+      failed: false,
+      errorMessage: null,
+    });
+    render(<VideoDetailPage />);
+    expect(invalidateQueriesMock).toHaveBeenCalledWith({
+      queryKey: ["video-detail", "abc"],
+    });
+  });
+
   it("완료되면(indexed_at) 목차만 노출하고 진행 바는 사라짐", () => {
     useVideoDetailMock.mockReturnValue({
       video: {

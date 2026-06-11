@@ -167,6 +167,12 @@ function AssistantBody({
     );
   }
 
+  // 첫 토큰이 오기 전(본문 비어 있고 스트리밍 중)에는 정적 커서 대신 "작성 중" 점 애니메이션을
+  // 보여 준다 — 검색·생성 지연 동안 멈춘 듯 보이지 않게.
+  if (message.status === "streaming" && message.content.length === 0) {
+    return <TypingIndicator />;
+  }
+
   return (
     <>
       <p className="whitespace-pre-wrap">
@@ -182,6 +188,26 @@ function AssistantBody({
         <CitationChips citations={message.citations} onSeek={onSeek} />
       )}
     </>
+  );
+}
+
+// 답변 생성 대기 중 표시. 점 3개가 순차적으로 튀어 "작성 중"임을 알린다.
+function TypingIndicator() {
+  return (
+    <div
+      className="flex items-center gap-1 py-0.5"
+      role="status"
+      aria-label="답변을 작성하고 있어요"
+    >
+      {[0, 150, 300].map((delay) => (
+        <span
+          key={delay}
+          className="bg-muted-foreground size-1.5 animate-bounce rounded-full"
+          style={{ animationDelay: `${delay}ms` }}
+          aria-hidden="true"
+        />
+      ))}
+    </div>
   );
 }
 

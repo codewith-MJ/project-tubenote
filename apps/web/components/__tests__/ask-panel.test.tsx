@@ -130,6 +130,21 @@ describe("AskPanel", () => {
     expect(onSeek).toHaveBeenCalledWith(130);
   });
 
+  it("스트리밍 중 본문이 비어 있으면 '작성 중' 표시", () => {
+    setupHook([
+      {
+        id: "m1",
+        role: "assistant",
+        content: "",
+        citations: [],
+        errorCode: null,
+        status: "streaming",
+      },
+    ]);
+    render(<AskPanel videoId="v1" ready onSeek={vi.fn()} />);
+    expect(screen.getByLabelText("답변을 작성하고 있어요")).toBeInTheDocument();
+  });
+
   it("error 상태 → 코드 매핑 메시지 노출, 본문 미표시", () => {
     setupHook([
       {
