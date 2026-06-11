@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -146,5 +146,81 @@ describe("AskPanel", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "관련 내용을 찾지 못했어요. 질문을 바꿔서 다시 물어봐 주세요.",
     );
+  });
+
+  // jsdom 은 레이아웃이 없어 scroll 메트릭이 모두 0 이므로 컨테이너에 직접 주입한다.
+  function mockScrollMetrics(
+    el: HTMLElement,
+    { scrollHeight, clientHeight, top }: { scrollHeight: number; clientHeight: number; top: number },
+  ): ReturnType<typeof vi.fn> {
+    let current = top;
+    const setSpy = vi.fn((v: number) => {
+      current = v;
+    });
+    Object.defineProperty(el, "scrollHeight", {
+      configurable: true,
+      get: () => scrollHeight,
+    });
+    Object.defineProperty(el, "clientHeight", {
+      configurable: true,
+      get: () => clientHeight,
+    });
+    Object.defineProperty(el, "scrollTop", {
+      configurable: true,
+      get: () => current,
+      set: setSpy,
+    });
+    return setSpy;
+  }
+
+  function getScrollContainer(container: HTMLElement): HTMLElement {
+    const el = container.querySelector<HTMLElement>(".overflow-y-auto");
+    if (!el) throw new Error("scroll container not found");
+    return el;
+  }
+
+  const userMsg = (id: string, content: string): AskMessage => ({
+    id,
+    role: "user",
+    content,
+  });
+
+  it("바닥을 보고 있으면(pin) 메시지 갱신 시 맨 아래로 스크롤", () => {
+    setupHook([userMsg("m0", "첫 질문")]);
+    const { container, rerender } = render(
+      <AskPanel videoId="v1" ready onSeek={vi.fn()} />,
+    );
+    // 바닥 근처(distanceFromBottom < threshold) → onScroll 로 pin 유지.
+    const setSpy = mockScrollMetrics(getScrollContainer(container), {
+      scrollHeight: 1000,
+      clientHeight: 300,
+      top: 700,
+    });
+    fireEvent.scroll(getScrollContainer(container));
+
+    setupHook([userMsg("m0", "첫 질문"), userMsg("m1", "둘째 질문")]);
+    rerender(<AskPanel videoId="v1" ready onSeek={vi.fn()} />);
+
+    expect(setSpy).toHaveBeenLastCalledWith(1000);
+  });
+
+  it("위로 스크롤해 읽는 중이면(pin 해제) 메시지 갱신해도 끌어내리지 않음", () => {
+    setupHook([userMsg("m0", "첫 질문")]);
+    const { container, rerender } = render(
+      <AskPanel videoId="v1" ready onSeek={vi.fn()} />,
+    );
+    // 위로 스크롤(distanceFromBottom = 1000-100-300 = 600 > threshold) → pin 해제.
+    const setSpy = mockScrollMetrics(getScrollContainer(container), {
+      scrollHeight: 1000,
+      clientHeight: 300,
+      top: 100,
+    });
+    fireEvent.scroll(getScrollContainer(container));
+    setSpy.mockClear();
+
+    setupHook([userMsg("m0", "첫 질문"), userMsg("m1", "둘째 질문")]);
+    rerender(<AskPanel videoId="v1" ready onSeek={vi.fn()} />);
+
+    expect(setSpy).not.toHaveBeenCalled();
   });
 });

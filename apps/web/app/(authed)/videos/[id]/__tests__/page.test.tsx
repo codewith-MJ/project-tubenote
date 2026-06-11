@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import VideoDetailPage from "@/app/(authed)/videos/[id]/page";
@@ -38,6 +38,45 @@ vi.mock("@/lib/hooks/use-job-progress", () => ({
     job: JobInfo | null,
     opts: { onCompleted: () => void },
   ) => useJobProgressMock(job, opts),
+}));
+
+// 플레이어·패널은 각자 단위(F5/F4)에서 검증됨. 페이지 테스트는 배선만 본다 —
+// 어떤 props 로 호출되는지, citation 클릭(onSeek)이 플레이어 seekTo 로 위임되는지.
+const { seekToMock } = vi.hoisted(() => ({ seekToMock: vi.fn() }));
+const youtubePlayerPropsMock = vi.fn();
+vi.mock("@/components/youtube-player", async () => {
+  const { useImperativeHandle } = await import("react");
+  return {
+    YoutubePlayer: (props: {
+      videoId: string;
+      title: string;
+      ref?: React.Ref<{ seekTo: (sec: number) => void }>;
+    }) => {
+      youtubePlayerPropsMock(props);
+      useImperativeHandle(props.ref, () => ({ seekTo: seekToMock }), []);
+      return <div data-testid="youtube-player" />;
+    },
+  };
+});
+
+const askPanelPropsMock = vi.fn();
+vi.mock("@/components/ask-panel", () => ({
+  AskPanel: (props: {
+    videoId: string;
+    ready: boolean;
+    onSeek: (sec: number) => void;
+  }) => {
+    askPanelPropsMock(props);
+    return (
+      <button
+        type="button"
+        data-testid="ask-panel-seek"
+        onClick={() => props.onSeek(130)}
+      >
+        ask-panel
+      </button>
+    );
+  },
 }));
 
 const idleProgress = { liveStage: null, failed: false, errorMessage: null };
@@ -80,7 +119,7 @@ describe("VideoDetailPage", () => {
     expect(screen.getByLabelText("로딩 중")).toBeInTheDocument();
   });
 
-  it("정상 시 iframe·제목·메타·질문 안내 렌더", () => {
+  it("정상 시 플레이어·제목·메타·질문 패널 렌더", () => {
     useVideoDetailMock.mockReturnValue({
       video: sample,
       isLoading: false,
@@ -90,12 +129,24 @@ describe("VideoDetailPage", () => {
     expect(screen.getByText("샘플 제목")).toBeInTheDocument();
     expect(screen.getByText("2분 5초")).toBeInTheDocument();
     expect(screen.getByText("준비 중")).toBeInTheDocument();
-    expect(
-      screen.getByText("영상 분석이 끝나면 질문할 수 있어요"),
-    ).toBeInTheDocument();
-    const iframe = screen.getByTitle("샘플 제목") as HTMLIFrameElement;
-    expect(iframe.tagName).toBe("IFRAME");
-    expect(iframe.src).toBe("https://www.youtube-nocookie.com/embed/abc");
+    expect(youtubePlayerPropsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ videoId: "abc", title: "샘플 제목" }),
+    );
+    // 미인덱싱이므로 패널에 ready=false 전달.
+    expect(askPanelPropsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ videoId: "abc", ready: false }),
+    );
+  });
+
+  it("citation 클릭(onSeek) → 플레이어 seekTo 위임", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: { ...sample, indexed_at: "2026-05-28" },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    fireEvent.click(screen.getByTestId("ask-panel-seek"));
+    expect(seekToMock).toHaveBeenCalledWith(130);
   });
 
   it("넓은 화면용 2단 레이아웃 클래스 존재", () => {
@@ -250,7 +301,7 @@ describe("VideoDetailPage", () => {
     expect(screen.getByText("자막을 가져오고 있어요")).toBeInTheDocument();
   });
 
-  it("indexed_at 있으면 Ask 안내가 질문 가능 문구", () => {
+  it("indexed_at 있으면 Ask 패널에 ready=true 전달", () => {
     useVideoDetailMock.mockReturnValue({
       video: { ...sample, indexed_at: "2026-05-28" },
       isLoading: false,
@@ -258,9 +309,9 @@ describe("VideoDetailPage", () => {
       refetch: vi.fn(),
     });
     render(<VideoDetailPage />);
-    expect(
-      screen.getByText("영상에 질문하면 정확한 구간과 함께 답해드릴게요!"),
-    ).toBeInTheDocument();
+    expect(askPanelPropsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ ready: true }),
+    );
   });
 
   it("404 → 노트 못 찾음 + 홈 링크", () => {

@@ -4,12 +4,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 
-import { AskPlaceholder } from "@/components/ask-placeholder";
+import { AskPanel } from "@/components/ask-panel";
 import { ChapterList } from "@/components/chapter-list";
 import { IndexingProgress } from "@/components/indexing-progress";
 import { Badge } from "@/components/ui/badge";
+import {
+  YoutubePlayer,
+  type YoutubePlayerHandle,
+} from "@/components/youtube-player";
 import { Skeleton } from "@/components/ui/skeleton";
 import { mapApiError } from "@/lib/api/error-messages";
 import type { VideoDetail } from "@/lib/api/videos";
@@ -29,6 +33,11 @@ export default function VideoDetailPage() {
   const videoId = params?.id ?? "";
   const queryClient = useQueryClient();
   const { video, isLoading, error } = useVideoDetail(videoId);
+  // citation 칩 클릭 시 플레이어를 해당 초로 점프시킨다(명령형 ref 호출).
+  const playerRef = useRef<YoutubePlayerHandle>(null);
+  const handleSeek = useCallback((sec: number) => {
+    playerRef.current?.seekTo(sec);
+  }, []);
   // SSE 완료/연결오류 시 상세와 라이브러리 캐시를 무효화한다. 상세는 목차·상태를
   // 다시 가져오고, 라이브러리는 사이드바의 "준비 중" 배지를 완료 상태로 갱신한다.
   // useCallback으로 참조를 고정한다 — useJobProgress의 구독 effect가 onCompleted를
@@ -66,14 +75,10 @@ export default function VideoDetailPage() {
       {!isLoading && !error && video && (
         <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
           <div className="flex flex-col gap-6">
-            <iframe
+            <YoutubePlayer
+              ref={playerRef}
+              videoId={video.video_id}
               title={video.title}
-              src={`https://www.youtube-nocookie.com/embed/${video.video_id}`}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              referrerPolicy="strict-origin-when-cross-origin"
-              allowFullScreen
-              loading="lazy"
-              className="aspect-video w-full rounded-lg border"
             />
 
             <div className="space-y-2">
@@ -100,7 +105,14 @@ export default function VideoDetailPage() {
             <ChapterSection video={video} progress={progress} />
           </div>
 
-          <AskPlaceholder ready={video.indexed_at !== null} />
+          <div className="h-[28rem] lg:sticky lg:top-20 lg:h-[calc(100vh-6.5rem)] lg:self-start">
+            <AskPanel
+              key={video.video_id}
+              videoId={video.video_id}
+              ready={video.indexed_at !== null}
+              onSeek={handleSeek}
+            />
+          </div>
         </div>
       )}
     </section>

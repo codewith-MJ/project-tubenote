@@ -1,7 +1,13 @@
 "use client";
 
 import { MessageCircleQuestion, Send } from "lucide-react";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import type { Citation } from "@/lib/api/ask-stream";
@@ -20,9 +26,32 @@ type AskPanelProps = {
 const READY_HINT = "영상에 질문하면 정확한 구간과 함께 답해드릴게요!";
 const NOT_READY_HINT = "영상 분석이 끝나면 질문할 수 있어요";
 
+// 바닥에서 이 거리(px) 이내면 "맨 아래를 보고 있다"고 보고 자동 스크롤을 유지한다.
+const BOTTOM_PIN_THRESHOLD_PX = 80;
+
 export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
   const { messages, ask, isStreaming } = useAsk(videoId);
   const [draft, setDraft] = useState<string>("");
+
+  // 메시지 갱신 시 맨 아래로 따라가되, 사용자가 위로 스크롤해 이전 내용을 읽는 중이면
+  // 강제로 끌어내리지 않는다(pin 해제). 스트리밍 델타마다 messages 가 새 배열이라
+  // effect 가 매 델타에 재실행된다.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const pinnedRef = useRef<boolean>(true);
+
+  function handleScroll() {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom =
+      el.scrollHeight - el.scrollTop - el.clientHeight;
+    pinnedRef.current = distanceFromBottom < BOTTOM_PIN_THRESHOLD_PX;
+  }
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !pinnedRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages]);
 
   const canSend = ready && !isStreaming && draft.trim().length > 0;
 
@@ -55,7 +84,11 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
         <h2 className="text-foreground text-sm font-semibold">질문하기</h2>
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
+      >
         {messages.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             {ready ? READY_HINT : NOT_READY_HINT}
