@@ -35,8 +35,8 @@ const sample: videosApi.LibraryItem[] = [
 
 beforeEach(() => {
   useSessionMock.mockReturnValue({
-    session: { access_token: "tok" },
-    user: null,
+    session: { access_token: "tok", user: { id: "user-a" } },
+    user: { id: "user-a" },
     isLoading: false,
   });
 });
@@ -92,6 +92,32 @@ describe("useLibrary", () => {
     await act(async () => {
       await result.current.refetch();
     });
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it("계정 전환(userId 변경) 시 새 키로 다시 fetch", async () => {
+    const other: videosApi.LibraryItem[] = [
+      { video_id: "xyz", title: "다른계정", indexed_at: null, added_at: "2026-06-06" },
+    ];
+    const spy = vi
+      .spyOn(videosApi, "listLibrary")
+      .mockResolvedValueOnce(sample)
+      .mockResolvedValueOnce(other);
+
+    const { result, rerender } = renderHook(() => useLibrary(), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.items).toEqual(sample));
+
+    // 다른 계정으로 전환 → 키가 ["library","user-b"]로 바뀌어 새로 fetch.
+    useSessionMock.mockReturnValue({
+      session: { access_token: "tok-b", user: { id: "user-b" } },
+      user: { id: "user-b" },
+      isLoading: false,
+    });
+    rerender();
+
+    await waitFor(() => expect(result.current.items).toEqual(other));
     expect(spy).toHaveBeenCalledTimes(2);
   });
 });
