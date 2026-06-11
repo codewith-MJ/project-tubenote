@@ -123,7 +123,7 @@ class _FakeStreamingLLM:
 
 
 @pytest.fixture(scope="session")
-def db_engine() -> Iterator[Engine]:
+def db_engine(require_local_db: None) -> Iterator[Engine]:
     engine = create_engine(get_settings().DATABASE_URL)
     try:
         with engine.connect() as conn:
