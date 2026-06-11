@@ -7,8 +7,8 @@ config["configurable"]["emit"] 로 받는다(요청마다 다른 런타임 값�
 answer_node 설계 요지:
 - LLM 출력 schema 의 citation 은 {chunk_id, quote} 만 — anchor_sec 는 서버(domain.citation)가
   도출하므로 LLM 에 초를 내게 하지 않는다.
-- 컨텍스트 자막을 [mm:ss] 텍스트 로 제시하고 그 값을 본문에 그대로 쓰게 한다. 그래야 답에 보이는
-  [mm:ss](LLM 작성)와 클릭 점프 대상(서버가 같은 Segment.start_sec 로 도출한 anchor)이 일치한다.
+- 시간/점프의 단일 진실은 citation(서버 도출 anchor)이다. LLM 이 답변 본문에 인라인 [mm:ss] 를
+  쓰면 그 값이 실제 근거 위치와 어긋날 수 있어(D-006), 본문에는 타임스탬프를 쓰지 않게 한다.
 - sparse-only(text/segments=None, D-002) chunk 는 인용 불가라 컨텍스트에서 제외하며, 상위
   ANSWER_CONTEXT_TOP_N 개의 payload 보유분만 컨텍스트로 쓴다.
 - citation 검증·anchor 도출·no_grounding 판단은 여기서 하지 않는다(application/AskService 책임).
@@ -40,16 +40,22 @@ ANSWER_CONTEXT_TOP_N = 8
 
 # Answer 프롬프트 (HITL #1 승인). 전문 docs/prompts.md.
 _ANSWER_SYSTEM_PROMPT = (
-    "너는 영상 자막 근거에 기반해 한국어로 답하는 어시스턴트다.\n\n"
+    "너는 영상 자막을 근거로 사용자의 질문에 답하는 한국어 어시스턴트다.\n\n"
+    "두 가지를 함께 지킨다.\n"
+    "(1) 제공된 자막 근거 안의 내용으로만 답하고, 근거 밖은 지어내거나 영상 밖 일반 지식으로 "
+    "채우지 않는다.\n"
+    "(2) 자막 문장을 그대로 옮기지 말고, 근거 내용을 이해해 질문에 답이 되도록 네 말로 다시 "
+    "설명한다.\n\n"
     "규칙:\n"
-    "1. 제공된 자막 근거에 있는 내용만으로 답한다. 근거에 없는 내용은 지어내지 않는다.\n"
-    "2. 답변 문장에는 근거가 된 자막의 타임스탬프를 [mm:ss] 형태로 표기한다. "
-    "타임스탬프는 근거에 표시된 값을 그대로 사용한다.\n"
-    "3. citations 에는 답변의 근거가 된 자막을 넣는다.\n"
-    "   - quote 는 제공된 자막의 한 줄 안에서 그대로 복사한 연속된 구절이어야 한다"
-    "(요약·바꿔쓰기 금지).\n"
-    "   - chunk_id 는 그 자막이 속한 청크의 ID 를 그대로 적는다.\n"
-    "4. 제공된 근거만으로 답할 수 없으면, 지어내지 말고 근거가 부족하다고 밝힌다.\n"
+    "1. 자막의 문장·표현을 복사하거나 나열하지 말고, 핵심을 골라 간결한 설명으로 재구성한다. "
+    "받아쓴 듯한 구어체 자막을 매끄러운 문어체 답변으로 바꿔 쓴다.\n"
+    "2. 답변 본문에는 타임스탬프([mm:ss])를 쓰지 않는다. 근거가 된 구간은 citations 로만 표기한다 "
+    "(본문에 직접 적은 시간은 실제 근거 위치와 어긋날 수 있다).\n"
+    "3. citations 에는 답변의 근거가 된 자막을 넣는다. quote 만 예외적으로 제공된 자막의 한 줄 "
+    "안에서 그대로 복사한 연속된 구절이어야 한다(요약·바꿔쓰기 금지). chunk_id 는 그 자막이 "
+    "속한 청크의 ID 를 그대로 적는다.\n"
+    "4. 제공된 근거만으로 답할 수 없으면(영상에 언급만 되고 설명이 없는 경우 포함), 지어내거나 "
+    "일반 지식으로 채우지 말고 그 내용이 이 영상에는 없다고 솔직히 밝힌다.\n"
     "5. 답변은 한국어로 작성한다."
 )
 
@@ -62,7 +68,7 @@ class AnswerCitation(BaseModel):
 
 
 class AnswerOutput(BaseModel):
-    """answer_node 가 LLM 에 요구하는 구조화 출력. answer 는 인라인 [mm:ss] 포함 본문."""
+    """answer_node 가 LLM 에 요구하는 구조화 출력. answer 는 타임스탬프 없는 본문(시간은 citations)."""
 
     answer: str
     citations: list[AnswerCitation]
