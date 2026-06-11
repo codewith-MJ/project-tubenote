@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "@/lib/api/errors";
-import { mapApiError } from "@/lib/api/error-messages";
+import {
+  mapApiError,
+  messageForErrorCode,
+} from "@/lib/api/error-messages";
 
 function makeError(errorCode: string, status = 400): ApiError {
   return new ApiError(status, errorCode, "msg", false, "");
@@ -49,5 +52,31 @@ describe("mapApiError", () => {
     expect(mapApiError("oops")).toEqual({
       message: "연결을 확인하고 다시 시도해주세요.",
     });
+  });
+});
+
+describe("messageForErrorCode", () => {
+  it("no_grounding → 질문 바꾸기 안내", () => {
+    expect(messageForErrorCode("no_grounding")).toBe(
+      "관련 내용을 찾지 못했어요. 질문을 바꿔서 다시 물어봐 주세요.",
+    );
+  });
+
+  it("indexing_incomplete → 분석 완료 안내", () => {
+    expect(messageForErrorCode("indexing_incomplete")).toBe(
+      "영상 분석이 끝나면 질문할 수 있어요.",
+    );
+  });
+
+  it("network_error → 네트워크 안내", () => {
+    expect(messageForErrorCode("network_error")).toBe(
+      "연결을 확인하고 다시 시도해주세요.",
+    );
+  });
+
+  it("internal_error 등 미지 코드 → 일반 fallback", () => {
+    expect(messageForErrorCode("internal_error")).toBe(
+      "잠시 후 다시 시도해주세요.",
+    );
   });
 });
