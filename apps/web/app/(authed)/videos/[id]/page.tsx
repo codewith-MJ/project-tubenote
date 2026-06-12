@@ -220,15 +220,16 @@ function ChapterSection({
 
   return (
     <div className="flex flex-col gap-6">
-      {(chapters.length > 0 || isComplete) && (
-        <ChapterList chapters={chapters} />
-      )}
+      {/* 진행 표시(분석 중)를 위에, 지금까지 생성된 목차를 아래에 둔다. */}
       {!isComplete && (
         <IndexingProgress
           stage={live?.stage ?? job?.stage ?? "pending"}
           stageIndex={live?.stageIndex ?? job?.stage_index ?? 0}
           totalStages={live?.totalStages ?? job?.total_stages ?? 0}
         />
+      )}
+      {(chapters.length > 0 || isComplete) && (
+        <ChapterList chapters={chapters} />
       )}
     </div>
   );
