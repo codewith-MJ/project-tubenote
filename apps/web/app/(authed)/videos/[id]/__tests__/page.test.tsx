@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import VideoDetailPage from "@/app/(authed)/videos/[id]/page";
@@ -40,6 +40,69 @@ vi.mock("@/lib/hooks/use-job-progress", () => ({
   ) => useJobProgressMock(job, opts),
 }));
 
+// 플레이어·패널은 각자 단위(F5/F4)에서 검증됨. 페이지 테스트는 배선만 본다 —
+// 어떤 props 로 호출되는지, citation 클릭(onSeek)이 플레이어 seekTo 로 위임되는지.
+const { seekToMock } = vi.hoisted(() => ({ seekToMock: vi.fn() }));
+const youtubePlayerPropsMock = vi.fn();
+vi.mock("@/components/youtube-player", async () => {
+  const { useImperativeHandle } = await import("react");
+  return {
+    YoutubePlayer: (props: {
+      videoId: string;
+      title: string;
+      ref?: React.Ref<{ seekTo: (sec: number) => void }>;
+    }) => {
+      youtubePlayerPropsMock(props);
+      useImperativeHandle(props.ref, () => ({ seekTo: seekToMock }), []);
+      return <div data-testid="youtube-player" />;
+    },
+  };
+});
+
+const askPanelPropsMock = vi.fn();
+vi.mock("@/components/ask-panel", () => ({
+  AskPanel: (props: {
+    videoId: string;
+    ready: boolean;
+    onSeek: (sec: number) => void;
+  }) => {
+    askPanelPropsMock(props);
+    return (
+      <button
+        type="button"
+        data-testid="ask-panel-seek"
+        onClick={() => props.onSeek(130)}
+      >
+        ask-panel
+      </button>
+    );
+  },
+}));
+
+// resizable 은 ResizeObserver 의존이라 jsdom 에서 패스스루로 대체(레이아웃 동작은 라이브러리 책임).
+const panelGroupPropsMock = vi.fn();
+vi.mock("@/components/ui/resizable", () => ({
+  ResizablePanelGroup: ({
+    children,
+    orientation,
+  }: {
+    children: React.ReactNode;
+    orientation: string;
+  }) => {
+    panelGroupPropsMock({ orientation });
+    return <div data-testid="panel-group">{children}</div>;
+  },
+  ResizablePanel: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  ResizableHandle: () => <div data-testid="resize-handle" />,
+}));
+
+// 넓은 화면(가로 분할) 기준으로 고정.
+vi.mock("@/lib/hooks/use-media-query", () => ({
+  useMediaQuery: () => true,
+}));
+
 const idleProgress = { liveStage: null, failed: false, errorMessage: null };
 
 const sample: VideoDetail = {
@@ -63,7 +126,27 @@ function job(overrides: Partial<JobInfo>): JobInfo {
   };
 }
 
+// jsdom 의 localStorage 는 이 환경에서 불안정해 메모리 구현으로 대체한다
+// (use-sidebar-state 테스트와 동일 패턴). 분할 비율 영속화가 이를 사용한다.
+function installMemoryStorage() {
+  const store = new Map<string, string>();
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, String(v)),
+      removeItem: (k: string) => void store.delete(k),
+      clear: () => store.clear(),
+      key: (i: number) => Array.from(store.keys())[i] ?? null,
+      get length() {
+        return store.size;
+      },
+    },
+  });
+}
+
 beforeEach(() => {
+  installMemoryStorage();
   useJobProgressMock.mockReturnValue(idleProgress);
 });
 
@@ -80,7 +163,7 @@ describe("VideoDetailPage", () => {
     expect(screen.getByLabelText("로딩 중")).toBeInTheDocument();
   });
 
-  it("정상 시 iframe·제목·메타·질문 안내 렌더", () => {
+  it("정상 시 플레이어·제목·메타·질문 패널 렌더", () => {
     useVideoDetailMock.mockReturnValue({
       video: sample,
       isLoading: false,
@@ -90,24 +173,39 @@ describe("VideoDetailPage", () => {
     expect(screen.getByText("샘플 제목")).toBeInTheDocument();
     expect(screen.getByText("2분 5초")).toBeInTheDocument();
     expect(screen.getByText("준비 중")).toBeInTheDocument();
-    expect(
-      screen.getByText("영상 분석이 끝나면 질문할 수 있어요"),
-    ).toBeInTheDocument();
-    const iframe = screen.getByTitle("샘플 제목") as HTMLIFrameElement;
-    expect(iframe.tagName).toBe("IFRAME");
-    expect(iframe.src).toBe("https://www.youtube-nocookie.com/embed/abc");
+    expect(youtubePlayerPropsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ videoId: "abc", title: "샘플 제목" }),
+    );
+    // 미인덱싱이므로 패널에 ready=false 전달.
+    expect(askPanelPropsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ videoId: "abc", ready: false }),
+    );
   });
 
-  it("넓은 화면용 2단 레이아웃 클래스 존재", () => {
+  it("citation 클릭(onSeek) → 플레이어 seekTo 위임", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: { ...sample, indexed_at: "2026-05-28" },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    fireEvent.click(screen.getByTestId("ask-panel-seek"));
+    expect(seekToMock).toHaveBeenCalledWith(130);
+  });
+
+  it("리사이즈 가능한 2단 레이아웃(패널 그룹 + 핸들) 렌더", () => {
     useVideoDetailMock.mockReturnValue({
       video: sample,
       isLoading: false,
       error: null,
     });
-    const { container } = render(<VideoDetailPage />);
-    expect(
-      container.querySelector("[class*='lg:grid-cols']"),
-    ).not.toBeNull();
+    render(<VideoDetailPage />);
+    expect(screen.getByTestId("panel-group")).toBeInTheDocument();
+    expect(screen.getByTestId("resize-handle")).toBeInTheDocument();
+    // 넓은 화면이면 가로 분할.
+    expect(panelGroupPropsMock).toHaveBeenCalledWith({
+      orientation: "horizontal",
+    });
   });
 
   it("indexed_at 값 있으면 '준비 중' 뱃지 미표시", () => {
@@ -120,7 +218,8 @@ describe("VideoDetailPage", () => {
     expect(screen.queryByText("준비 중")).not.toBeInTheDocument();
   });
 
-  it("chapters 있으면 목차 리스트 노출", () => {
+  it("인덱싱 중에는 목차가 떠도 진행 바를 함께 노출", () => {
+    // 목차는 중간 단계에서 생성되고 이후 단계가 남으므로, 완료 전까지 진행 표시 유지.
     useVideoDetailMock.mockReturnValue({
       video: {
         ...sample,
@@ -136,7 +235,43 @@ describe("VideoDetailPage", () => {
     render(<VideoDetailPage />);
     expect(screen.getByText("목차")).toBeInTheDocument();
     expect(screen.getByText("도입부")).toBeInTheDocument();
-    expect(screen.getByText("본론")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  });
+
+  it("목차 생성 단계가 지나고 목차가 비어 있으면 상세를 다시 불러옴", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: { ...sample, chapters: [], job: job({ status: "running" }) },
+      isLoading: false,
+      error: null,
+    });
+    // 3단계(chunking)에 들어섰지만 클라이언트엔 아직 목차가 없음 → 재요청.
+    useJobProgressMock.mockReturnValue({
+      liveStage: { stage: "chunking", stageIndex: 3, totalStages: 6 },
+      failed: false,
+      errorMessage: null,
+    });
+    render(<VideoDetailPage />);
+    expect(invalidateQueriesMock).toHaveBeenCalledWith({
+      queryKey: ["video-detail", "abc"],
+    });
+  });
+
+  it("완료되면(indexed_at) 목차만 노출하고 진행 바는 사라짐", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        indexed_at: "2026-05-28",
+        chapters: [
+          { chapter_index: 0, title: "도입부", start_sec: 0, end_sec: 30 },
+        ],
+        job: job({ status: "completed" }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByText("목차")).toBeInTheDocument();
+    expect(screen.getByText("도입부")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
@@ -250,7 +385,7 @@ describe("VideoDetailPage", () => {
     expect(screen.getByText("자막을 가져오고 있어요")).toBeInTheDocument();
   });
 
-  it("indexed_at 있으면 Ask 안내가 질문 가능 문구", () => {
+  it("indexed_at 있으면 Ask 패널에 ready=true 전달", () => {
     useVideoDetailMock.mockReturnValue({
       video: { ...sample, indexed_at: "2026-05-28" },
       isLoading: false,
@@ -258,9 +393,9 @@ describe("VideoDetailPage", () => {
       refetch: vi.fn(),
     });
     render(<VideoDetailPage />);
-    expect(
-      screen.getByText("영상에 질문하면 정확한 구간과 함께 답해드릴게요!"),
-    ).toBeInTheDocument();
+    expect(askPanelPropsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ ready: true }),
+    );
   });
 
   it("404 → 노트 못 찾음 + 홈 링크", () => {

@@ -18,6 +18,7 @@ RRF 총점은 score 필드(순위만으로 계산, 원점수와 무관).
 
 from dataclasses import dataclass
 
+from domain.models import Segment
 from domain.retrieval import reciprocal_rank_fusion
 from ports.embedder import Embedder
 from ports.sparse_index import SparseIndex
@@ -35,6 +36,8 @@ class RetrievedChunk:
     """융합 후 결과 1건. payload 는 dense SearchHit 에서 채우며, sparse-only 는 None.
 
     score 는 RRF 총점(정렬 기준). dense_score/sparse_score 는 각 인덱스 원점수(미등장 시 None).
+    segments 는 chunk 내부 자막 줄(Anchor 정밀도 원천). text 등 다른 payload 와 마찬가지로
+    sparse-only chunk 는 출처(dense SearchHit)가 없어 None(D-002 일관, 사일런트 위장 금지).
     """
 
     chunk_id: str
@@ -45,6 +48,7 @@ class RetrievedChunk:
     start_sec: int | None
     end_sec: int | None
     chapter_index: int | None
+    segments: tuple[Segment, ...] | None
 
 
 def hybrid_retrieve(
@@ -95,4 +99,5 @@ def _to_result(
         start_sec=hit.start_sec if hit is not None else None,
         end_sec=hit.end_sec if hit is not None else None,
         chapter_index=hit.chapter_index if hit is not None else None,
+        segments=hit.segments if hit is not None else None,
     )

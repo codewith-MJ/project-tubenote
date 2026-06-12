@@ -45,3 +45,11 @@ class PostgresLibraryStore:
             )
             for row in rows
         ]
+
+    def contains(self, user_id: str, video_id: str) -> bool:
+        with self._engine.connect() as conn:
+            row = conn.execute(
+                text("select 1 from users_videos where user_id = :uid and video_id = :vid limit 1"),
+                {"uid": user_id, "vid": video_id},
+            ).first()
+        return row is not None

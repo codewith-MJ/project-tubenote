@@ -3,9 +3,14 @@
 구조화 출력은 chat.completions.parse(response_format=<pydantic 모델>)로 받아
 .parsed 인스턴스를 그대로 돌려준다. 텍스트는 chat.completions.create 의 content.
 
-테스트·버전 견고성을 위해 SDK 의 create/parse 바운드 메서드를 콜러블로 주입받는다
+스트리밍(stream_structured)은 chat.completions.stream 으로 구조화 출력을 흘린다. SDK 가
+부분 JSON 을 partial 파싱해 content.delta 이벤트마다 .parsed(부분 dict)를 주므로,
+text_field 누적값의 증가분만 추려 emit 으로 전달한다(.delta 는 JSON 원시 조각이라 사용 불가).
+최종 파싱 인스턴스는 stream.get_final_completion() 으로 받는다.
+
+테스트·버전 견고성을 위해 SDK 의 create/parse/stream 바운드 메서드를 콜러블로 주입받는다
 (ytdlp 어댑터의 fetcher 주입과 동일 패턴). 운영 배선은 from_api_key 가 OpenAI
-클라이언트를 만들어 두 메서드를 묶어 넘긴다.
+클라이언트를 만들어 세 메서드를 묶어 넘긴다.
 
 빈 응답(content/parsed 없음)은 fallback 없이 LLMEmptyResponseError 로 throw 한다.
 """
@@ -33,10 +38,12 @@ class OpenAILLMClient:
         *,
         create: Callable[..., Any],
         parse: Callable[..., Any],
+        stream: Callable[..., Any],
         model: str = _DEFAULT_MODEL,
     ) -> None:
         self._create = create
         self._parse = parse
+        self._stream = stream
         self._model = model
 
     @classmethod
@@ -45,6 +52,7 @@ class OpenAILLMClient:
         return cls(
             create=client.chat.completions.create,
             parse=client.chat.completions.parse,
+            stream=client.chat.completions.stream,
             model=model,
         )
 
@@ -65,3 +73,31 @@ class OpenAILLMClient:
         if parsed is None:
             raise LLMEmptyResponseError("LLM 구조화 응답(parsed)이 비어 있음")
         return cast(T, parsed)
+
+    def stream_structured(
+        self,
+        messages: list[Message],
+        schema: type[T],
+        *,
+        emit: Callable[[str], None] | None = None,
+        text_field: str = "answer",
+    ) -> T:
+        payload = [{"role": m.role, "content": m.content} for m in messages]
+        emitted_len = 0
+        with self._stream(model=self._model, messages=payload, response_format=schema) as stream:
+            for event in stream:
+                if emit is None or event.type != "content.delta":
+                    continue
+                parsed = event.parsed
+                if not isinstance(parsed, dict):
+                    continue
+                value = parsed.get(text_field)
+                if not isinstance(value, str) or len(value) <= emitted_len:
+                    continue
+                emit(value[emitted_len:])
+                emitted_len = len(value)
+            completion = stream.get_final_completion()
+        final = completion.choices[0].message.parsed
+        if final is None:
+            raise LLMEmptyResponseError("LLM 구조화 스트리밍 응답(parsed)이 비어 있음")
+        return cast(T, final)

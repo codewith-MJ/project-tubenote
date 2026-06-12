@@ -31,7 +31,7 @@ export default async function AuthedLayout({
             <main className="flex-1">{children}</main>
           </div>
         </div>
-        <Toaster position="bottom-right" theme="dark" />
+        <Toaster position="bottom-right" />
       </LibraryProvider>
     </SidebarProvider>
   );

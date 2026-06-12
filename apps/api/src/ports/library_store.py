@@ -25,3 +25,7 @@ class LibraryStore(Protocol):
     def list_for_user(self, user_id: str) -> list[LibraryItem]:
         """사용자가 담은 영상 목록. added_at DESC(최근에 담은 영상이 위)."""
         ...
+
+    def contains(self, user_id: str, video_id: str) -> bool:
+        """사용자가 해당 영상을 라이브러리에 담았는지. 소유권 확인 전용(목록 스캔보다 명시적·저렴)."""
+        ...

@@ -113,10 +113,13 @@ class _FakeVectorStore:
 
 
 class _FakeSparseIndex:
-    def __init__(self) -> None:
+    def __init__(self, raises: Exception | None = None) -> None:
+        self._raises = raises
         self.build_calls: list[tuple[str, list[tuple[str, str]]]] = []
 
     def build(self, video_id: str, docs: list[tuple[str, str]]) -> None:
+        if self._raises is not None:
+            raise self._raises
         self.build_calls.append((video_id, docs))
 
 
@@ -348,6 +351,32 @@ def test_vector_upsert_failure_marks_failed_and_does_not_complete():
     assert deps["video_store"].mark_indexed_calls == []
     assert deps["sparse_index"].build_calls == []  # upsert 실패 → bm25 미진입
     assert deps["publisher"].events[-1][1].data["error_code"] == ERROR_VECTOR_UPSERT_FAILED
+
+
+def test_bm25_build_failure_at_final_stage_does_not_complete():
+    """마지막 Stage(6, bm25_build) 실패도 완주로 보지 않는다 — 완주 경계 회귀 고정.
+
+    Stage 1~5(transcript→chapter→chunking→embedding→upsert)가 모두 성공해 마지막 단계까지
+    진입했더라도, bm25_build 가 실패하면 job 은 completed 가 되지 않고 video.indexed_at 도
+    채워지지 않는다. 'status=completed/indexed_at 은 6-Stage 전부 통과한 뒤에만'을 못박는다.
+    SparseIndex.build 의 예외는 4종 분기에 안 잡혀 최후 방어선(indexing_failed)으로 마감 후
+    재throw 된다(사일런트 running 고착 방지)."""
+    deps = _happy_deps()
+    deps["sparse_index"] = _FakeSparseIndex(raises=RuntimeError("BM25 인덱스 구축 실패"))
+
+    with pytest.raises(RuntimeError):
+        _run(**deps)
+
+    # 마지막 Stage 까지 진입했음을 확인(앞 5단계는 모두 성공·진입)
+    assert (JOB_ID, STAGE_BM25_BUILD, 6) in deps["job_store"].start_stage_calls
+    assert len(deps["vector_store"].upserted) > 0  # Stage 5(upsert)까지는 성공
+    # 그럼에도 완주 처리 안 됨 — completed·indexed_at 미기록
+    assert deps["job_store"].failed[0][:2] == (JOB_ID, ERROR_INDEXING_FAILED)
+    assert deps["job_store"].completed == []
+    assert deps["video_store"].mark_indexed_calls == []
+    error = deps["publisher"].events[-1][1]
+    assert error.event == "error"
+    assert error.data["error_code"] == ERROR_INDEXING_FAILED
 
 
 @pytest.mark.parametrize(
