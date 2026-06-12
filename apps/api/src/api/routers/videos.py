@@ -96,6 +96,7 @@ def register_video(
         job_id=result.job_id,
         already_indexed=result.already_indexed,
         already_indexing=result.already_indexing,
+        newly_added=result.newly_added,
     )
 
 

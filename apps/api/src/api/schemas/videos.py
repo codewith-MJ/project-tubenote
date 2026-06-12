@@ -14,6 +14,8 @@ class RegisterVideoResponse(BaseModel):
     job_id: str | None  # already_indexed=True 면 null
     already_indexed: bool
     already_indexing: bool
+    # 토스트 분기는 200(already_indexed)에서만 의미가 있으나, 201/202에도 정확한 값이 실린다.
+    newly_added: bool
 
 
 class LibraryItemResponse(BaseModel):

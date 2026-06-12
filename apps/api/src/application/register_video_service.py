@@ -37,6 +37,7 @@ class RegisterResult:
     job_id: str | None
     already_indexed: bool
     already_indexing: bool
+    newly_added: bool  # 라이브러리에 이번 등록으로 새로 담겼으면 True (이미 보유면 False)
 
 
 class RegisterVideoService:
@@ -93,10 +94,11 @@ class RegisterVideoService:
         indexed: bool,
         indexing: bool,
     ) -> RegisterResult:
-        self._library.add(user_id, video_id)
+        newly_added = self._library.add(user_id, video_id)
         return RegisterResult(
             video_id=video_id,
             job_id=job_id,
             already_indexed=indexed,
             already_indexing=indexing,
+            newly_added=newly_added,
         )

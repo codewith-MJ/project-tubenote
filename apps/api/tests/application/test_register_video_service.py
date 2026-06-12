@@ -66,12 +66,17 @@ class FakeJobStore:
 
 
 class FakeLibraryStore:
-    def __init__(self) -> None:
+    def __init__(self, existing: set[tuple[str, str]] | None = None) -> None:
+        self._existing = set(existing or ())
         self.added: list[tuple[str, str]] = []
 
     def add(self, user_id: str, video_id: str) -> bool:
         self.added.append((user_id, video_id))
-        return True  # U2에서 보유 상태별 분기 반환으로 대체
+        key = (user_id, video_id)
+        if key in self._existing:
+            return False  # 이미 보유 → newly_added=False
+        self._existing.add(key)
+        return True
 
 
 class FakeTranscriptSource:
@@ -109,6 +114,7 @@ def test_new_video_creates_job_and_adds_to_library() -> None:
     assert result.video_id == VIDEO_ID
     assert result.already_indexed is False
     assert result.already_indexing is False
+    assert result.newly_added is True
     assert result.job_id == f"job-{VIDEO_ID}"
     assert transcripts.fetch_calls == 1
     assert len(videos.created) == 1
@@ -127,6 +133,7 @@ def test_already_indexed_returns_completed_shape_without_new_job() -> None:
 
     assert result.already_indexed is True
     assert result.already_indexing is False
+    assert result.newly_added is True
     assert result.job_id is None
     assert transcripts.fetch_calls == 0
     assert jobs.created == []
@@ -145,6 +152,7 @@ def test_indexing_in_progress_shares_existing_job() -> None:
 
     assert result.already_indexing is True
     assert result.already_indexed is False
+    assert result.newly_added is True
     assert result.job_id == "job-existing"
     assert jobs.created == []
     assert transcripts.fetch_calls == 0
@@ -225,3 +233,47 @@ def test_reindex_after_failure_creates_new_job_without_refetch() -> None:
     assert videos.created == []  # video 재생성 안 함
     assert len(jobs.created) == 1
     assert (USER_ID, VIDEO_ID) in library.added
+
+
+# --- 이미 보유한 영상 재등록 → newly_added=False (이슈 #27 토스트 분기 신호) --------
+
+
+def test_already_held_video_already_indexed_marks_not_newly_added() -> None:
+    indexed = Video(VIDEO_ID, "제목", 600, indexed_at=datetime(2026, 5, 1, tzinfo=UTC))
+    videos = FakeVideoStore({VIDEO_ID: indexed})
+    jobs = FakeJobStore()
+    library = FakeLibraryStore(existing={(USER_ID, VIDEO_ID)})
+    transcripts = FakeTranscriptSource(VideoMetadata("제목", 600))
+
+    result = _build(videos, jobs, library, transcripts).register(USER_ID, VIDEO_URL)
+
+    assert result.already_indexed is True
+    assert result.newly_added is False
+
+
+def test_already_held_video_indexing_in_progress_marks_not_newly_added() -> None:
+    unindexed = Video(VIDEO_ID, "제목", 600, indexed_at=None)
+    videos = FakeVideoStore({VIDEO_ID: unindexed})
+    running = IndexingJob("job-existing", VIDEO_ID, "other-user", "running")
+    jobs = FakeJobStore(running=running)
+    library = FakeLibraryStore(existing={(USER_ID, VIDEO_ID)})
+    transcripts = FakeTranscriptSource(VideoMetadata("제목", 600))
+
+    result = _build(videos, jobs, library, transcripts).register(USER_ID, VIDEO_URL)
+
+    assert result.already_indexing is True
+    assert result.newly_added is False
+
+
+def test_already_held_video_new_job_marks_not_newly_added() -> None:
+    unindexed = Video(VIDEO_ID, "제목", 600, indexed_at=None)
+    videos = FakeVideoStore({VIDEO_ID: unindexed})
+    jobs = FakeJobStore()
+    library = FakeLibraryStore(existing={(USER_ID, VIDEO_ID)})
+    transcripts = FakeTranscriptSource(VideoMetadata("제목", 600))
+
+    result = _build(videos, jobs, library, transcripts).register(USER_ID, VIDEO_URL)
+
+    assert result.already_indexed is False
+    assert result.already_indexing is False
+    assert result.newly_added is False
