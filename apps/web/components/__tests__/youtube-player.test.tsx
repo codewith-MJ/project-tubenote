@@ -28,7 +28,8 @@ function makeFakePlayer(): FakePlayer {
 function installYouTube(fake: FakePlayer, { autoReady = true } = {}) {
   // YT.Player 는 `new` 로 호출되므로 mock 도 생성자(일반 function)여야 한다.
   const Player = vi.fn(function (_el: HTMLElement, cfg: YT.PlayerOptions) {
-    if (autoReady) cfg.events?.onReady?.({ target: fake } as YT.PlayerEvent);
+    if (autoReady)
+      cfg.events?.onReady?.({ target: fake } as unknown as YT.PlayerEvent);
     return fake;
   });
   window.YT = { Player } as unknown as typeof YT;
@@ -45,8 +46,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
-  delete window.YT;
-  delete window.onYouTubeIframeAPIReady;
+  delete (window as Partial<Window>).YT;
+  delete (window as Partial<Window>).onYouTubeIframeAPIReady;
 });
 
 describe("YoutubePlayer", () => {
