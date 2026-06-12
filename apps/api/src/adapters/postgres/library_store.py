@@ -1,6 +1,6 @@
 """LibraryStore 의 Postgres 구현 — 사용자 라이브러리 users_videos.
 
-add 는 멱등(PK on conflict do nothing). list_for_user 는 글로벌 videos 와 join 해서
+add 는 멱등(PK on conflict do nothing)이며 신규 추가 여부를 bool 로 반환. list_for_user 는 글로벌 videos 와 join 해서
 한 번에 메타까지 반환(라이브러리 화면 N+1 회피). service_role(postgres) 연결이므로
 RLS 우회 — 사용자 격리는 WHERE user_id=:uid 로 명시적으로 보장한다.
 """
@@ -14,15 +14,16 @@ class PostgresLibraryStore:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
 
-    def add(self, user_id: str, video_id: str) -> None:
+    def add(self, user_id: str, video_id: str) -> bool:
         with self._engine.begin() as conn:
-            conn.execute(
+            row = conn.execute(
                 text(
                     "insert into users_videos (user_id, video_id) values (:uid, :vid) "
-                    "on conflict (user_id, video_id) do nothing"
+                    "on conflict (user_id, video_id) do nothing returning 1"
                 ),
                 {"uid": user_id, "vid": video_id},
-            )
+            ).first()
+        return row is not None  # 충돌 시 returning 없음 → 이미 있던 영상
 
     def list_for_user(self, user_id: str) -> list[LibraryItem]:
         with self._engine.connect() as conn:

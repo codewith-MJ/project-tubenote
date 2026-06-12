@@ -265,7 +265,7 @@ class FakeLibraryStore:
         self._items_by_user = items_by_user
         self.calls: list[str] = []
 
-    def add(self, user_id: str, video_id: str) -> None:  # pragma: no cover - 미사용
+    def add(self, user_id: str, video_id: str) -> bool:  # pragma: no cover - 미사용
         raise NotImplementedError
 
     def list_for_user(self, user_id: str) -> list[LibraryItem]:

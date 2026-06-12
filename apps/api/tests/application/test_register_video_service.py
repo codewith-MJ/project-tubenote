@@ -69,8 +69,9 @@ class FakeLibraryStore:
     def __init__(self) -> None:
         self.added: list[tuple[str, str]] = []
 
-    def add(self, user_id: str, video_id: str) -> None:
+    def add(self, user_id: str, video_id: str) -> bool:
         self.added.append((user_id, video_id))
+        return True  # U2에서 보유 상태별 분기 반환으로 대체
 
 
 class FakeTranscriptSource:

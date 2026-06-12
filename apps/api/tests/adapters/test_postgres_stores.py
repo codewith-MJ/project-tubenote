@@ -67,6 +67,18 @@ def test_library_add_is_idempotent(db_engine: Engine, make_user: Callable[[], st
     assert count == 1
 
 
+def test_library_add_returns_true_when_newly_added_false_when_already_present(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """add 반환값으로 신규/기존을 구분(등록 토스트 분기의 DB 레벨 신호)."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+
+    assert library.add(user_id, VIDEO_ID) is True  # 새로 담음
+    assert library.add(user_id, VIDEO_ID) is False  # 이미 있었음(on conflict)
+
+
 def test_library_list_returns_empty_for_user_with_no_videos(
     db_engine: Engine, make_user: Callable[[], str]
 ) -> None:
