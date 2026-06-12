@@ -28,6 +28,7 @@ class VectorPoint:
     """upsert 단위 1개 = 결정적 chunk_id + dense 벡터 + payload.
 
     segments 는 Anchor 정밀도 확보용 원본 Segment 묶음(Chunk.segments 재사용).
+    summary 등 자막 Segment 가 없는 chunk 는 None — payload 에 키를 적재하지 않는다.
     """
 
     chunk_id: str
@@ -38,12 +39,15 @@ class VectorPoint:
     end_sec: int
     text: str
     source: Source
-    segments: tuple[Segment, ...]
+    segments: tuple[Segment, ...] | None
 
 
 @dataclass(frozen=True)
 class SearchHit:
-    """search 결과 1건 = payload + 유사도 score."""
+    """search 결과 1건 = payload + 유사도 score.
+
+    segments 는 payload 에 키가 없으면(summary 등) None.
+    """
 
     chunk_id: str
     video_id: str
@@ -52,7 +56,7 @@ class SearchHit:
     end_sec: int
     text: str
     source: Source
-    segments: tuple[Segment, ...]
+    segments: tuple[Segment, ...] | None
     score: float
 
 

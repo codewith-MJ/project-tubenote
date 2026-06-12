@@ -151,22 +151,25 @@ class QdrantVectorStore:
             raise VectorStoreError(
                 f"벡터 차원 불일치(chunk_id={point.chunk_id}): 기대 {self._dim}, 실제 {len(point.vector)}"
             )
+        payload: dict[str, object] = {
+            "chunk_id": point.chunk_id,
+            "video_id": point.video_id,
+            "chapter_index": point.chapter_index,
+            "start_sec": point.start_sec,
+            "end_sec": point.end_sec,
+            "text": point.text,
+            "source": point.source,
+        }
+        # segments 없는 chunk(summary 등)는 키 자체를 생략한다 — 읽을 때 부재 → None.
+        if point.segments is not None:
+            payload["segments"] = [
+                {"start_sec": s.start_sec, "end_sec": s.end_sec, "text": s.text}
+                for s in point.segments
+            ]
         return PointStruct(
             id=self._point_id(point.chunk_id),
             vector=point.vector,
-            payload={
-                "chunk_id": point.chunk_id,
-                "video_id": point.video_id,
-                "chapter_index": point.chapter_index,
-                "start_sec": point.start_sec,
-                "end_sec": point.end_sec,
-                "text": point.text,
-                "source": point.source,
-                "segments": [
-                    {"start_sec": s.start_sec, "end_sec": s.end_sec, "text": s.text}
-                    for s in point.segments
-                ],
-            },
+            payload=payload,
         )
 
     @staticmethod
@@ -186,9 +189,14 @@ class QdrantVectorStore:
     @staticmethod
     def _to_hit(point: ScoredPoint) -> SearchHit:
         payload = point.payload or {}
-        segments = tuple(
-            Segment(start_sec=s["start_sec"], end_sec=s["end_sec"], text=s["text"])
-            for s in payload.get("segments", [])
+        raw_segments = payload.get("segments")
+        segments = (
+            None
+            if raw_segments is None
+            else tuple(
+                Segment(start_sec=s["start_sec"], end_sec=s["end_sec"], text=s["text"])
+                for s in raw_segments
+            )
         )
         return SearchHit(
             chunk_id=payload["chunk_id"],
