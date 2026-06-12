@@ -18,8 +18,11 @@ class LibraryItem:
 
 
 class LibraryStore(Protocol):
-    def add(self, user_id: str, video_id: str) -> None:
-        """사용자 라이브러리에 영상을 추가한다. 이미 있으면 무시(멱등)."""
+    def add(self, user_id: str, video_id: str) -> bool:
+        """사용자 라이브러리에 영상을 추가한다. 이미 있으면 무시(멱등).
+
+        새로 추가했으면 True, 이미 있던 영상이면 False(등록 토스트 분기 신호).
+        """
         ...
 
     def list_for_user(self, user_id: str) -> list[LibraryItem]:

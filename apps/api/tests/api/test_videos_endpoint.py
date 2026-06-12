@@ -91,7 +91,11 @@ def test_register_new_video_returns_201_with_new_job_id(
 ) -> None:
     fake = FakeRegisterVideoService(
         result=RegisterResult(
-            video_id=VIDEO_ID, job_id="job-1", already_indexed=False, already_indexing=False
+            video_id=VIDEO_ID,
+            job_id="job-1",
+            already_indexed=False,
+            already_indexing=False,
+            newly_added=True,
         )
     )
     client = build_client(fake)
@@ -104,6 +108,7 @@ def test_register_new_video_returns_201_with_new_job_id(
         "job_id": "job-1",
         "already_indexed": False,
         "already_indexing": False,
+        "newly_added": True,
     }
     assert fake.calls == [("u1", VIDEO_URL)]  # 인증된 user_id 가 서비스로 전달됨
 
@@ -117,6 +122,7 @@ def test_register_indexing_in_progress_returns_202_with_existing_job_id(
             job_id="job-existing",
             already_indexed=False,
             already_indexing=True,
+            newly_added=True,
         )
     )
     client = build_client(fake)
@@ -133,7 +139,11 @@ def test_register_already_indexed_returns_200_with_null_job_id(
 ) -> None:
     fake = FakeRegisterVideoService(
         result=RegisterResult(
-            video_id=VIDEO_ID, job_id=None, already_indexed=True, already_indexing=False
+            video_id=VIDEO_ID,
+            job_id=None,
+            already_indexed=True,
+            already_indexing=False,
+            newly_added=True,
         )
     )
     client = build_client(fake)
@@ -145,6 +155,27 @@ def test_register_already_indexed_returns_200_with_null_job_id(
     assert res.json()["already_indexed"] is True
 
 
+def test_register_already_held_passes_newly_added_false_to_body(
+    build_client: ClientBuilder, token_factory: Callable[..., str]
+) -> None:
+    """라우터가 서비스의 newly_added 신호를 응답 body 로 그대로 통과시킨다(이슈 #27 토스트 분기)."""
+    fake = FakeRegisterVideoService(
+        result=RegisterResult(
+            video_id=VIDEO_ID,
+            job_id=None,
+            already_indexed=True,
+            already_indexing=False,
+            newly_added=False,
+        )
+    )
+    client = build_client(fake)
+
+    res = client.post("/videos", json={"url": VIDEO_URL}, headers=_auth(token_factory()))
+
+    assert res.status_code == 200
+    assert res.json()["newly_added"] is False
+
+
 # --- 워커 enqueue (BackgroundTasks) ----------------------------------------
 
 
@@ -154,7 +185,11 @@ def test_new_video_enqueues_worker_with_job_and_video(
     worker = FakeIndexingWorker()
     fake = FakeRegisterVideoService(
         result=RegisterResult(
-            video_id=VIDEO_ID, job_id="job-1", already_indexed=False, already_indexing=False
+            video_id=VIDEO_ID,
+            job_id="job-1",
+            already_indexed=False,
+            already_indexing=False,
+            newly_added=True,
         )
     )
     client = build_client(fake, worker)
@@ -171,7 +206,11 @@ def test_already_indexing_does_not_enqueue_worker(
     worker = FakeIndexingWorker()
     fake = FakeRegisterVideoService(
         result=RegisterResult(
-            video_id=VIDEO_ID, job_id="job-existing", already_indexed=False, already_indexing=True
+            video_id=VIDEO_ID,
+            job_id="job-existing",
+            already_indexed=False,
+            already_indexing=True,
+            newly_added=True,
         )
     )
     client = build_client(fake, worker)
@@ -188,7 +227,11 @@ def test_already_indexed_does_not_enqueue_worker(
     worker = FakeIndexingWorker()
     fake = FakeRegisterVideoService(
         result=RegisterResult(
-            video_id=VIDEO_ID, job_id=None, already_indexed=True, already_indexing=False
+            video_id=VIDEO_ID,
+            job_id=None,
+            already_indexed=True,
+            already_indexing=False,
+            newly_added=True,
         )
     )
     client = build_client(fake, worker)
@@ -265,7 +308,7 @@ class FakeLibraryStore:
         self._items_by_user = items_by_user
         self.calls: list[str] = []
 
-    def add(self, user_id: str, video_id: str) -> None:  # pragma: no cover - 미사용
+    def add(self, user_id: str, video_id: str) -> bool:  # pragma: no cover - 미사용
         raise NotImplementedError
 
     def list_for_user(self, user_id: str) -> list[LibraryItem]:

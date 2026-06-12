@@ -12,6 +12,7 @@ const {
   routerReplaceMock,
   signOutMock,
   toastSuccessMock,
+  toastInfoMock,
   toastErrorMock,
 } = vi.hoisted(() => ({
   registerVideoMock: vi.fn(),
@@ -20,6 +21,7 @@ const {
   routerReplaceMock: vi.fn(),
   signOutMock: vi.fn(),
   toastSuccessMock: vi.fn(),
+  toastInfoMock: vi.fn(),
   toastErrorMock: vi.fn(),
 }));
 
@@ -49,7 +51,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: { success: toastSuccessMock, error: toastErrorMock },
+  toast: {
+    success: toastSuccessMock,
+    info: toastInfoMock,
+    error: toastErrorMock,
+  },
 }));
 
 const VALID_URL = "https://youtube.com/watch?v=abc";
@@ -118,8 +124,11 @@ describe("RegisterForm", () => {
     expect(refetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("200 응답 → '노트를 가져왔어요' 토스트 (description 포함) + refetch", async () => {
-    registerVideoMock.mockResolvedValue({ status: 200, body: {} });
+  it("200 + newly_added=true → '노트가 바로 준비됐어요' success 토스트 + refetch", async () => {
+    registerVideoMock.mockResolvedValue({
+      status: 200,
+      body: { newly_added: true },
+    });
     const user = userEvent.setup();
     render(<RegisterForm />);
 
@@ -128,10 +137,36 @@ describe("RegisterForm", () => {
 
     await waitFor(() => {
       expect(toastSuccessMock).toHaveBeenCalledWith(
-        "노트를 가져왔어요",
-        expect.objectContaining({ description: expect.any(String) }),
+        "노트가 바로 준비됐어요",
+        expect.objectContaining({
+          description: "영상 내용을 지금 바로 물어볼 수 있어요.",
+        }),
       );
     });
+    expect(toastInfoMock).not.toHaveBeenCalled();
+    expect(refetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("200 + newly_added=false → '이미 노트에 있는 영상이에요' info 토스트 + refetch", async () => {
+    registerVideoMock.mockResolvedValue({
+      status: 200,
+      body: { newly_added: false },
+    });
+    const user = userEvent.setup();
+    render(<RegisterForm />);
+
+    await user.type(screen.getByLabelText("유튜브 URL"), VALID_URL);
+    await user.click(screen.getByRole("button", { name: "노트 만들기" }));
+
+    await waitFor(() => {
+      expect(toastInfoMock).toHaveBeenCalledWith(
+        "이미 노트에 있는 영상이에요",
+        expect.objectContaining({
+          description: "노트에서 바로 이어서 질문할 수 있어요.",
+        }),
+      );
+    });
+    expect(toastSuccessMock).not.toHaveBeenCalled();
     expect(refetchMock).toHaveBeenCalledTimes(1);
   });
 
