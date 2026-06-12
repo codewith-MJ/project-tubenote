@@ -36,9 +36,13 @@ export function RegisterForm() {
 
     try {
       const result = await registerVideo(token, url);
-      if (result.status === 200) {
-        toast.success("노트를 가져왔어요", {
-          description: "이미 분석이 끝난 영상이라 바로 질문해볼 수 있어요.",
+      if (result.status === 200 && result.body.newly_added) {
+        toast.success("노트가 바로 준비됐어요", {
+          description: "영상 내용을 지금 바로 물어볼 수 있어요.",
+        });
+      } else if (result.status === 200) {
+        toast.info("이미 노트에 있는 영상이에요", {
+          description: "노트에서 바로 이어서 질문할 수 있어요.",
         });
       } else {
         toast.success(

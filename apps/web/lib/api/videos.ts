@@ -7,6 +7,7 @@ export type RegisterVideoResponse = {
   job_id: string | null;
   already_indexed: boolean;
   already_indexing: boolean;
+  newly_added: boolean;
 };
 
 export type LibraryItem = {
