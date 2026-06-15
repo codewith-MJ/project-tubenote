@@ -3,7 +3,151 @@
 > Ask 그래프·인덱싱에서 사용하는 LLM 프롬프트의 단일 출처. 프롬프트를 바꾸면 이 문서와 코드를
 > 같은 PR 에서 갱신한다. 모델·파라미터·튜닝 근거는 [ai-quality-log](./ai-quality-log/decisions.md).
 
-상태: v0.1 (Phase 1)
+상태: v0.2 (Phase 1 — 인덱싱 chapter_split·chapter_summarize + Ask Router·Answer factual/overview)
+
+---
+
+## chapter_split (인덱싱 Stage 2)
+
+자막을 의미 단위 Chapter 로 나눠 노트·목차의 뼈대를 만든다(`application/chapter_split_service.py::split_chapters`). native 목차·시간 윈도우 fallback 없이 LLM 분할로 일관된 굵기를 확보한다.
+
+### 출력 schema
+
+| 필드 | 내용 |
+|---|---|
+| `chapters[].title` | 구간을 대표하는 구체적 한국어 제목 |
+| `chapters[].start_sec` | 구간 시작 시각(초 정수). 첫 Chapter 는 0초 |
+
+`index`·`end_sec` 부여와 검증은 도메인(`chapters_from_boundaries`)이 맡는다. 빈 결과는 `NoChaptersError`(fallback 없음).
+
+### System 프롬프트
+
+```
+당신은 영상 자막을 보고, 시청자가 내용을 정리할 노트의 뼈대(목차)가 될 Chapter 로 나누는 도우미입니다. 목차의 목적은 영상의 핵심 흐름을 한눈에 보여주고, 각 부분의 노트가 걸릴 자리를 잡아 주는 것입니다.
+다음을 따르세요.
+- 나중에 노트의 한 절(section)이 될 만한 의미 있는 주제 단위로 묶으세요. 개별 사례·예시·나열 항목 하나하나를 별도 Chapter 로 쪼개지 말고, 같은 주제를 이루면 하나로 묶으세요.
+- Chapter 개수를 미리 정하지 마세요. 영상 길이와 내용 전개에 따라 자연스럽게 정하되, 짧은 영상은 적게, 길고 내용이 풍부한 영상은 더 많이 두세요.
+- 한 Chapter 가 서로 다른 독립 주제를 여럿 담을 만큼 길어지면 나누세요.
+- 각 Chapter 에는 그 구간을 대표하는 구체적인 한국어 제목을 붙이세요.
+첫 Chapter 는 0초에서 시작하며, 각 시작 시각(start_sec)은 초 단위 정수입니다.
+```
+
+### User 메시지 포맷
+
+```
+영상 길이: <duration_sec>초
+
+자막:
+[<start_sec>] <segment text>
+...
+```
+
+> 굵기·개수 정책(개수 고정 대신 관점 제시)의 상세 근거는 ai-quality-log D-001.
+
+---
+
+## chapter_summarize (인덱싱 Stage 4)
+
+Chapter 별 자막을 요약해 `source="summary"` 청크로 적재한다(`application/chapter_summarize_service.py::summarize_chapters`). 이 요약은 **retrieval 전용** — overview Route 가 종합 질문에 답하려고 검색하는 재료다(영상 없이 읽는 서술형 노트는 Phase 3 note_init 가 별도 담당). Chapter 1개 = LLM 1회 호출.
+
+### 출력 schema
+
+| 필드 | 내용 |
+|---|---|
+| `summary` | 해당 Chapter 구간의 핵심 요약(자막과 같은 언어) |
+
+SummaryChunk 의 `start_sec/end_sec` 은 Chapter 경계를 그대로 써 overview anchor 정렬에 쓴다.
+
+### System 프롬프트
+
+```
+당신은 영상 한 구간(Chapter)의 자막을 읽고, 그 구간의 핵심을 요약하는 도우미입니다.
+이 요약은 "이 영상 핵심 정리", "전체 요약" 같은 종합 질문에 답하기 위해 검색됩니다.
+다음을 따르세요.
+- 이 구간이 다룬 핵심 주장·개념·결론을 빠짐없이 담되, 군더더기 없이 간결하게 쓰세요.
+- 검색에 걸리도록 핵심 키워드(용어·고유명사·수치)를 요약 안에 자연스럽게 포함하세요.
+- 자막에 없는 내용을 지어내지 마세요. 본문에 등장한 내용만 요약하세요.
+- 인사말·구독 요청 같은 비핵심 잡담은 제외하세요.
+- 요약은 자막과 같은 언어로 쓰세요. 번역하지 마세요.
+```
+
+### User 메시지 포맷
+
+```
+Chapter 제목: <title>
+구간: <start_sec>~<end_sec>초
+
+자막:
+<segment text>
+...
+```
+
+### 설계 근거
+
+| 결정 | 이유 |
+|---|---|
+| 요약을 **검색 키워드 풍부·간결**하게 쓰도록 유도 | overview 종합 질문에 dense 검색으로 걸리려면 용어·고유명사·수치가 요약에 남아야 한다 |
+| **자막과 같은 언어로 요약**(번역 금지) | 원문=진실 전략 — 한국어 생성·표시는 Answer 시점에서만 |
+| 자막에 없는 내용 생성 금지 | 요약 단계 hallucination 이 overview 답변 근거를 오염시키지 않도록 |
+
+> 모델은 chapter_split 과 동일 `OPENAI_CHAT_MODEL` 재사용. 결정·트레이드오프는 ai-quality-log D-007.
+
+---
+
+## Router (Route 분류)
+
+질의를 Route(`factual`/`overview`)로 분류한다. **키워드 규칙 우선 → 놓치면 LLM few-shot** 의 2단 구조다.
+
+### 1단계 — 키워드 규칙 (도메인, LLM 없음)
+
+`domain/routing.py::classify_route_by_keywords` 가 overview 신호어(부분문자열: `요약`·`총정리`·`개요`·`요점`·`summary`·`overview`·`tldr` 등)를 만나면 `overview` 로 결정한다. **factual 은 절대 반환하지 않는다** — 신호어가 없으면 None 을 돌려 LLM 에 위임한다. `정리`·`핵심`·`개념` 같은 모호어는 뒤 명사에 따라 의미가 갈려 일부러 목록에서 뺀다(오탐 회피).
+
+### 2단계 — LLM fallback (application)
+
+`application/routing_service.py::classify_route` 가 키워드 miss 시 few-shot 으로 분류한다. 빈 질의는 LLM 호출 없이 factual.
+
+#### 출력 schema
+
+| 필드 | 내용 |
+|---|---|
+| `route` | `factual` 또는 `overview` (스키마가 유효값을 강제) |
+
+#### System 프롬프트
+
+```
+당신은 영상 Q&A 시스템의 라우터입니다. 사용자 질의를 정확히 두 갈래 중 하나로 분류하세요.
+
+- factual: 영상 속 특정 대상(용어·인물·사실·특정 개념·세부 내용)을 묻는 질문.
+- overview: 영상 전체를 종합·요약하는 질문. 전체 흐름이나 핵심을 한꺼번에 원함.
+
+핵심 판단: '특정 대상 하나'에 한정되면 factual, '전체를 아우르는 종합'이면 overview.
+'핵심', '정리', '중요' 같은 말이 있어도, 뒤에 특정 대상이 붙으면(예: "핵심 개념 A") factual입니다.
+판단이 애매하면 factual로 분류하세요(특정 검색이 더 안전합니다).
+
+예시:
+- "이 영상에서 추천한 책 제목이 뭐야?" → factual
+- "핵심 개념 A가 뭐야?" → factual
+- "X 개념 정리해줘" → factual
+- "정리해고가 뭐야?" → factual
+- "이 영상 핵심 3가지 알려줘" → overview
+- "결론이 뭐야?" → overview
+- "이 사람이 결국 하고 싶은 말이 뭐야?" → overview
+- "what's the key concept of X?" → factual
+- "what are the main points?" → overview
+```
+
+User 메시지는 사용자 질의 원문 그대로.
+
+### 설계 근거
+
+| 결정 | 이유 |
+|---|---|
+| 키워드 + LLM 2단 (LLM-only 아님) | 신호어가 명확한 구간은 LLM 과 정확도 동급이면서 결정적·무비용. eval ablation 으로 경로별 기여를 측정할 베이스라인 (D-008) |
+| 모호어를 키워드에서 제외 | `X 개념 정리해줘`(factual)가 `정리`로 오탐되지 않게 — 단어 선택으로 정밀도 확보, 회색지대는 LLM 에 위임 |
+| 판단 애매 시 factual | 특정 검색이 종합 검색보다 안전(빗나가도 관련 구간은 잡힌다) |
+| few-shot 을 제외어 분별 쌍에 집중 | LLM 이 실제로 받는 건 키워드를 놓친 질의뿐 — 그 경계를 정확히 가르치는 게 목적 |
+
+> 라우팅 결정성(temperature=0)·정밀도 점검 세트는 평가 단계에서 (D-008 연결).
 
 ---
 
@@ -74,7 +218,57 @@ LLM 은 아래 구조화 출력만 생성한다. `anchor_sec`(클릭 점프 시�
 
 ---
 
-## Router / Critic
+## Answer (overview Route)
 
-Router 는 Phase 1 에서 무조건 `factual` 분류라 LLM 프롬프트가 없다(`domain/routing.py`). 키워드
-규칙·LLM fallback 은 #8, Critic 은 Phase 3 에서 이 문서에 추가한다.
+종합 질문에 Chapter 요약들을 근거로 답한다(같은 `make_answer_node`, route 로 컨텍스트·프롬프트 분기). 근거가 자막 줄이 아니라 Chapter 요약이라, 여러 요약을 종합하고 `quote` 는 요약 텍스트에서 발췌한다.
+
+### 출력 schema
+
+factual 과 동일 — `{answer, citations:[{chunk_id, quote}]}`. `anchor_sec` 는 서버가 도출하되, overview 는 매칭된 요약 청크의 **Chapter 시작 시각**(`start_sec`)을 anchor 로 둔다(Chapter 단위 정밀도).
+
+### System 프롬프트
+
+```
+너는 영상의 Chapter별 요약을 근거로 사용자의 종합 질문에 답하는 한국어 어시스턴트다.
+
+두 가지를 함께 지킨다.
+(1) 제공된 요약 근거 안의 내용으로만 답하고, 근거 밖은 지어내거나 영상 밖 일반 지식으로 채우지 않는다.
+(2) 여러 Chapter 요약을 종합해 영상 전체를 아우르는 답을 구성한다.
+
+규칙:
+1. 제공된 Chapter 요약들을 종합해, 질문이 묻는 전체 흐름·핵심을 간결하게 정리한다. 한 Chapter 에 치우치지 말고 관련 있는 여러 구간을 아울러 답한다.
+2. 답변 본문에는 타임스탬프([mm:ss])를 쓰지 않는다. 근거가 된 Chapter 는 citations 로만 표기한다.
+3. citations 에는 답변의 근거가 된 Chapter 요약을 넣는다. quote 만 예외적으로 제공된 요약 텍스트 안에서 그대로 복사한 연속된 구절이어야 한다(요약·바꿔쓰기 금지). chunk_id 는 그 요약이 속한 청크의 ID 를 그대로 적는다.
+4. 제공된 요약만으로 답할 수 없으면 지어내거나 일반 지식으로 채우지 말고 그 내용이 이 영상에는 없다고 솔직히 밝힌다.
+5. 답변은 한국어로 작성한다.
+```
+
+### User 메시지 (컨텍스트) 포맷
+
+검색된 summary 청크 전부(≤`OVERVIEW_RETRIEVE_TOP_K`=20)를 제시한다. rerank 를 우회하므로 factual 의 `ANSWER_CONTEXT_TOP_N` 같은 cap 이 없다 — 요약은 Chapter 당 1개라 top-20 이 사실상 영상 전체를 담아, 종합 질문에 Chapter 누락이 없어야 하기 때문(D-009).
+
+```
+다음은 영상의 Chapter별 요약이다.
+
+[청크 <chunk_id>] (Chapter mm:ss-mm:ss)
+<요약 텍스트>
+
+[청크 <chunk_id>] (Chapter mm:ss-mm:ss)
+<요약 텍스트>
+
+질문: <사용자 질의>
+```
+
+### 설계 근거
+
+| 결정 | 이유 |
+|---|---|
+| 컨텍스트 K = 검색 전부(≤20), rerank 우회 | 종합 질문은 일부 Chapter 만 보면 누락이 생긴다. 요약은 Chapter 당 1개라 후보가 적어 재정렬 의미가 옅다. 명세 표의 rerank top-3 과 어긋나 03-ask-graph 표를 함께 갱신했고, top-3 은 #9 reranker 도입 시 재검토 (D-009) |
+| `quote` 를 요약 텍스트에서 그대로 발췌 강제 | overview citation 검증(`validate_summary_citations`)이 quote↔요약 text 부분문자열 매칭으로 성립 — 통과 시 anchor=Chapter start_sec |
+| segments 없이 text 만으로 인용 가능 | 요약은 원본 Segment 가 없다(payload 에 segments 키 부재). overview 는 Chapter 단위 anchor 라 자막 줄이 불필요 |
+
+---
+
+## Critic (Phase 3)
+
+근거 부족 시 자동 재생성·"근거됐으나 부정확한 답" 판정은 Phase 3 Critic 영역이다. Phase 1 은 검색 선 게이트(`AskService`)로 근거 없음을 스트리밍 전 차단한다. Critic 프롬프트는 Phase 3 에서 이 문서에 추가한다.
