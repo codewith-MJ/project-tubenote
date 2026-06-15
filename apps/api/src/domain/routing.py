@@ -5,8 +5,6 @@
 
 매칭이 까다로워서가 아니라 **단어 선택**으로 정밀도를 확보한다 — '정리'·'핵심'·'개념'처럼
 뒤 명사에 따라 의미가 갈리는 모호어는 목록에서 빼서 LLM 판단에 위임한다(오탐 회피).
-
-stub `classify_route`(무조건 factual)는 graph 배선이 키워드+LLM 라우팅으로 옮겨갈 때까지 유지한다.
 """
 
 from typing import Literal
@@ -44,8 +42,3 @@ def classify_route_by_keywords(query: str) -> Literal["overview"] | None:
     if any(keyword in normalized for keyword in _OVERVIEW_KEYWORDS):
         return "overview"
     return None
-
-
-def classify_route(query: str) -> Route:
-    """질의를 Route로 분류한다. Phase 1 최소 구현은 무조건 factual."""
-    return "factual"

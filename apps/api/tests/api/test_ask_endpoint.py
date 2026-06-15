@@ -99,6 +99,10 @@ class _FakeStreamingLLM:
     실 LLM 의 비결정성을 피하면서, 검증(quote↔Segment 매칭·anchor 도출)이 실제 적재 데이터로
     돌아가게 한다. answer 는 몇 조각으로 emit 해 스트리밍 계약(델타 합 == 전체)을 만족시킨다."""
 
+    def complete(self, messages: list[Message], schema: type | None = None):  # type: ignore[no-untyped-def]
+        # router 의 LLM fallback 용(신호어 없는 factual 질의). answer 는 stream_structured 만 사용.
+        return schema(route="factual")
+
     def stream_structured(
         self,
         messages: list[Message],

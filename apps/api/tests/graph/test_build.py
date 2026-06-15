@@ -1,4 +1,4 @@
-"""Ask 그래프 배선 테스트 — START→Router→Retrieve→Rerank→Answer→END 통합(부품 fake).
+"""Ask 그래프 배선 테스트 — START→Router→Retrieve→[게이트]→(Rerank)→Answer→END 통합(부품 fake).
 
 컴파일된 그래프를 invoke 해, 노드들이 엣지 순서대로 전이하며 state 를 채우는지 검증한다.
 emit 은 요청별 런타임 값이므로 config={"configurable":{"emit":...}} 로 주입한다.
@@ -41,12 +41,16 @@ class _FakeSparseIndex:
 
 
 class _FakeLLM:
-    def __init__(self, *, answer: str, citations: list[tuple[str, str]]) -> None:
+    def __init__(
+        self, *, answer: str, citations: list[tuple[str, str]], route: str = "factual"
+    ) -> None:
         self._answer = answer
         self._citations = citations
+        self._route = route
 
-    def complete(self, messages: list[Message], schema: Any = None) -> Any:  # pragma: no cover
-        raise AssertionError("answer 노드는 stream_structured 만 사용")
+    def complete(self, messages: list[Message], schema: Any = None) -> Any:
+        # router 의 LLM fallback 용(신호어 없는 질의). answer 노드는 stream_structured 만 사용.
+        return schema(route=self._route)
 
     def stream_structured(
         self,
@@ -142,3 +146,41 @@ def test_search_gate_skips_answer_when_only_sparse_only_chunk() -> None:
     assert received == []
     assert "draft_answer" not in final
     assert "citations" not in final
+
+
+def _summary_hit(chunk_id: str, *, start: int, end: int, text: str) -> SearchHit:
+    """summary SearchHit(segments 없음, source=summary)."""
+    return SearchHit(
+        chunk_id=chunk_id,
+        video_id=VIDEO_ID,
+        chapter_index=0,
+        start_sec=start,
+        end_sec=end,
+        text=text,
+        source="summary",
+        segments=None,
+        score=1.0,
+    )
+
+
+def test_ask_graph_runs_overview_path_bypassing_rerank() -> None:
+    """overview 질의(키워드)는 summary 를 검색하고 rerank 를 우회해 곧장 answer 로 간다."""
+    answer = "이 영상은 세 가지 핵심을 다룬다"
+    graph = build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_FakeVectorStore([_summary_hit("s0", start=0, end=90, text="핵심 요약")]),
+        sparse_index=_FakeSparseIndex([]),
+        llm=_FakeLLM(answer=answer, citations=[("s0", "핵심 요약")]),
+    )
+
+    received: list[str] = []
+    final = graph.invoke(
+        {"query": "이 영상 요약해줘", "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": received.append}},
+    )
+
+    assert final["route"] == "overview"
+    assert [c.chunk_id for c in final["retrieved_chunks"]] == ["s0"]
+    assert "reranked_chunks" not in final  # rerank 노드 미경유
+    assert final["draft_answer"] == answer
+    assert "".join(received) == answer

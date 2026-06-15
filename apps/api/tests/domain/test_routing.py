@@ -1,22 +1,6 @@
 import pytest
 
-from domain.routing import Route, classify_route, classify_route_by_keywords
-
-
-@pytest.mark.parametrize(
-    "query",
-    [
-        "이 영상에서 저자가 추천한 책은?",
-        "What is the main argument at the start?",
-        "",
-        "   ",
-        "전체 내용을 요약해줘",
-    ],
-)
-def test_classify_route_always_factual_in_phase1(query: str) -> None:
-    """stub Router: graph 배선 전까지 모든 질의를 factual로 분류한다(U6에서 제거)."""
-    route: Route = classify_route(query)
-    assert route == "factual"
+from domain.routing import classify_route_by_keywords
 
 
 @pytest.mark.parametrize(
