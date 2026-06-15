@@ -107,7 +107,7 @@ class _FakeStreamingLLM:
 
     실 LLM 의 비결정성을 피하면서, 검증(quote↔원문 매칭·anchor 도출)이 실제 적재 데이터로
     돌아가게 한다. Route 별 컨텍스트 포맷이 달라 분기한다 — factual 은 `[mm:ss] 자막` 줄에서,
-    overview 는 `[청크 id] (Chapter ...) 요약` 줄에서 quote 를 뽑는다. answer 는 몇 조각으로
+    overview 는 `[청크 id] [mm:ss-mm:ss] 요약` 줄에서 quote 를 뽑는다. answer 는 몇 조각으로
     emit 해 스트리밍 계약(델타 합 == 전체)을 만족시킨다."""
 
     def complete(self, messages: list[Message], schema: type | None = None):  # type: ignore[no-untyped-def]
@@ -124,7 +124,7 @@ class _FakeStreamingLLM:
     ) -> AnswerOutput:
         user_content = messages[-1].content
         if "Chapter별 요약" in user_content:  # overview 컨텍스트
-            match = re.search(r"\[청크 ([^\]]+)\](?: \(Chapter [^)]+\))?\n(.+)", user_content)
+            match = re.search(r"\[청크 ([^\]]+)\](?: \[[^\]]+\])?\n(.+)", user_content)
             assert match is not None, "overview 프롬프트에 [청크 id] + 요약 줄이 없음"
             chunk_id, quote = match.group(1), match.group(2)
             answer = f"{quote} 라는 것이 이 영상의 핵심입니다."

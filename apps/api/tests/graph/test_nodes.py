@@ -319,9 +319,9 @@ def test_answer_node_overview_formats_chapter_summaries() -> None:
 
     user_message = llm.seen_messages[-1].content
     assert "Chapter별 요약" in user_message
-    assert "[청크 s0] (Chapter 00:00-01:30)" in user_message
+    assert "[청크 s0] [00:00-01:30]" in user_message
     assert "도입부에서 주제를 소개한다" in user_message
-    assert "[청크 s1] (Chapter 01:30-05:00)" in user_message
+    assert "[청크 s1] [01:30-05:00]" in user_message
     # overview 시스템 프롬프트(요약 근거)로 분기
     assert "Chapter별 요약을 근거로" in llm.seen_messages[0].content
 

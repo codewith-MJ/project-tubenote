@@ -79,7 +79,7 @@ _OVERVIEW_ANSWER_SYSTEM_PROMPT = (
     "요약이 속한 청크의 ID 를 그대로 적는다.\n"
     "4. 제공된 요약만으로 답할 수 없으면 지어내거나 일반 지식으로 채우지 말고 그 내용이 이 "
     "영상에는 없다고 솔직히 밝힌다.\n"
-    "5. 답변은 한국어로 작성한다."
+    "5. 답변은 한국어 '~합니다'체(정중한 종결어미)로 일관되게 작성한다."
 )
 
 
@@ -237,10 +237,14 @@ def _format_context_overview(context_chunks: list[RetrievedChunk]) -> str:
 
 
 def _format_chapter_span(start_sec: int | None, end_sec: int | None) -> str:
-    """Chapter 구간을 ' (Chapter mm:ss-mm:ss)' 로. 시각 payload 가 없으면 빈 문자열."""
+    """Chapter 구간을 ' [mm:ss-mm:ss]' 로. 시각 payload 가 없으면 빈 문자열.
+
+    라벨 단어(예 'Chapter')를 붙이지 않고 [mm:ss] 대괄호 관례를 따른다 — 'Chapter 01:24' 를
+    LLM 이 'Chapter 01'(챕터 번호)로 오독해 답변 본문에 가짜 'Chapter NN' 라벨을 만들던 문제를
+    없애고, citation·factual 컨텍스트의 시각 표기와 형식을 통일한다."""
     if start_sec is None or end_sec is None:
         return ""
-    return f" (Chapter {_format_mmss(start_sec)}-{_format_mmss(end_sec)})"
+    return f" [{_format_mmss(start_sec)}-{_format_mmss(end_sec)}]"
 
 
 def _format_mmss(sec: int) -> str:

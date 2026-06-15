@@ -240,8 +240,10 @@ factual 과 동일 — `{answer, citations:[{chunk_id, quote}]}`. `anchor_sec` �
 2. 답변 본문에는 타임스탬프([mm:ss])를 쓰지 않는다. 근거가 된 Chapter 는 citations 로만 표기한다.
 3. citations 에는 답변의 근거가 된 Chapter 요약을 넣는다. quote 만 예외적으로 제공된 요약 텍스트 안에서 그대로 복사한 연속된 구절이어야 한다(요약·바꿔쓰기 금지). chunk_id 는 그 요약이 속한 청크의 ID 를 그대로 적는다.
 4. 제공된 요약만으로 답할 수 없으면 지어내거나 일반 지식으로 채우지 말고 그 내용이 이 영상에는 없다고 솔직히 밝힌다.
-5. 답변은 한국어로 작성한다.
+5. 답변은 한국어 '~합니다'체(정중한 종결어미)로 일관되게 작성한다.
 ```
+
+> 챕터 구간은 라벨 단어 없이 `[mm:ss-mm:ss]` 대괄호 범위로 준다 — citation·factual 컨텍스트의 `[mm:ss]` 표기와 형식을 통일하고, "Chapter 01:24" 를 LLM 이 "Chapter 01"(챕터 번호)로 오독해 본문에 가짜 "Chapter NN" 라벨을 만들던 문제를 없앤다. 말투(체)는 호출마다 흔들리지 않도록 프롬프트에서 고정.
 
 ### User 메시지 (컨텍스트) 포맷
 
@@ -250,10 +252,10 @@ factual 과 동일 — `{answer, citations:[{chunk_id, quote}]}`. `anchor_sec` �
 ```
 다음은 영상의 Chapter별 요약이다.
 
-[청크 <chunk_id>] (Chapter mm:ss-mm:ss)
+[청크 <chunk_id>] [mm:ss-mm:ss]
 <요약 텍스트>
 
-[청크 <chunk_id>] (Chapter mm:ss-mm:ss)
+[청크 <chunk_id>] [mm:ss-mm:ss]
 <요약 텍스트>
 
 질문: <사용자 질의>
