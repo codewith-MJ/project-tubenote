@@ -21,7 +21,15 @@ from dataclasses import dataclass
 
 from langgraph.graph.state import CompiledStateGraph
 
-from domain.citation import Citation, CitationCandidate, validate_citations
+from application.retrieve_service import RetrievedChunk
+from domain.citation import (
+    Citation,
+    CitationCandidate,
+    RawCitation,
+    SummaryCitationCandidate,
+    validate_citations,
+    validate_summary_citations,
+)
 from domain.routing import Route
 from graph.state import AgentState
 
@@ -60,14 +68,43 @@ def ask(
         {"query": query, "user_id": user_id, "video_id": video_id},
         config={"configurable": {"emit": emit}},
     )
-    candidates = [
-        CitationCandidate(chunk_id=chunk.chunk_id, segments=chunk.segments)
-        for chunk in state.get("reranked_chunks", [])
-        if chunk.segments is not None
-    ]
-    validated = validate_citations(state.get("citations", []), candidates)
+    route = state["route"]
+    # overview 는 rerank 를 우회해 reranked_chunks 키가 없으므로 retrieved 로 폴백한다
+    # (answer_node 와 동일 형태 — retrieve_node 가 항상 먼저 실행돼 retrieved_chunks 는 보장).
+    chunks = state.get("reranked_chunks")
+    if chunks is None:
+        chunks = state["retrieved_chunks"]
+    raw_citations = state.get("citations", [])
+    validated = _validate_for_route(route, raw_citations, chunks)
     latency_ms = int((time.monotonic() - start) * 1000)
 
     if not validated:
         return AskNoGrounding()
-    return AskSuccess(route=state["route"], citations=validated, latency_ms=latency_ms)
+    return AskSuccess(route=route, citations=validated, latency_ms=latency_ms)
+
+
+def _validate_for_route(
+    route: Route,
+    raw_citations: list[RawCitation],
+    chunks: list[RetrievedChunk],
+) -> list[Citation]:
+    """Route 별로 인용 후보를 구성해 검증한다.
+
+    factual 은 자막 줄(segments) 매칭으로 anchor 를 도출하고, overview 는 요약 텍스트 매칭으로
+    통과시키되 anchor 를 Chapter 시작 시각(start_sec)으로 둔다. sparse-only(payload None)는
+    어느 경로에서도 인용 후보가 되지 못한다.
+    """
+    if route == "overview":
+        candidates = [
+            SummaryCitationCandidate(chunk_id=c.chunk_id, text=c.text, start_sec=c.start_sec)
+            for c in chunks
+            if c.text is not None and c.start_sec is not None
+        ]
+        return validate_summary_citations(raw_citations, candidates)
+
+    factual_candidates = [
+        CitationCandidate(chunk_id=c.chunk_id, segments=c.segments)
+        for c in chunks
+        if c.segments is not None
+    ]
+    return validate_citations(raw_citations, factual_candidates)

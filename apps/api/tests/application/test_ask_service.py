@@ -86,6 +86,21 @@ def _hit(chunk_id: str, *, start: int, end: int, text: str) -> SearchHit:
     )
 
 
+def _summary_hit(chunk_id: str, *, start: int, end: int, text: str) -> SearchHit:
+    """summary chunk(Chapter 요약) — segments 없음(요약은 Chapter당 1개), source=summary."""
+    return SearchHit(
+        chunk_id=chunk_id,
+        video_id=VIDEO_ID,
+        chapter_index=1,
+        start_sec=start,
+        end_sec=end,
+        text=text,
+        source="summary",
+        segments=None,
+        score=1.0,
+    )
+
+
 def _graph(*, hits: list[SearchHit], sparse: list[tuple[str, float]], llm: _FakeLLM) -> Any:
     return build_ask_graph(
         embedder=_FakeEmbedder(),
@@ -161,3 +176,41 @@ def test_emit_none_still_returns_result() -> None:
 
     assert isinstance(result, AskSuccess)
     assert result.citations[0].anchor_sec == 18
+
+
+# overview Route — 요약 신호어("요약")로 키워드 분기되어 router LLM 미호출.
+OVERVIEW_QUERY = "이 영상 요약해줘"
+SUMMARY_TEXT = "이 영상은 상태 관리의 핵심 패턴을 단계별로 설명한다"
+SUMMARY_QUOTE = "상태 관리의 핵심 패턴"
+
+
+def test_overview_anchors_citation_to_chapter_start() -> None:
+    """overview 질의 → summary 검색·rerank 우회 후, citation anchor 가 Chapter 시작 시각이다."""
+    received: list[str] = []
+    graph = _graph(
+        hits=[_summary_hit("dQw:summary:1", start=300, end=600, text=SUMMARY_TEXT)],
+        sparse=[],  # overview 는 dense-only(use_sparse=False) — sparse 무시
+        llm=_FakeLLM(answer=ANSWER, citations=[("dQw:summary:1", SUMMARY_QUOTE)]),
+    )
+    result = ask(graph, "u1", VIDEO_ID, OVERVIEW_QUERY, emit=received.append)
+
+    assert "".join(received) == ANSWER
+    assert isinstance(result, AskSuccess)
+    assert result.route == "overview"
+    assert len(result.citations) == 1
+    assert result.citations[0].chunk_id == "dQw:summary:1"
+    assert result.citations[0].anchor_sec == 300  # Chapter 시작(= summary start_sec), 서버 도출
+
+
+def test_overview_quote_mismatch_gives_no_grounding() -> None:
+    """overview 에서 quote 가 요약 텍스트에 없으면 사후 안전망으로 no_grounding."""
+    received: list[str] = []
+    graph = _graph(
+        hits=[_summary_hit("dQw:summary:1", start=300, end=600, text=SUMMARY_TEXT)],
+        sparse=[],
+        llm=_FakeLLM(answer=ANSWER, citations=[("dQw:summary:1", "요약에 없는 엉뚱한 인용")]),
+    )
+    result = ask(graph, "u1", VIDEO_ID, OVERVIEW_QUERY, emit=received.append)
+
+    assert received != []  # 게이트 통과해 델타는 흐름
+    assert isinstance(result, AskNoGrounding)
