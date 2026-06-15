@@ -13,7 +13,9 @@ import pytest
 
 from application.retrieve_service import (
     FACTUAL_RETRIEVE_TOP_K,
+    OVERVIEW_RETRIEVE_TOP_K,
     hybrid_retrieve,
+    retrieve_for_route,
 )
 from domain.models import Segment
 from ports.vector_store import SearchHit
@@ -24,8 +26,19 @@ QUERY_VECTOR = [0.11, 0.22, 0.33]
 
 
 def _hit(
-    chunk_id: str, score: float, *, chapter_index: int, start: int, end: int, text: str
+    chunk_id: str,
+    score: float,
+    *,
+    chapter_index: int,
+    start: int,
+    end: int,
+    text: str,
+    source: str = "caption",
+    segments: tuple[Segment, ...] | None = None,
 ) -> SearchHit:
+    # summary hit 은 자막 줄(segments)이 없다 — 기본은 caption 처럼 text 한 줄로 채움.
+    if segments is None and source == "caption":
+        segments = (Segment(start_sec=start, end_sec=end, text=text),)
     return SearchHit(
         chunk_id=chunk_id,
         video_id=VIDEO_ID,
@@ -33,8 +46,8 @@ def _hit(
         start_sec=start,
         end_sec=end,
         text=text,
-        source="caption",
-        segments=(Segment(start_sec=start, end_sec=end, text=text),),
+        source=source,
+        segments=segments,
         score=score,
     )
 
@@ -207,3 +220,59 @@ def test_top_k_truncates_results():
 
     # 융합 후보 4개 중 상위 2개만
     assert [r.chunk_id for r in results] == ["c1", "c3"]
+
+
+# --- retrieve_for_route (Route별 Specialist 검색 설정 분기) ---
+
+# summary chunk 는 Chapter 당 1개꼴, 자막 줄(segments) 없음(source="summary").
+_SUMMARY_HITS = [
+    _hit("s0", 0.9, chapter_index=0, start=0, end=30, text="0번 챕터 요약", source="summary"),
+    _hit("s1", 0.8, chapter_index=1, start=30, end=60, text="1번 챕터 요약", source="summary"),
+]
+
+
+def _run_route(route, *, hits, sparse):
+    embedder = _FakeEmbedder(QUERY_VECTOR)
+    vector_store = _FakeVectorStore(hits)
+    sparse_index = _FakeSparseIndex(sparse)
+    results = retrieve_for_route(
+        route,
+        VIDEO_ID,
+        QUERY,
+        embedder=embedder,
+        vector_store=vector_store,
+        sparse_index=sparse_index,
+    )
+    return results, embedder, vector_store, sparse_index
+
+
+def test_overview_searches_summary_source_dense_only():
+    _, _, vector_store, sparse_index = _run_route(
+        "overview", hits=_SUMMARY_HITS, sparse=_SPARSE_RESULTS
+    )
+
+    assert OVERVIEW_RETRIEVE_TOP_K == 20
+    call = vector_store.search_calls[0]
+    assert call["source"] == "summary"  # 요약 chunk 만 검색
+    assert call["top_k"] == 20
+    assert sparse_index.search_calls == []  # sparse 미호출 — caption 누수 차단
+
+
+def test_overview_results_ranked_by_dense_only():
+    results, *_ = _run_route("overview", hits=_SUMMARY_HITS, sparse=_SPARSE_RESULTS)
+
+    # 빈 sparse 라 dense 순위 그대로, sparse_score 는 전부 None
+    assert [r.chunk_id for r in results] == ["s0", "s1"]
+    assert all(r.sparse_score is None for r in results)
+    assert results[0].dense_score == pytest.approx(0.9)
+
+
+def test_factual_route_delegates_to_hybrid():
+    _, _, vector_store, sparse_index = _run_route(
+        "factual", hits=_DENSE_HITS, sparse=_SPARSE_RESULTS
+    )
+
+    call = vector_store.search_calls[0]
+    assert call["source"] == "caption"  # 자막 조각 검색
+    assert call["top_k"] == 50
+    assert sparse_index.search_calls[0]["top_k"] == 50  # dense+sparse 융합 유지

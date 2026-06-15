@@ -2,7 +2,8 @@
 
 query 를 임베딩해 Qdrant dense 검색과 BM25 sparse 검색을 각각 top_k 만큼 받고, domain 의
 reciprocal_rank_fusion 으로 하나의 순위로 합쳐 상위 top_k 를 반환한다. reranker 는 적용하지
-않는다(#9). 이번 슬라이스는 source="caption" 만 대상.
+않는다(#9). Route 별 Specialist 설정은 retrieve_for_route 가 분기한다 — factual 은
+caption·dense+sparse, overview 는 summary·dense-only(sparse 는 caption 만 색인).
 
 payload(text·start_sec·end_sec·chapter_index)는 dense SearchHit 에서만 취득한다. sparse 는
 chunk_id 와 점수만 돌려주므로(인메모리 BM25), dense top_k 에 없고 sparse 에만 잡힌 chunk 는
@@ -20,15 +21,19 @@ from dataclasses import dataclass
 
 from domain.models import Segment
 from domain.retrieval import reciprocal_rank_fusion
+from domain.routing import Route
 from ports.embedder import Embedder
 from ports.sparse_index import SparseIndex
 from ports.vector_store import SearchHit, Source, VectorStore
 
-# factual Route 의 retrieve top-K (PRD Specialist 설정). reranker 미적용(#9).
+# Route 별 retrieve top-K (PRD Specialist 설정). reranker 미적용(#9).
 FACTUAL_RETRIEVE_TOP_K = 50
+OVERVIEW_RETRIEVE_TOP_K = 20
 
-# 이번 슬라이스가 검색하는 유일한 payload source (ADR 0003 단일 collection + source 필드).
+# payload source 판별자 (ADR 0003 단일 collection + source 필드).
+# factual=caption(자막 조각) / overview=summary(Chapter 요약).
 _SOURCE_CAPTION: Source = "caption"
+_SOURCE_SUMMARY: Source = "summary"
 
 
 @dataclass(frozen=True)
@@ -60,12 +65,18 @@ def hybrid_retrieve(
     sparse_index: SparseIndex,
     top_k: int = FACTUAL_RETRIEVE_TOP_K,
     source: Source = _SOURCE_CAPTION,
+    use_sparse: bool = True,
 ) -> list[RetrievedChunk]:
-    """query 에 대해 dense+sparse 를 RRF 로 융합한 상위 top_k 청크를 반환한다."""
+    """query 에 대해 dense+sparse 를 RRF 로 융합한 상위 top_k 청크를 반환한다.
+
+    use_sparse=False 면 sparse_index 를 건너뛰고 dense 만 사용한다(overview 처럼 sparse
+    인덱스가 해당 source 를 색인하지 않는 경우 — caption 누수 차단). RRF 는 빈 sparse 를
+    안전하게 처리해 dense 순위만으로 융합한다.
+    """
     query_vector = embedder.embed([query])[0]
 
     dense_hits = vector_store.search(query_vector, video_id=video_id, source=source, top_k=top_k)
-    sparse_results = sparse_index.search(video_id, query, top_k)
+    sparse_results = sparse_index.search(video_id, query, top_k) if use_sparse else []
 
     dense_by_id: dict[str, SearchHit] = {hit.chunk_id: hit for hit in dense_hits}
     sparse_score_by_id: dict[str, float] = dict(sparse_results)
@@ -80,6 +91,42 @@ def hybrid_retrieve(
         _to_result(ranked.chunk_id, ranked.score, dense_by_id, sparse_score_by_id)
         for ranked in fused
     ]
+
+
+def retrieve_for_route(
+    route: Route,
+    video_id: str,
+    query: str,
+    *,
+    embedder: Embedder,
+    vector_store: VectorStore,
+    sparse_index: SparseIndex,
+) -> list[RetrievedChunk]:
+    """Route 별 Specialist 검색 설정으로 hybrid_retrieve 를 호출한다.
+
+    overview: summary chunk 를 top-20 dense-only 로 검색한다. sparse 인덱스는 caption 만
+    색인하므로(BM25 포트 명세) 융합하면 caption 이 누수된다 — use_sparse=False 로 차단.
+    overview 외(factual)는 기존 기본값(caption·50·dense+sparse) 그대로 위임한다.
+    Route 가 늘어나면(예: note_recall/visual) 이 분기도 함께 확장해야 한다.
+    """
+    if route == "overview":
+        return hybrid_retrieve(
+            video_id,
+            query,
+            embedder=embedder,
+            vector_store=vector_store,
+            sparse_index=sparse_index,
+            top_k=OVERVIEW_RETRIEVE_TOP_K,
+            source=_SOURCE_SUMMARY,
+            use_sparse=False,
+        )
+    return hybrid_retrieve(
+        video_id,
+        query,
+        embedder=embedder,
+        vector_store=vector_store,
+        sparse_index=sparse_index,
+    )
 
 
 def _to_result(
