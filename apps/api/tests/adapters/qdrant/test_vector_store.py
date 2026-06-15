@@ -30,7 +30,7 @@ def _point(
     video_id: str,
     source: str,
     value: float,
-    segments: tuple[Segment, ...] = (),
+    segments: tuple[Segment, ...] | None = (),
 ) -> VectorPoint:
     return VectorPoint(
         chunk_id=chunk_id,
@@ -68,6 +68,31 @@ def test_upsert_then_search_returns_hit_with_segments(store: QdrantVectorStore) 
     assert hit.source == "caption"
     assert hit.text == "text-vidA:caption:0:0"
     assert hit.segments == segments
+
+
+def test_upsert_then_search_returns_hit_without_segments(
+    store: QdrantVectorStore, qdrant_client: QdrantClient
+) -> None:
+    """summary 등 segments 없는 chunk — None 으로 적재되고 None 으로 복원된다.
+
+    payload 엔 segments 키 자체가 없어야 한다(null 저장 아님 — 이슈 #8 명세).
+    """
+    point = _point(
+        chunk_id="vidA:summary:0",
+        video_id="vidA",
+        source="summary",
+        value=1.0,
+        segments=None,
+    )
+    store.upsert([point])
+
+    hits = store.search(_vector(1.0), video_id="vidA", source="summary", top_k=5)
+
+    assert len(hits) == 1
+    assert hits[0].segments is None
+
+    stored = qdrant_client.scroll(store.collection, with_payload=True, limit=1)[0]
+    assert "segments" not in (stored[0].payload or {})
 
 
 def test_search_filters_out_other_video_and_source(store: QdrantVectorStore) -> None:

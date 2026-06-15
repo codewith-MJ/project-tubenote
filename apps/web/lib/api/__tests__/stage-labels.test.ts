@@ -15,6 +15,10 @@ describe("stageLabel", () => {
     expect(stageLabel("chunking")).toBe("내용을 정리하고 있어요");
   });
 
+  it("chapter_summarize → 요약 라벨", () => {
+    expect(stageLabel("chapter_summarize")).toBe("목차별 핵심을 요약하고 있어요");
+  });
+
   it("후반 단계(embedding·qdrant_upsert·bm25_build)도 각각 라벨", () => {
     expect(stageLabel("embedding")).toBe("내용을 분석하고 있어요");
     expect(stageLabel("qdrant_upsert")).toBe("검색할 수 있게 저장하고 있어요");

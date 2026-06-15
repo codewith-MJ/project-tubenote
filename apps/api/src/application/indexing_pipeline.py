@@ -1,7 +1,7 @@
-"""IndexingPipeline — Stage 1~6 오케스트레이션 (아키텍처 02).
+"""IndexingPipeline — Stage 1~7 오케스트레이션 (아키텍처 02).
 
-transcript_fetch → chapter_split → chunking → embedding → qdrant_upsert → bm25_build 를
-순차 실행하며, 각 Stage 진입 시 JobStore 상태 전이 + ProgressPublisher 이벤트
+transcript_fetch → chapter_split → chunking → chapter_summarize → embedding → qdrant_upsert →
+bm25_build 를 순차 실행하며, 각 Stage 진입 시 JobStore 상태 전이 + ProgressPublisher 이벤트
 (stage_started/stage_completed)를 발행한다. 완주 시 job completed + video.indexed_at 기록.
 
 실패는 fallback 없이 Job failed + error 이벤트로 명시 기록한다:
@@ -13,13 +13,14 @@ transcript_fetch → chapter_split → chunking → embedding → qdrant_upsert 
   않으면서(스택트레이스는 서버 로그로) running 고착도 막는 최후 방어선이다.
 
 source of truth 는 영속 저장소다: chapters→ChapterStore, dense 벡터→VectorStore(Qdrant,
-source="caption"), 키워드 인덱스→SparseIndex(BM25), 완료 시각→videos.indexed_at.
+source="caption"·"summary"), 키워드 인덱스→SparseIndex(BM25, caption 만), 완료 시각→videos.indexed_at.
 """
 
 from application.chapter_split_service import split_chapters
+from application.chapter_summarize_service import summarize_chapters
 from domain.chapter_split import NoChaptersError
 from domain.chunking import chunk
-from domain.models import Chunk
+from domain.models import Chunk, SummaryChunk
 from ports.chapter_store import ChapterStore
 from ports.embedder import Embedder, EmbeddingError
 from ports.job_store import JobStore
@@ -30,17 +31,20 @@ from ports.transcript_source import NoTranscriptError, TranscriptSource
 from ports.vector_store import Source, VectorPoint, VectorStore, VectorStoreError
 from ports.video_store import VideoStore
 
-# Stage 이름·1-based 인덱스 (PRD GET /jobs). Phase 1 활성 Stage 는 6개(요약은 #8).
+# Stage 이름·1-based 인덱스 (PRD GET /jobs). Phase 1 활성 Stage 는 7개.
 STAGE_TRANSCRIPT_FETCH = "transcript_fetch"
 STAGE_CHAPTER_SPLIT = "chapter_split"
 STAGE_CHUNKING = "chunking"
+STAGE_CHAPTER_SUMMARIZE = "chapter_summarize"
 STAGE_EMBEDDING = "embedding"
 STAGE_QDRANT_UPSERT = "qdrant_upsert"
 STAGE_BM25_BUILD = "bm25_build"
-TOTAL_STAGES = 6
+TOTAL_STAGES = 7
 
-# 이번 슬라이스가 적재하는 유일한 payload source (ADR 0003 단일 collection + source 필드).
+# 적재하는 payload source (ADR 0003 단일 collection + source 필드).
+# caption=자막 청크, summary=Chapter 요약. BM25 는 caption 만 색인한다.
 _SOURCE_CAPTION: Source = "caption"
+_SOURCE_SUMMARY: Source = "summary"
 
 # 실패 error_code (SSE error 이벤트·indexing_jobs.error 에 기록).
 ERROR_NO_TRANSCRIPT = "no_transcript"
@@ -73,7 +77,7 @@ def run_indexing(
     job_store: JobStore,
     progress: ProgressPublisher,
 ) -> None:
-    """job_id 에 대해 Stage 1~6 을 실행한다. 실패는 Job failed + error 이벤트로 기록."""
+    """job_id 에 대해 Stage 1~7 을 실행한다. 실패는 Job failed + error 이벤트로 기록."""
     try:
         _enter_stage(job_store, progress, job_id, STAGE_TRANSCRIPT_FETCH, 1)
         transcript = transcript_source.fetch_transcript(video_id)
@@ -96,18 +100,32 @@ def run_indexing(
         chunks = chunk(video_id, transcript.segments, chapters)
         _exit_stage(progress, job_id, STAGE_CHUNKING, 3)
 
-        _enter_stage(job_store, progress, job_id, STAGE_EMBEDDING, 4)
-        vectors = embedder.embed([c.text for c in chunks])
-        _exit_stage(progress, job_id, STAGE_EMBEDDING, 4)
+        # Chapter 별 요약(source="summary"). LLM 호출 실패는 fallback 없이 전파 →
+        # 최후 방어선(indexing_failed, retryable=True)이 마감·재throw. 재실행 시 chunk_id 가
+        # 결정적이라 upsert 멱등으로 Stage 단위 재시도가 충족된다.
+        _enter_stage(job_store, progress, job_id, STAGE_CHAPTER_SUMMARIZE, 4)
+        summaries = summarize_chapters(video_id, chapters, transcript.segments, llm)
+        _exit_stage(progress, job_id, STAGE_CHAPTER_SUMMARIZE, 4)
 
-        _enter_stage(job_store, progress, job_id, STAGE_QDRANT_UPSERT, 5)
+        # caption + summary 를 한 번에 임베딩(같은 모델·1회 호출). 임베더가 입력 순서를
+        # 보존하므로 슬라이스로 결정적 매핑한다.
+        _enter_stage(job_store, progress, job_id, STAGE_EMBEDDING, 5)
+        vectors = embedder.embed([c.text for c in chunks] + [s.text for s in summaries])
+        caption_vectors = vectors[: len(chunks)]
+        summary_vectors = vectors[len(chunks) :]
+        _exit_stage(progress, job_id, STAGE_EMBEDDING, 5)
+
+        _enter_stage(job_store, progress, job_id, STAGE_QDRANT_UPSERT, 6)
         vector_store.ensure_collection()
-        vector_store.upsert(_to_points(chunks, vectors))
-        _exit_stage(progress, job_id, STAGE_QDRANT_UPSERT, 5)
+        vector_store.upsert(
+            _to_points(chunks, caption_vectors) + _to_summary_points(summaries, summary_vectors)
+        )
+        _exit_stage(progress, job_id, STAGE_QDRANT_UPSERT, 6)
 
-        _enter_stage(job_store, progress, job_id, STAGE_BM25_BUILD, 6)
+        # BM25 는 caption 청크만 색인한다(요약 미포함, 결정 #5).
+        _enter_stage(job_store, progress, job_id, STAGE_BM25_BUILD, 7)
         sparse_index.build(video_id, [(c.chunk_id, c.text) for c in chunks])
-        _exit_stage(progress, job_id, STAGE_BM25_BUILD, 6)
+        _exit_stage(progress, job_id, STAGE_BM25_BUILD, 7)
     except NoTranscriptError:
         _fail(job_store, progress, job_id, ERROR_NO_TRANSCRIPT, _MSG_NO_TRANSCRIPT, retryable=False)
         return
@@ -169,6 +187,26 @@ def _to_points(chunks: list[Chunk], vectors: list[list[float]]) -> list[VectorPo
             segments=c.segments,
         )
         for c, vector in zip(chunks, vectors, strict=True)
+    ]
+
+
+def _to_summary_points(
+    summaries: list[SummaryChunk], vectors: list[list[float]]
+) -> list[VectorPoint]:
+    """SummaryChunk + dense 벡터 → upsert 단위. 요약은 원본 Segment 가 없어 segments=None."""
+    return [
+        VectorPoint(
+            chunk_id=s.chunk_id,
+            vector=vector,
+            video_id=s.video_id,
+            chapter_index=s.chapter_index,
+            start_sec=s.start_sec,
+            end_sec=s.end_sec,
+            text=s.text,
+            source=_SOURCE_SUMMARY,
+            segments=None,
+        )
+        for s, vector in zip(summaries, vectors, strict=True)
     ]
 
 

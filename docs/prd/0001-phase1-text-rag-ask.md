@@ -52,7 +52,7 @@ Phase 1은 텍스트 자막만 다루며(Caption·Summary Source 2종), Citation
 ### Modules (Domain)
 
 - **chunking**: Segment[] + Chapter[] → Chunk[]. 60초 윈도우 + 10초 overlap. Chapter 경계를 가로지르지 않음.
-- **routing**: query → Route. 규칙 우선(키워드: "요약", "핵심", "정리" 등 → `overview`), fallback LLM few-shot. LLMClient 포트에 의존.
+- **routing**: query → Route. 규칙 우선(명확한 overview 신호어 "요약"·"총정리"·"개요" 등 → `overview`. "핵심"·"정리"·"개념"처럼 뒤 명사에 따라 의미가 갈리는 모호어는 의도적으로 제외해 LLM 판단에 위임 — 오탐 회피), miss 시 LLM few-shot. LLMClient 포트에 의존.
 - **citation**: LLM 출력 JSON 파싱·검증 (`{ answer, citations: [{ anchor_sec, chunk_id, quote }] }`). citations 비면 invalid 판정.
 - **url_parsing**: YouTube URL(다양한 포맷 `youtu.be/...`, `youtube.com/watch?v=...`, `youtube.com/embed/...`) → video_id 정규화. 실패 시 도메인 에러.
 - **models**: Segment, Chunk, Chapter, Note(Phase 3), Citation, Anchor, IndexingJob, Stage.
@@ -118,12 +118,12 @@ Phase 3 추가: `iteration` 필드 + `Critic` (`critic_node`) + 조건부 엣지
 
 ### Specialist 설정 (Route별)
 
-| Route | Source 필터 | retrieve top-K | reranker | rerank top-K |
-|-------|------------|---------------|----------|--------------|
-| `factual` | `source = caption` | 50 | on | 5 |
-| `overview` | `source = summary` | 20 | **off** | 3 |
+| Route | Source 필터 | retrieve top-K | reranker | Answer 컨텍스트 |
+|-------|------------|---------------|----------|----------------|
+| `factual` | `source = caption` | 50 | on (실통합 #9, Phase 1은 no-op 통과) | 상위 8 (`ANSWER_CONTEXT_TOP_N`) |
+| `overview` | `source = summary` | 20 | **off** (rerank 우회) | 검색 전부 (≤20) |
 
-overview는 Chapter당 summary 1개 → 후보 수가 적고 reranker 효과 미미하여 우회. 운영 파라미터 변경 시 application 설정으로 분리.
+overview는 Chapter당 summary 1개 → 후보 수가 적고 reranker 효과가 미미하여 `rerank_node`를 우회한다. 검색된 summary 전부(≤20)를 Answer 컨텍스트로 주어 종합 질문에 Chapter 누락을 막는다(rerank top-K 재검토는 #9 reranker 도입 시). 운영 파라미터 변경 시 application 설정으로 분리. 근거: ai-quality-log D-009.
 
 ### API Contracts
 

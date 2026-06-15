@@ -10,7 +10,9 @@ from domain.citation import (
     Citation,
     CitationCandidate,
     RawCitation,
+    SummaryCitationCandidate,
     validate_citations,
+    validate_summary_citations,
 )
 from domain.models import Segment
 
@@ -107,3 +109,56 @@ def test_multi_segment_match_picks_earliest_start_sec() -> None:
             anchor_sec=200,
         )
     ]
+
+
+def _summary(chunk_id: str, *, text: str, start_sec: int) -> SummaryCitationCandidate:
+    return SummaryCitationCandidate(chunk_id=chunk_id, text=text, start_sec=start_sec)
+
+
+def test_summary_citation_anchors_to_chapter_start() -> None:
+    """overview 요약 인용 → anchor 가 매칭 Segment 가 아니라 Chapter 시작 시각으로 도출된다."""
+    candidates = [
+        _summary(
+            "dQw:summary:2",
+            text="이 챕터에서는 상태 관리의 핵심 개념과 패턴을 설명합니다",
+            start_sec=300,
+        )
+    ]
+    raw = [RawCitation(chunk_id="dQw:summary:2", quote="상태 관리의 핵심 개념과 패턴")]
+
+    result = validate_summary_citations(raw, candidates)
+
+    assert result == [
+        Citation(
+            chunk_id="dQw:summary:2",
+            quote="상태 관리의 핵심 개념과 패턴",
+            anchor_sec=300,
+        )
+    ]
+
+
+def test_summary_quote_mismatch_is_dropped() -> None:
+    """chunk_id 는 맞아도 quote 가 요약 텍스트에 없으면 탈락한다 (날조 차단)."""
+    candidates = [_summary("dQw:summary:0", text="요약 안에 있는 말", start_sec=0)]
+    raw = [RawCitation(chunk_id="dQw:summary:0", quote="요약에 없는 지어낸 말")]
+
+    assert validate_summary_citations(raw, candidates) == []
+
+
+def test_summary_nonexistent_chunk_is_dropped() -> None:
+    """후보에 없는 chunk_id 인용은 탈락한다."""
+    candidates = [_summary("dQw:summary:1", text="실재하는 요약", start_sec=120)]
+    raw = [RawCitation(chunk_id="dQw:summary:9", quote="실재하는 요약")]
+
+    assert validate_summary_citations(raw, candidates) == []
+
+
+def test_summary_quote_matches_after_normalization() -> None:
+    """공백·대소문자·끝 구두점 차이는 정규화로 흡수돼 매칭되고 anchor 가 도출된다."""
+    candidates = [_summary("c_en", text="This chapter covers virtual DOM", start_sec=45)]
+    raw = [RawCitation(chunk_id="c_en", quote="  covers   Virtual dom.  ")]
+
+    result = validate_summary_citations(raw, candidates)
+
+    assert len(result) == 1
+    assert result[0].anchor_sec == 45

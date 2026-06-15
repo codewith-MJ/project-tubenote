@@ -44,6 +44,8 @@ VIDEO_ID = "dQw4w9WgXcQ"
 DURATION_SEC = 120
 EMBEDDING_DIM = 1024
 QUERY = "데코레이터란 무엇인가"
+# "요약" 신호어 → 키워드 규칙이 LLM 없이 overview 로 분류(결정적). LLM fallback 미경유.
+OVERVIEW_QUERY = "이 영상 요약해줘"
 
 # seed 자막. quote 매칭·anchor 도출의 원천 — text 로 start_sec 을 역인덱싱해 anchor 를 단언한다.
 _SEGMENTS = [
@@ -52,6 +54,9 @@ _SEGMENTS = [
     Segment(start_sec=20, end_sec=30, text="로깅이나 캐싱에 자주 쓰입니다"),
 ]
 _START_SEC_BY_TEXT = {s.text: s.start_sec for s in _SEGMENTS}
+
+# Stage 4(chapter_summarize)가 LLM 에 요구하는 요약. overview quote↔요약 text 매칭의 원천.
+_SUMMARY_TEXT = "이 영상은 파이썬 데코레이터의 개념과 활용을 설명한다"
 
 
 # --- fake (LLM·인덱싱 진행 추적만 — /ask 가 읽지 않는 부품) -----------------------------
@@ -63,9 +68,13 @@ class _FakeTranscriptSource:
 
 
 class _FakeChapterLLM:
-    """split_chapters 가 넘기는 schema 로 목차 초안을 돌려준다(목차 1개)."""
+    """인덱싱 LLM. Stage 2(chapter_split)·Stage 4(chapter_summarize)가 같은 LLM 을 서로 다른
+    schema 로 부르므로 출력 필드로 분기한다 — summary 필드가 있으면 요약(목차 1개당 1회),
+    아니면 목차 초안(목차 1개)을 돌려준다."""
 
     def complete(self, messages: list[Message], schema: type | None = None):  # type: ignore[no-untyped-def]
+        if "summary" in schema.model_fields:  # type: ignore[union-attr]
+            return schema(summary=_SUMMARY_TEXT)  # type: ignore[misc]
         return schema(chapters=[{"title": "인트로", "start_sec": 0}])  # type: ignore[misc]
 
 
@@ -94,10 +103,16 @@ class _FakePublisher:
 
 
 class _FakeStreamingLLM:
-    """answer_node 가 준 프롬프트에서 실제 chunk_id·segment 원문을 뽑아 citation 을 만든다.
+    """answer_node 가 준 프롬프트에서 실제 chunk_id·원문을 뽑아 citation 을 만든다.
 
-    실 LLM 의 비결정성을 피하면서, 검증(quote↔Segment 매칭·anchor 도출)이 실제 적재 데이터로
-    돌아가게 한다. answer 는 몇 조각으로 emit 해 스트리밍 계약(델타 합 == 전체)을 만족시킨다."""
+    실 LLM 의 비결정성을 피하면서, 검증(quote↔원문 매칭·anchor 도출)이 실제 적재 데이터로
+    돌아가게 한다. Route 별 컨텍스트 포맷이 달라 분기한다 — factual 은 `[mm:ss] 자막` 줄에서,
+    overview 는 `[청크 id] [mm:ss-mm:ss] 요약` 줄에서 quote 를 뽑는다. answer 는 몇 조각으로
+    emit 해 스트리밍 계약(델타 합 == 전체)을 만족시킨다."""
+
+    def complete(self, messages: list[Message], schema: type | None = None):  # type: ignore[no-untyped-def]
+        # router 의 LLM fallback 용(신호어 없는 factual 질의). answer 는 stream_structured 만 사용.
+        return schema(route="factual")
 
     def stream_structured(
         self,
@@ -108,10 +123,16 @@ class _FakeStreamingLLM:
         text_field: str = "answer",
     ) -> AnswerOutput:
         user_content = messages[-1].content
-        match = re.search(r"\[청크 ([^\]]+)\]\n\[\d{2}:\d{2}\] (.+)", user_content)
-        assert match is not None, "프롬프트에 [청크 id] + [mm:ss] 줄이 없음"
-        chunk_id, quote = match.group(1), match.group(2)
-        answer = f"{quote} 라고 자막에 나옵니다."
+        if "Chapter별 요약" in user_content:  # overview 컨텍스트
+            match = re.search(r"\[청크 ([^\]]+)\](?: \[[^\]]+\])?\n(.+)", user_content)
+            assert match is not None, "overview 프롬프트에 [청크 id] + 요약 줄이 없음"
+            chunk_id, quote = match.group(1), match.group(2)
+            answer = f"{quote} 라는 것이 이 영상의 핵심입니다."
+        else:  # factual 컨텍스트
+            match = re.search(r"\[청크 ([^\]]+)\]\n\[\d{2}:\d{2}\] (.+)", user_content)
+            assert match is not None, "프롬프트에 [청크 id] + [mm:ss] 줄이 없음"
+            chunk_id, quote = match.group(1), match.group(2)
+            answer = f"{quote} 라고 자막에 나옵니다."
         if emit is not None:
             mid = len(answer) // 2
             emit(answer[:mid])
@@ -295,6 +316,40 @@ def test_ask_streams_answer_with_grounded_citation(
     citation = payload["citations"][0]
     # 서버 도출 anchor 가 실제 적재된 Segment.start_sec 와 일치(Segment 단위 정밀도 AC)
     assert citation["anchor_sec"] == _START_SEC_BY_TEXT[citation["quote"]]
+    assert isinstance(payload["latency_ms"], int)
+
+
+def test_ask_streams_overview_answer(
+    db_engine: Engine,
+    embedder: OllamaEmbedder,
+    vector_store: QdrantVectorStore,
+    sparse_index: Bm25SparseIndex,
+    make_user: Callable[[], str],
+    token_factory: Callable[..., str],
+) -> None:
+    """overview 질의(요약 신호어)는 summary 청크를 검색해 답하고, anchor 는 Chapter 시작 시각."""
+    user_id = make_user()
+    _seed_indexed_video(db_engine, embedder, vector_store, sparse_index)
+    PostgresLibraryStore(db_engine).add(user_id, VIDEO_ID)
+    client = _build_client(embedder, vector_store, sparse_index)
+
+    res = client.post(
+        "/ask",
+        json={"video_id": VIDEO_ID, "query": OVERVIEW_QUERY},
+        headers=_auth(token_factory(sub=user_id)),
+    )
+
+    assert res.status_code == 200
+    events = _parse_events(res.text)
+    deltas = [data for name, data in events if name == "delta"]
+    done = [data for name, data in events if name == "done"]
+    assert len(deltas) >= 1
+    assert len(done) == 1
+    payload = done[0]
+    assert payload["route"] == "overview"
+    assert len(payload["citations"]) >= 1
+    # overview anchor 는 매칭된 요약 청크의 Chapter 시작 시각(단일 Chapter "인트로" start_sec=0)
+    assert payload["citations"][0]["anchor_sec"] == 0
     assert isinstance(payload["latency_ms"], int)
 
 

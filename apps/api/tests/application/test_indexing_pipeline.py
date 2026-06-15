@@ -1,10 +1,11 @@
-"""IndexingPipeline (Stage 1~6) 테스트 — 모든 포트는 fake.
+"""IndexingPipeline (Stage 1~7) 테스트 — 모든 포트는 fake.
 
 검증 대상:
-- 성공 경로의 JobStore 상태 전이 순서(6 Stage)·ChapterStore 적재·완주 처리
+- 성공 경로의 JobStore 상태 전이 순서(7 Stage)·ChapterStore 적재·완주 처리
 - 완주 시에만 job completed + video.indexed_at 기록(Stage 진행 중엔 아님)
-- ProgressPublisher 이벤트 시퀀스(stage_started/stage_completed 6쌍 → completed)
-- qdrant_upsert 로 넘어간 payload 의 source="caption"·segments 채워짐
+- ProgressPublisher 이벤트 시퀀스(stage_started/stage_completed 7쌍 → completed)
+- qdrant_upsert payload: caption 은 source="caption"·segments 채워짐, summary 는 source="summary"·segments None
+- 요약(Stage 4) LLM 실패 시 indexing_failed(retryable=True)·재throw·미완주
 - 동일 영상 재실행 시 동일 chunk_id 집합(결정성 → upsert 멱등)
 - 외부 실패(임베딩·Qdrant) 시 job failed + error 이벤트(retryable=True)·미완료
 - 자막 없음(no_transcript)·목차 없음(chapter_split_failed) 실패 분기와 부분 실패 시 미적재(멱등)
@@ -23,6 +24,7 @@ from application.indexing_pipeline import (
     ERROR_VECTOR_UPSERT_FAILED,
     STAGE_BM25_BUILD,
     STAGE_CHAPTER_SPLIT,
+    STAGE_CHAPTER_SUMMARIZE,
     STAGE_CHUNKING,
     STAGE_EMBEDDING,
     STAGE_QDRANT_UPSERT,
@@ -55,15 +57,23 @@ class _FakeTranscriptSource:
 
 
 class _FakeLLM:
-    """split_chapters 가 넘기는 schema(_ChapterList)로 chapters 초안을 돌려준다."""
+    """두 종류 호출을 처리한다 — chapter_split(chapters 필드)·chapter_summarize(summary 필드).
 
-    def __init__(self, chapters: list[dict] | None):
+    schema.model_fields 로 분기해 알맞은 응답을 만든다. summary_raises 가 있으면 요약 호출
+    에서만 예외를 던져(목차 호출은 정상) summarize Stage 실패를 재현한다."""
+
+    def __init__(self, chapters: list[dict] | None, summary_raises: Exception | None = None):
         self._chapters = chapters
-        self.complete_calls: list = []
+        self._summary_raises = summary_raises
+        self.complete_calls: list[tuple] = []
 
     def complete(self, messages, schema=None):
-        self.complete_calls.append(messages)
-        return schema(chapters=self._chapters or [])
+        self.complete_calls.append((messages, schema))
+        if "chapters" in schema.model_fields:
+            return schema(chapters=self._chapters or [])
+        if self._summary_raises is not None:
+            raise self._summary_raises
+        return schema(summary="요약 텍스트")
 
 
 class _FakeChapterStore:
@@ -224,9 +234,10 @@ def test_happy_path_stage_transitions():
         (JOB_ID, STAGE_TRANSCRIPT_FETCH, 1),
         (JOB_ID, STAGE_CHAPTER_SPLIT, 2),
         (JOB_ID, STAGE_CHUNKING, 3),
-        (JOB_ID, STAGE_EMBEDDING, 4),
-        (JOB_ID, STAGE_QDRANT_UPSERT, 5),
-        (JOB_ID, STAGE_BM25_BUILD, 6),
+        (JOB_ID, STAGE_CHAPTER_SUMMARIZE, 4),
+        (JOB_ID, STAGE_EMBEDDING, 5),
+        (JOB_ID, STAGE_QDRANT_UPSERT, 6),
+        (JOB_ID, STAGE_BM25_BUILD, 7),
     ]
     assert len(deps["chapter_store"].insert_all_calls) == 1
     assert deps["chapter_store"].insert_all_calls[0][0] == VIDEO_ID
@@ -253,6 +264,8 @@ def test_happy_path_event_sequence():
         "stage_completed",
         "stage_started",
         "stage_completed",
+        "stage_started",
+        "stage_completed",
         "completed",
     ]
     first = deps["publisher"].events[0][1]
@@ -261,7 +274,7 @@ def test_happy_path_event_sequence():
         "stage_index": 1,
         "total_stages": TOTAL_STAGES,
     }
-    assert TOTAL_STAGES == 6
+    assert TOTAL_STAGES == 7
     completed = deps["publisher"].events[-1][1]
     assert completed.data["job_id"] == JOB_ID
     # 완주: 임베딩·적재까지 끝나 영상이 indexed → indexed_at 채워짐(DB video.indexed_at 출처)
@@ -273,16 +286,71 @@ def test_upsert_payload_has_caption_source_and_segments():
     _run(**deps)
 
     points = deps["vector_store"].upserted
-    assert len(points) > 0
     assert deps["vector_store"].ensure_collection_calls == 1
-    for point in points:
-        assert point.source == "caption"
+    caption_points = [p for p in points if p.source == "caption"]
+    summary_points = [p for p in points if p.source == "summary"]
+    assert len(caption_points) > 0
+    for point in caption_points:
         assert len(point.segments) > 0  # Anchor 정밀도용 원본 Segment 묶음 전달
         assert isinstance(point.segments[0], Segment)
-    # BM25 도 같은 (chunk_id, text) 집합으로 build
+    for point in summary_points:
+        assert point.segments is None  # 요약 chunk 는 원본 Segment 가 없음
+    # BM25 는 caption chunk 만 build (요약 미포함)
     video_id, docs = deps["sparse_index"].build_calls[0]
     assert video_id == VIDEO_ID
-    assert {chunk_id for chunk_id, _ in docs} == {p.chunk_id for p in points}
+    assert {chunk_id for chunk_id, _ in docs} == {p.chunk_id for p in caption_points}
+
+
+def test_summary_chunks_loaded_with_summary_source():
+    """Chapter 요약이 source="summary"·segments None 으로 적재되고 BM25 에는 빠진다.
+
+    요약 chunk_id 는 결정적(f"{video_id}:summary:{chapter_index}")이라 재인덱싱 upsert 멱등.
+    임베딩 입력에 요약 텍스트가 실제로 포함됐는지도 upsert 결과와 별개로 고정한다."""
+    deps = _happy_deps()
+    _run(**deps)
+
+    points = deps["vector_store"].upserted
+    caption_points = [p for p in points if p.source == "caption"]
+    summary_points = [p for p in points if p.source == "summary"]
+    assert len(summary_points) > 0
+    for point in summary_points:
+        assert point.segments is None
+        assert point.chunk_id == f"{VIDEO_ID}:summary:{point.chapter_index}"
+    # 임베딩 입력 = caption + summary 텍스트 합 (요약이 실제 임베딩됐음을 고정)
+    embedded_texts = deps["embedder"].embed_calls[0]
+    assert len(embedded_texts) == len(caption_points) + len(summary_points)
+    # BM25 docs 에는 요약 chunk_id 가 없음
+    _, docs = deps["sparse_index"].build_calls[0]
+    summary_ids = {p.chunk_id for p in summary_points}
+    assert summary_ids.isdisjoint({chunk_id for chunk_id, _ in docs})
+
+
+def test_summary_llm_failure_marks_failed_and_reraises():
+    """요약(Stage 4) LLM 실패는 전용 에러 코드 없이 최후 방어선으로 마감된다.
+
+    chapter_summarize 는 fallback 없이 예외를 전파하고, 파이프라인의 indexing_failed 분기가
+    job 을 failed(retryable=True)로 닫은 뒤 재throw 한다. 임베딩(Stage 5)·적재는 진입하지
+    않는다(부분 실패 멱등)."""
+    deps = _happy_deps()
+    deps["llm"] = _FakeLLM(
+        [{"title": "Intro", "start_sec": 0}, {"title": "Body", "start_sec": 60}],
+        summary_raises=RuntimeError("요약 LLM 호출 실패"),
+    )
+
+    with pytest.raises(RuntimeError):
+        _run(**deps)
+
+    assert deps["job_store"].failed[0][:2] == (JOB_ID, ERROR_INDEXING_FAILED)
+    assert deps["job_store"].failed[0][3] is True  # 일시적일 수 있음 → retryable
+    assert deps["job_store"].completed == []
+    assert deps["video_store"].mark_indexed_calls == []
+    # 요약에서 멈춤 — 임베딩·upsert·bm25 미진입
+    assert deps["embedder"].embed_calls == []
+    assert deps["vector_store"].upserted == []
+    assert deps["sparse_index"].build_calls == []
+    error = deps["publisher"].events[-1][1]
+    assert error.event == "error"
+    assert error.data["error_code"] == ERROR_INDEXING_FAILED
 
 
 def test_chapter_split_reuses_existing_chapters_on_retry():
@@ -298,8 +366,8 @@ def test_chapter_split_reuses_existing_chapters_on_retry():
     deps["chapter_store"] = _FakeChapterStore(existing=existing)
     _run(**deps)
 
-    # 목차 재사용: LLM 미호출 + insert 미호출
-    assert deps["llm"].complete_calls == []
+    # 목차 재사용: split LLM 미호출(요약 호출은 정상 진행) + insert 미호출
+    assert all("chapters" not in schema.model_fields for _, schema in deps["llm"].complete_calls)
     assert deps["chapter_store"].insert_all_calls == []
     # 그래도 완주: 기존 목차로 chunking → embedding → upsert → bm25 진행
     assert deps["job_store"].completed == [JOB_ID]
@@ -354,11 +422,11 @@ def test_vector_upsert_failure_marks_failed_and_does_not_complete():
 
 
 def test_bm25_build_failure_at_final_stage_does_not_complete():
-    """마지막 Stage(6, bm25_build) 실패도 완주로 보지 않는다 — 완주 경계 회귀 고정.
+    """마지막 Stage(7, bm25_build) 실패도 완주로 보지 않는다 — 완주 경계 회귀 고정.
 
-    Stage 1~5(transcript→chapter→chunking→embedding→upsert)가 모두 성공해 마지막 단계까지
-    진입했더라도, bm25_build 가 실패하면 job 은 completed 가 되지 않고 video.indexed_at 도
-    채워지지 않는다. 'status=completed/indexed_at 은 6-Stage 전부 통과한 뒤에만'을 못박는다.
+    Stage 1~6(transcript→chapter→chunking→summarize→embedding→upsert)가 모두 성공해 마지막
+    단계까지 진입했더라도, bm25_build 가 실패하면 job 은 completed 가 되지 않고 video.indexed_at
+    도 채워지지 않는다. 'status=completed/indexed_at 은 7-Stage 전부 통과한 뒤에만'을 못박는다.
     SparseIndex.build 의 예외는 4종 분기에 안 잡혀 최후 방어선(indexing_failed)으로 마감 후
     재throw 된다(사일런트 running 고착 방지)."""
     deps = _happy_deps()
@@ -367,9 +435,9 @@ def test_bm25_build_failure_at_final_stage_does_not_complete():
     with pytest.raises(RuntimeError):
         _run(**deps)
 
-    # 마지막 Stage 까지 진입했음을 확인(앞 5단계는 모두 성공·진입)
-    assert (JOB_ID, STAGE_BM25_BUILD, 6) in deps["job_store"].start_stage_calls
-    assert len(deps["vector_store"].upserted) > 0  # Stage 5(upsert)까지는 성공
+    # 마지막 Stage 까지 진입했음을 확인(앞 6단계는 모두 성공·진입)
+    assert (JOB_ID, STAGE_BM25_BUILD, 7) in deps["job_store"].start_stage_calls
+    assert len(deps["vector_store"].upserted) > 0  # Stage 6(upsert)까지는 성공
     # 그럼에도 완주 처리 안 됨 — completed·indexed_at 미기록
     assert deps["job_store"].failed[0][:2] == (JOB_ID, ERROR_INDEXING_FAILED)
     assert deps["job_store"].completed == []
