@@ -42,6 +42,7 @@ describe("registerVideo", () => {
       job_id: "j1",
       already_indexed: false,
       already_indexing: false,
+      newly_added: true,
     };
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -66,6 +67,7 @@ describe("registerVideo", () => {
       job_id: "j1",
       already_indexed: false,
       already_indexing: true,
+      newly_added: false,
     };
     vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(202, body));
 
@@ -81,6 +83,7 @@ describe("registerVideo", () => {
       job_id: null,
       already_indexed: true,
       already_indexing: false,
+      newly_added: false,
     };
     vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, body));
 
