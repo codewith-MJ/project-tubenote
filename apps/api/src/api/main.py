@@ -14,6 +14,7 @@ from adapters.postgres.library_store import PostgresLibraryStore
 from adapters.postgres.video_store import PostgresVideoStore
 from adapters.progress.broker import InMemoryProgressBroker
 from adapters.qdrant.vector_store import QdrantVectorStore
+from adapters.sentence_transformers.reranker import SentenceTransformersReranker
 from adapters.ytdlp.transcript_source import YtDlpTranscriptSource
 from api.auth.jwt_verifier import build_jwks_client
 from api.auth.middleware import AuthGateMiddleware
@@ -102,9 +103,10 @@ def _make_ask_graph_provider(
     vector_store: VectorStore,
     sparse_index: SparseIndex,
 ) -> Callable[[], CompiledStateGraph[AgentState]]:
-    """Ask 그래프를 지연 컴파일·캐시하는 provider 를 만든다. LLM 클라이언트는 첫 호출 때 지연
-    생성(빈 OPENAI_API_KEY 로는 OpenAI 생성자가 즉시 실패하므로 app import 시점엔 안 만든다).
-    그래프 컴파일 비용을 매 요청마다 치르지 않도록 1회 빌드 후 캐시한다."""
+    """Ask 그래프를 지연 컴파일·캐시하는 provider 를 만든다. LLM 클라이언트와 reranker 는 첫 호출
+    때 지연 생성한다(LLM 은 빈 OPENAI_API_KEY 로 생성자가 즉시 실패하고, reranker 는 from_model_name
+    이 torch+모델을 로드해 무거우므로 app import 시점엔 둘 다 안 만든다). 그래프 컴파일 비용을 매
+    요청마다 치르지 않도록 1회 빌드 후 캐시한다."""
     cache: dict[str, CompiledStateGraph[AgentState]] = {}
 
     def provider() -> CompiledStateGraph[AgentState]:
@@ -112,11 +114,15 @@ def _make_ask_graph_provider(
             llm = OpenAILLMClient.from_api_key(
                 settings.OPENAI_API_KEY, model=settings.OPENAI_CHAT_MODEL
             )
+            reranker = SentenceTransformersReranker.from_model_name(
+                settings.RERANKER_MODEL, device=settings.RERANKER_DEVICE
+            )
             cache["graph"] = build_ask_graph(
                 embedder=embedder,
                 vector_store=vector_store,
                 sparse_index=sparse_index,
                 llm=llm,
+                reranker=reranker,
             )
         return cache["graph"]
 

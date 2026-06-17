@@ -31,6 +31,8 @@
 | `QDRANT_COLLECTION` | 단일 벡터 collection 이름 (기본 `chunks`, ADR 0003) | Phase 1 |
 | `OLLAMA_URL` | 임베딩 런타임 (`docker-compose.yml`, 기본 `http://localhost:11434`) | Phase 1 |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | 임베딩 모델·차원 (기본 `bge-m3` / `1024`, 교체·비교용) | Phase 1 |
+| `RERANKER_MODEL` | 재정렬 모델 (기본 `BAAI/bge-reranker-v2-m3`, 인프로세스 실행, ADR 0001) | Phase 1 |
+| `RERANKER_DEVICE` | 재정렬 실행 디바이스 (기본 `auto` = mac MPS·배포 CPU 자동, 문제 시 `cpu`) | Phase 1 |
 | `LANGFUSE_*` | tracing | Phase 2 |
 
 ---

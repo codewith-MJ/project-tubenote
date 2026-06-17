@@ -14,6 +14,7 @@ answer_node 설계 요지:
 - citation 검증·anchor 도출·no_grounding 판단은 여기서 하지 않는다(application/AskService 책임).
 """
 
+import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -28,6 +29,7 @@ from domain.routing import Route
 from graph.state import AgentState
 from ports.embedder import Embedder
 from ports.llm_client import LLMClient, Message
+from ports.reranker import Reranker, RerankError
 from ports.sparse_index import SparseIndex
 from ports.vector_store import VectorStore
 
@@ -36,9 +38,16 @@ if TYPE_CHECKING:
     # 경고가 난다. 타입 검사에만 필요하므로 TYPE_CHECKING 으로 격리해 런타임은 의존하지 않는다.
     from langgraph.graph.state import StateNode  # type: ignore[attr-defined]
 
-# factual Answer 컨텍스트로 LLM 에 줄 상위 chunk 수(payload 보유분 기준). 재정렬 실통합은 #9.
-# overview 는 cap 없이 검색된 전부(retrieve 가 OVERVIEW_RETRIEVE_TOP_K 로 이미 제한)를 준다.
+logger = logging.getLogger(__name__)
+
+# factual Answer 컨텍스트로 LLM 에 줄 상위 chunk 수(payload 보유분 기준). rerank 가 이미
+# RERANK_TOP_K 으로 좁혀 무해. overview 는 cap 없이 검색된 전부(retrieve 가
+# OVERVIEW_RETRIEVE_TOP_K 로 이미 제한)를 준다.
 ANSWER_CONTEXT_TOP_N = 8
+
+# factual Rerank 가 Answer 로 넘길 상위 chunk 수(Specialist 설정). 노드 깊숙이 하드코딩하지 않고
+# 상수로 둬 Phase 2 동적 컷오프·application 설정 이관에 대비한다.
+RERANK_TOP_K = 5
 
 # Answer 프롬프트 (HITL #1 승인). 전문 docs/prompts.md.
 _ANSWER_SYSTEM_PROMPT = (
@@ -147,9 +156,33 @@ def grounding_gate(state: AgentState) -> str:
     return "answer" if route == "overview" else "rerank"
 
 
-def rerank_node(state: AgentState) -> AgentState:
-    """no-op 통과 (reranked = retrieved, K2=K1). 실제 reranker 통합은 #8/#9."""
-    return {"reranked_chunks": state["retrieved_chunks"]}
+def make_rerank_node(reranker: Reranker) -> "StateNode[AgentState, None]":
+    """Reranker 를 바인딩한 rerank 노드를 만든다 (factual Route 전용 — overview 는 게이트가 우회).
+
+    인용 가능한(text 보유) chunk 만 후보로 모아 query 관련도로 재정렬하고 상위 RERANK_TOP_K 를
+    reranked_chunks 로 넘긴다. 재정렬 실패(RerankError)·빈 후보는 사일런트로 삼키지 않고 retrieve
+    결과 그대로 폴백(graceful degradation)하며 reranker_used 로 발동 여부를 노출한다."""
+
+    def rerank_node(state: AgentState) -> AgentState:
+        retrieved = state["retrieved_chunks"]
+        # sparse-only(text None)는 인용 불가라 후보에서 제외. if 안에서 text 가 str 로 narrow 된다.
+        candidates: list[RetrievedChunk] = []
+        documents: list[str] = []
+        for chunk in retrieved:
+            if chunk.text is not None:
+                candidates.append(chunk)
+                documents.append(chunk.text)
+        if not documents:  # 게이트 이후 정상 경로엔 없음(방어적).
+            return {"reranked_chunks": retrieved, "reranker_used": False}
+        try:
+            results = reranker.rerank(state["query"], documents, RERANK_TOP_K)
+        except RerankError as exc:  # 폴백 = retrieve 결과 그대로 (사일런트 금지 — 명시 로그).
+            logger.warning("재정렬 실패 — retrieve 결과로 폴백: %s", exc)
+            return {"reranked_chunks": retrieved, "reranker_used": False}
+        reranked = [candidates[result.index] for result in results]
+        return {"reranked_chunks": reranked, "reranker_used": True}
+
+    return rerank_node
 
 
 def make_answer_node(llm: LLMClient) -> "StateNode[AgentState, None]":

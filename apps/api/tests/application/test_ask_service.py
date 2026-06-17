@@ -15,6 +15,7 @@ from application.ask_service import AskNoGrounding, AskSuccess, ask
 from domain.models import Segment
 from graph.build import build_ask_graph
 from ports.llm_client import Message
+from ports.reranker import RerankResult
 from ports.vector_store import SearchHit
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -101,12 +102,23 @@ def _summary_hit(chunk_id: str, *, start: int, end: int, text: str) -> SearchHit
     )
 
 
+class _IdentityReranker:
+    """입력 순서를 유지하며 상위 top_k 를 돌려주는 가짜 reranker(정책 검증엔 순서 무관)."""
+
+    def rerank(self, query: str, documents: list[str], top_k: int) -> list[RerankResult]:
+        ranked = [
+            RerankResult(index=i, score=float(len(documents) - i)) for i in range(len(documents))
+        ]
+        return ranked[:top_k]
+
+
 def _graph(*, hits: list[SearchHit], sparse: list[tuple[str, float]], llm: _FakeLLM) -> Any:
     return build_ask_graph(
         embedder=_FakeEmbedder(),
         vector_store=_FakeVectorStore(hits),
         sparse_index=_FakeSparseIndex(sparse),
         llm=llm,
+        reranker=_IdentityReranker(),
     )
 
 
@@ -146,6 +158,7 @@ def test_grounded_answer_streams_and_derives_anchor() -> None:
     assert "".join(received) == ANSWER  # 델타 누적 == 답 전체
     assert isinstance(result, AskSuccess)
     assert result.route == "factual"
+    assert result.reranker_used is True  # factual 은 rerank 노드를 거친다
     assert len(result.citations) == 1
     assert result.citations[0].chunk_id == "c1"
     assert result.citations[0].anchor_sec == 18  # 매칭 Segment.start_sec, 서버 도출
@@ -197,6 +210,7 @@ def test_overview_anchors_citation_to_chapter_start() -> None:
     assert "".join(received) == ANSWER
     assert isinstance(result, AskSuccess)
     assert result.route == "overview"
+    assert result.reranker_used is False  # overview 는 rerank 를 우회 → 키 부재 → False
     assert len(result.citations) == 1
     assert result.citations[0].chunk_id == "dQw:summary:1"
     assert result.citations[0].anchor_sec == 300  # Chapter 시작(= summary start_sec), 서버 도출

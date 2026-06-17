@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     # Qdrant 벡터 DB(docker). 단일 collection + payload source 로 구분(ADR 0003).
     QDRANT_URL: str = "http://localhost:6333"
     QDRANT_COLLECTION: str = "chunks"
+    # 재정렬(factual Route Retrieve→Rerank). 인프로세스 실행(ADR 0001). 코드 수정 없이
+    # 교체·비교가 가능하도록 설정값으로 노출. bge-reranker-v2-m3 = 다국어 cross-encoder.
+    RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3"
+    # 실행 디바이스. auto = mac(MPS)·배포(CPU) 자동 선택. MPS 문제 시 "cpu" 강제. 해석은 어댑터.
+    RERANKER_DEVICE: str = "auto"
 
 
 @lru_cache(maxsize=1)

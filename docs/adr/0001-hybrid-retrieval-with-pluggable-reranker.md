@@ -4,6 +4,8 @@
 
 Reranker는 `Reranker` 인터페이스로 추상화한다. 초기 구현은 무료·로컬·다국어 강점의 `bge-reranker-v2-m3`를 사용하고, 트래픽이 늘거나 다국어 SOTA가 필요해지는 시점에 Cohere Rerank 등으로 1줄 교체할 수 있도록 한다.
 
+초기 호스팅은 앱 프로세스 내 `sentence-transformers` CrossEncoder로 실행한다(GPU 부재·arm64 개발 환경에 맞춤). 레이턴시·트래픽 요구가 커지면 같은 `Reranker` 인터페이스를 통해 전용 서빙(GPU)·호스팅 API로 교체한다.
+
 ## Considered Options
 
 - Dense only (bge-m3): 자막 도메인 약점
