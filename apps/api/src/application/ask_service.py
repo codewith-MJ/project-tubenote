@@ -41,6 +41,8 @@ class AskSuccess:
     route: Route
     citations: list[Citation]
     latency_ms: int
+    # 이 답변이 재정렬을 거쳤는지(실패·우회 시 False). 폴백을 클라이언트가 알 수 있게 노출한다.
+    reranker_used: bool
 
 
 @dataclass(frozen=True)
@@ -77,10 +79,14 @@ def ask(
     raw_citations = state.get("citations", [])
     validated = _validate_for_route(route, raw_citations, chunks)
     latency_ms = int((time.monotonic() - start) * 1000)
+    # overview 는 rerank 를 우회해 키가 없으므로 False(재정렬 안 거침). route 가 우회·실패를 구분한다.
+    reranker_used = state.get("reranker_used", False)
 
     if not validated:
         return AskNoGrounding()
-    return AskSuccess(route=route, citations=validated, latency_ms=latency_ms)
+    return AskSuccess(
+        route=route, citations=validated, latency_ms=latency_ms, reranker_used=reranker_used
+    )
 
 
 def _validate_for_route(

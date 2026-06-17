@@ -4,7 +4,7 @@
 - router_node: 키워드(overview) / LLM fallback(factual) 경로로 route 분류
 - retrieve_node: route 별 retrieve_for_route 결과를 retrieved_chunks 로 (fake 포트 주입)
 - grounding_gate: route-aware 3-way(END / "rerank" / "answer")
-- rerank_node: no-op 통과 (reranked_chunks == retrieved_chunks)
+- make_rerank_node: 후보 재정렬→top_k 매핑 / 실패·빈 후보 폴백 + reranker_used 노출
 - answer_node: LLM 델타를 emit 으로 순서대로 흘리고, 최종 답·날것 citations 를 state 에 기록
 - answer_node 컨텍스트: factual=자막 [mm:ss]·상위 N개 / overview=Chapter 요약·cap 없음
 """
@@ -19,14 +19,16 @@ from domain.citation import RawCitation
 from domain.models import Segment
 from graph.nodes import (
     ANSWER_CONTEXT_TOP_N,
+    RERANK_TOP_K,
     AnswerOutput,
     grounding_gate,
     make_answer_node,
+    make_rerank_node,
     make_retrieve_node,
     make_router_node,
-    rerank_node,
 )
 from ports.llm_client import Message
+from ports.reranker import RerankError, RerankResult
 from ports.vector_store import SearchHit
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -221,10 +223,89 @@ def test_grounding_gate_ends_when_no_payload() -> None:
     assert grounding_gate(state) == END
 
 
-def test_rerank_node_is_passthrough() -> None:
-    retrieved = [_chunk("c1", segments=(Segment(0, 5, "a"),), text="a")]
-    out = rerank_node({"retrieved_chunks": retrieved})
+class _SpyReranker:
+    """rerank 호출을 기록하고 identity 상위 top_k 를 돌려주는 가짜 reranker(error 모드 지원)."""
+
+    def __init__(self, *, error: bool = False) -> None:
+        self.calls: list[tuple[str, list[str], int]] = []
+        self._error = error
+
+    def rerank(self, query: str, documents: list[str], top_k: int) -> list[RerankResult]:
+        self.calls.append((query, list(documents), top_k))
+        if self._error:
+            raise RerankError("재정렬 추론 실패")
+        # 입력 순서 그대로 점수만 내림차순으로 부여해 상위 top_k 절단(매핑 검증용).
+        ranked = [
+            RerankResult(index=i, score=float(len(documents) - i)) for i in range(len(documents))
+        ]
+        return ranked[:top_k]
+
+
+def _factual_chunks(n: int) -> list[RetrievedChunk]:
+    return [
+        _chunk(f"c{i}", segments=(Segment(i, i + 1, f"문장{i}"),), text=f"문장{i}")
+        for i in range(n)
+    ]
+
+
+def test_rerank_node_truncates_to_top_k_and_maps_indices() -> None:
+    reranker = _SpyReranker()
+    retrieved = _factual_chunks(RERANK_TOP_K + 3)  # >top_k 입력
+    out = make_rerank_node(reranker)({"query": QUERY, "retrieved_chunks": retrieved})
+
+    reranked = out["reranked_chunks"]
+    assert [c.chunk_id for c in reranked] == [f"c{i}" for i in range(RERANK_TOP_K)]  # 상위 5개 매핑
+    assert out["reranker_used"] is True
+    query, documents, top_k = reranker.calls[0]
+    assert query == QUERY
+    assert top_k == RERANK_TOP_K
+    assert documents == [f"문장{i}" for i in range(RERANK_TOP_K + 3)]  # 후보 text 그대로 전달
+
+
+def test_rerank_node_falls_back_to_retrieved_on_error() -> None:
+    reranker = _SpyReranker(error=True)
+    retrieved = _factual_chunks(3)
+    out = make_rerank_node(reranker)({"query": QUERY, "retrieved_chunks": retrieved})
+
+    assert out["reranked_chunks"] is retrieved  # 폴백 = retrieve 결과 그대로
+    assert out["reranker_used"] is False
+
+
+def test_rerank_node_skips_reranker_when_no_text_candidates() -> None:
+    reranker = _SpyReranker()
+    retrieved = [_chunk("c1", segments=None, text=None)]  # sparse-only(인용 불가)
+    out = make_rerank_node(reranker)({"query": QUERY, "retrieved_chunks": retrieved})
+
     assert out["reranked_chunks"] is retrieved
+    assert out["reranker_used"] is False
+    assert reranker.calls == []  # 후보가 없으면 reranker 미호출
+
+
+def test_rerank_node_maps_indices_to_text_candidates_only() -> None:
+    """sparse-only(text None)가 섞여 있어도 후보(text 보유)만 추려 재정렬하고, reranker index 는
+    retrieved 가 아니라 candidates 기준으로 매핑된다(역순 결과로 매핑 정확성을 드러낸다)."""
+
+    class _ReorderReranker:
+        def __init__(self) -> None:
+            self.seen_documents: list[str] | None = None
+
+        def rerank(self, query: str, documents: list[str], top_k: int) -> list[RerankResult]:
+            self.seen_documents = list(documents)
+            # 입력을 역순으로 재정렬해 반환 → index 가 candidates 기준임을 검증할 수 있다.
+            return [RerankResult(index=i, score=float(i)) for i in reversed(range(len(documents)))]
+
+    reranker = _ReorderReranker()
+    retrieved = [
+        _chunk("dense_a", segments=(Segment(0, 1, "에이"),), text="에이"),
+        _chunk("sparse_b", segments=None, text=None),  # 인용 불가 → 후보 제외
+        _chunk("dense_c", segments=(Segment(2, 3, "씨"),), text="씨"),
+        _chunk("sparse_d", segments=None, text=None),  # 인용 불가 → 후보 제외
+    ]
+    out = make_rerank_node(reranker)({"query": QUERY, "retrieved_chunks": retrieved})
+
+    assert reranker.seen_documents == ["에이", "씨"]  # 후보 text 만, retrieved 순서대로
+    assert [c.chunk_id for c in out["reranked_chunks"]] == ["dense_c", "dense_a"]  # 역순 매핑
+    assert out["reranker_used"] is True
 
 
 # --- answer ------------------------------------------------------------------

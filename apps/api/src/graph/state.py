@@ -22,5 +22,8 @@ class AgentState(TypedDict, total=False):
     route: Route
     retrieved_chunks: list[RetrievedChunk]
     reranked_chunks: list[RetrievedChunk]
+    # rerank 노드가 실제로 재정렬했는지(성공=True / 실패·빈 후보 폴백=False). overview 는 rerank 를
+    # 우회해 키 부재 → 소비측(AskService)이 기본값 False 로 읽는다.
+    reranker_used: bool
     draft_answer: str
     citations: list[RawCitation]

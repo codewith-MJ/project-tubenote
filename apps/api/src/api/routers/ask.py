@@ -92,6 +92,7 @@ def _terminal_frame(result: AskSuccess | AskNoGrounding) -> str:
             "route": result.route,
             "citations": [asdict(c) for c in result.citations],
             "latency_ms": result.latency_ms,
+            "reranker_used": result.reranker_used,
         },
     )
 

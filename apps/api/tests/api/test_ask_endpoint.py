@@ -38,6 +38,7 @@ from graph.build import build_ask_graph
 from graph.nodes import AnswerOutput
 from ports.embedder import EmbeddingError
 from ports.llm_client import Message
+from ports.reranker import RerankResult
 from ports.transcript_source import Transcript
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -264,6 +265,20 @@ def _seed_indexed_video(
     )
 
 
+class _IdentityReranker:
+    """입력 순서를 유지하며 상위 top_k 를 돌려주는 가짜 reranker.
+
+    엔드포인트 통합은 SSE 배선·done 프레임을 검증할 뿐 재정렬 품질은 보지 않으므로, 실모델
+    (from_model_name 의 torch+가중치 로드, 느림)이 아니라 가짜를 주입해 pre-push pytest 를
+    가볍게 유지한다. 실모델 재정렬 검증은 U2 계약 테스트(RUN_RERANKER_CONTRACT) 담당."""
+
+    def rerank(self, query: str, documents: list[str], top_k: int) -> list[RerankResult]:
+        ranked = [
+            RerankResult(index=i, score=float(len(documents) - i)) for i in range(len(documents))
+        ]
+        return ranked[:top_k]
+
+
 def _build_client(
     embedder: OllamaEmbedder,
     vector_store: QdrantVectorStore,
@@ -277,6 +292,7 @@ def _build_client(
         vector_store=vector_store,
         sparse_index=sparse_index,
         llm=_FakeStreamingLLM(),
+        reranker=_IdentityReranker(),
     )
     app.dependency_overrides[get_ask_service] = lambda: functools.partial(ask, graph)
     return TestClient(app)
@@ -317,6 +333,7 @@ def test_ask_streams_answer_with_grounded_citation(
     # 서버 도출 anchor 가 실제 적재된 Segment.start_sec 와 일치(Segment 단위 정밀도 AC)
     assert citation["anchor_sec"] == _START_SEC_BY_TEXT[citation["quote"]]
     assert isinstance(payload["latency_ms"], int)
+    assert payload["reranker_used"] is True  # factual 은 rerank 노드를 거친다
 
 
 def test_ask_streams_overview_answer(
@@ -351,6 +368,7 @@ def test_ask_streams_overview_answer(
     # overview anchor 는 매칭된 요약 청크의 Chapter 시작 시각(단일 Chapter "인트로" start_sec=0)
     assert payload["citations"][0]["anchor_sec"] == 0
     assert isinstance(payload["latency_ms"], int)
+    assert payload["reranker_used"] is False  # overview 는 rerank 를 우회
 
 
 def test_ask_unindexed_video_returns_409(

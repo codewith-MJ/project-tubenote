@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from domain.models import Segment
 from graph.build import build_ask_graph
 from ports.llm_client import Message
+from ports.reranker import RerankResult
 from ports.vector_store import SearchHit
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -69,6 +70,20 @@ class _FakeLLM:
         )
 
 
+class _SpyReranker:
+    """rerank 호출 횟수를 기록하고 identity 상위 top_k 를 돌려주는 가짜 reranker."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def rerank(self, query: str, documents: list[str], top_k: int) -> list[RerankResult]:
+        self.calls += 1
+        ranked = [
+            RerankResult(index=i, score=float(len(documents) - i)) for i in range(len(documents))
+        ]
+        return ranked[:top_k]
+
+
 def _hit(chunk_id: str, *, start: int, end: int, text: str) -> SearchHit:
     return SearchHit(
         chunk_id=chunk_id,
@@ -85,6 +100,7 @@ def _hit(chunk_id: str, *, start: int, end: int, text: str) -> SearchHit:
 
 def test_ask_graph_runs_factual_path_end_to_end() -> None:
     answer = "useEffect 는 렌더링 후에 실행됩니다 [00:18]"
+    reranker = _SpyReranker()
     graph = build_ask_graph(
         embedder=_FakeEmbedder(),
         vector_store=_FakeVectorStore(
@@ -92,6 +108,7 @@ def test_ask_graph_runs_factual_path_end_to_end() -> None:
         ),
         sparse_index=_FakeSparseIndex([("c1", 2.0)]),
         llm=_FakeLLM(answer=answer, citations=[("c1", "useEffect 는 렌더링 후에 실행됩니다")]),
+        reranker=reranker,
     )
 
     received: list[str] = []
@@ -103,17 +120,20 @@ def test_ask_graph_runs_factual_path_end_to_end() -> None:
     assert final["route"] == "factual"
     assert [c.chunk_id for c in final["retrieved_chunks"]] == ["c1"]
     assert [c.chunk_id for c in final["reranked_chunks"]] == ["c1"]
+    assert final["reranker_used"] is True
+    assert reranker.calls == 1  # factual 은 rerank 노드를 1회 거친다
     assert final["draft_answer"] == answer
     assert [c.chunk_id for c in final["citations"]] == ["c1"]
     assert "".join(received) == answer
 
 
-def _build(*, hits: list[SearchHit], sparse: list[tuple[str, float]]) -> Any:
+def _build(*, hits: list[SearchHit], sparse: list[tuple[str, float]], reranker: Any = None) -> Any:
     return build_ask_graph(
         embedder=_FakeEmbedder(),
         vector_store=_FakeVectorStore(hits),
         sparse_index=_FakeSparseIndex(sparse),
         llm=_FakeLLM(answer="X", citations=[("c1", "X")]),
+        reranker=reranker or _SpyReranker(),
     )
 
 
@@ -166,11 +186,13 @@ def _summary_hit(chunk_id: str, *, start: int, end: int, text: str) -> SearchHit
 def test_ask_graph_runs_overview_path_bypassing_rerank() -> None:
     """overview 질의(키워드)는 summary 를 검색하고 rerank 를 우회해 곧장 answer 로 간다."""
     answer = "이 영상은 세 가지 핵심을 다룬다"
+    reranker = _SpyReranker()
     graph = build_ask_graph(
         embedder=_FakeEmbedder(),
         vector_store=_FakeVectorStore([_summary_hit("s0", start=0, end=90, text="핵심 요약")]),
         sparse_index=_FakeSparseIndex([]),
         llm=_FakeLLM(answer=answer, citations=[("s0", "핵심 요약")]),
+        reranker=reranker,
     )
 
     received: list[str] = []
@@ -182,5 +204,7 @@ def test_ask_graph_runs_overview_path_bypassing_rerank() -> None:
     assert final["route"] == "overview"
     assert [c.chunk_id for c in final["retrieved_chunks"]] == ["s0"]
     assert "reranked_chunks" not in final  # rerank 노드 미경유
+    assert "reranker_used" not in final  # 우회 → 노드가 키를 채우지 않음
+    assert reranker.calls == 0  # overview 는 rerank 를 우회한다
     assert final["draft_answer"] == answer
     assert "".join(received) == answer
