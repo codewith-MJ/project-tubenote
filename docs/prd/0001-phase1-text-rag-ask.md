@@ -173,11 +173,12 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 - **chapters** (글로벌): `chapter_id PK`, video_id FK, chapter_index, title, start_sec, end_sec. `UNIQUE (video_id, chapter_index)`.
 - **users_videos** (사용자 라이브러리): `(user_id, video_id) PK`, added_at
 - **indexing_jobs**: `job_id PK`, user_id FK, video_id FK, status, stage, stage_index, total_stages, error jsonb, created_at, updated_at. 동시 인덱싱 방지를 위한 부분 UNIQUE 인덱스: `CREATE UNIQUE INDEX ON indexing_jobs (video_id) WHERE status IN ('pending', 'running')`.
+- **ask_history**: `ask_id PK`, user_id FK, video_id FK, query, answer, citations jsonb, route, latency_ms, error_code, created_at. 인덱스 `(user_id, video_id, created_at desc)`. 모든 Ask 결과(성공·근거부족·인프라오류)를 보존(디버깅·평가 재현).
 - **notes** (Phase 3): `note_id PK`, user_id FK, video_id FK, chapter_id FK, transcript_distilled, learner_questions jsonb, learner_insights, updated_at
 
 #### RLS (Row Level Security)
 
-- `users_videos`, `indexing_jobs`, `notes`: `user_id = auth.uid()` 정책 적용 (ADR 0008)
+- `users_videos`, `indexing_jobs`, `ask_history`, `notes`: `user_id = auth.uid()` 정책 적용 (ADR 0008)
 - `videos`, `chapters`: 공개 읽기 (글로벌)
 
 ### Schema (Qdrant)
