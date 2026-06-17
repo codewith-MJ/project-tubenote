@@ -127,6 +127,7 @@ api → application → domain ← ports ← adapters
 | OpenAI (GPT-4o-mini) | LLM (Router fallback·Answer·Summary) | `.env` `OPENAI_API_KEY` | Phase 1 |
 | YouTube (yt-dlp) | 자막 수집 | API 키 불필요 | Phase 1 |
 | bge-m3 | 임베딩 (KO+EN, 8K 컨텍스트) | 로컬 모델 | Phase 1 |
+| bge-reranker-v2-m3 | 재정렬 (factual Route Rerank) | 로컬 모델 (인프로세스) | Phase 1 |
 | Qdrant | 벡터 DB | docker, `http://localhost:6333` | Phase 1 |
 | Supabase | Postgres + Auth (Google OAuth) + RLS | `.env` Supabase keys | Phase 1 |
 | Upstash Redis | 캐시·세션·Arq broker (Phase 6) | `.env` Upstash keys | Phase 1 |

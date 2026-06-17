@@ -18,6 +18,8 @@ yt-dlp 자막 수집, Chunking, bge-m3 + Qdrant, Hybrid retriever + bge-reranker
 ### Phase 2 — Evaluation Baseline
 Golden Set 영상 3×10 → 5×30 확장, Langfuse 트레이싱, Retrieval/Generation/Routing/Anchor Eval, Ablation(chunking·retriever·reranker·**BM25 형태소 토큰화** ← Deferred 참조).
 
+reranker Ablation 세부: **고정 top-K(=#9의 5) vs 동적 점수 컷오프(threshold)** 비교를 포함한다. `Reranker` 포트가 score를 반환하므로 Phase 2에서 노드 필터만 추가하면 되며, 컷오프 도입 여부는 Golden Set 측정 후 결정한다.
+
 이슈 #8 수동 E2E 관찰(`docs/ai-quality-log/results.md` R-002)을 Eval 항목에 **반드시 포함**:
 - **Routing Eval**: "요약" 키워드 오탐 — "X 개념 요약해줘"가 overview 로 단락됨(`정리`는 키워드 제외라 LLM→factual 인데 `요약`은 포함이라 LLM 닿기 전 overview). "요약"이 특정 개념과 함께 오는 빈도를 측정해 키워드 강등(LLM 위임) 또는 few-shot "X 개념 요약해줘→factual" 보강 결정.
 - **Generation Eval**: 답변 개념 윤색 — 근거엔 없는 내용을 매끄럽게 끼워 넣는 경향(예: 소프트웨어 2.0 설명에 "LLM" 혼입, 실제론 3.0) 정확도 측정.

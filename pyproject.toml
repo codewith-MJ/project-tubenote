@@ -12,6 +12,7 @@ dependencies = [
     "pyjwt[crypto]>=2.13.0",
     "qdrant-client>=1.12,<1.13",
     "rank-bm25>=0.2.2",
+    "sentence-transformers>=5.5.1",
     "sqlalchemy>=2.0.50",
     "uvicorn[standard]>=0.47.0",
     "yt-dlp>=2026.3.17",
