@@ -302,11 +302,15 @@ def test_missing_auth_returns_401(build_client: ClientBuilder) -> None:
 
 
 class FakeLibraryStore:
-    """LibraryStore 테스트 더블 — list_for_user 만 사용. add 는 본 라우터에서 미호출."""
+    """LibraryStore 테스트 더블 — list_for_user·remove 사용. add 는 본 라우터에서 미호출."""
 
-    def __init__(self, items_by_user: dict[str, list[LibraryItem]]) -> None:
+    def __init__(
+        self, items_by_user: dict[str, list[LibraryItem]], remove_result: bool = True
+    ) -> None:
         self._items_by_user = items_by_user
+        self._remove_result = remove_result
         self.calls: list[str] = []
+        self.remove_calls: list[tuple[str, str]] = []
 
     def add(self, user_id: str, video_id: str) -> bool:  # pragma: no cover - 미사용
         raise NotImplementedError
@@ -314,6 +318,10 @@ class FakeLibraryStore:
     def list_for_user(self, user_id: str) -> list[LibraryItem]:
         self.calls.append(user_id)
         return self._items_by_user.get(user_id, [])
+
+    def remove(self, user_id: str, video_id: str) -> bool:
+        self.remove_calls.append((user_id, video_id))
+        return self._remove_result
 
 
 def _build_get_client(library: FakeLibraryStore) -> TestClient:
@@ -398,6 +406,44 @@ def test_list_library_requires_auth() -> None:
     assert res.status_code == 401
     assert res.json()["detail"]["error_code"] == "auth_required"
     assert library.calls == []
+
+
+# --- DELETE /videos/{video_id}/library --------------------------------------
+
+
+def test_remove_from_library_returns_204(token_factory: Callable[..., str]) -> None:
+    library = FakeLibraryStore({})
+    client = _build_get_client(library)
+
+    res = client.delete("/videos/dQw4w9WgXcQ/library", headers=_auth(token_factory(sub="u1")))
+
+    assert res.status_code == 204
+    assert res.content == b""  # 본문 없음
+    assert library.remove_calls == [("u1", "dQw4w9WgXcQ")]  # JWT sub·경로 video_id 전달
+
+
+def test_remove_from_library_idempotent_when_absent(
+    token_factory: Callable[..., str],
+) -> None:
+    """담지 않은 영상을 빼도 204(멱등) — store 가 False 를 반환해도 에러로 바꾸지 않는다."""
+    library = FakeLibraryStore({}, remove_result=False)
+    client = _build_get_client(library)
+
+    res = client.delete("/videos/dQw4w9WgXcQ/library", headers=_auth(token_factory(sub="u1")))
+
+    assert res.status_code == 204
+    assert library.remove_calls == [("u1", "dQw4w9WgXcQ")]
+
+
+def test_remove_from_library_requires_auth() -> None:
+    library = FakeLibraryStore({})
+    client = _build_get_client(library)
+
+    res = client.delete("/videos/dQw4w9WgXcQ/library")
+
+    assert res.status_code == 401
+    assert res.json()["detail"]["error_code"] == "auth_required"
+    assert library.remove_calls == []  # 인증 실패 시 store 미호출
 
 
 # --- GET /videos/{video_id} -------------------------------------------------

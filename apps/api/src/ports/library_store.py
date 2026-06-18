@@ -25,6 +25,14 @@ class LibraryStore(Protocol):
         """
         ...
 
+    def remove(self, user_id: str, video_id: str) -> bool:
+        """사용자 라이브러리에서 영상을 제거한다. 없으면 무시(멱등).
+
+        실제로 있던 영상을 지웠으면 True, 원래 없던 영상이면 False.
+        글로벌 videos·ask_history 는 건드리지 않는다(users_videos 행만 삭제).
+        """
+        ...
+
     def list_for_user(self, user_id: str) -> list[LibraryItem]:
         """사용자가 담은 영상 목록. added_at DESC(최근에 담은 영상이 위)."""
         ...

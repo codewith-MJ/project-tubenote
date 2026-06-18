@@ -25,6 +25,16 @@ class PostgresLibraryStore:
             ).first()
         return row is not None  # 충돌 시 returning 없음 → 이미 있던 영상
 
+    def remove(self, user_id: str, video_id: str) -> bool:
+        with self._engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    "delete from users_videos where user_id = :uid and video_id = :vid returning 1"
+                ),
+                {"uid": user_id, "vid": video_id},
+            ).first()
+        return row is not None  # returning 없음 → 원래 없던 영상(멱등)
+
     def list_for_user(self, user_id: str) -> list[LibraryItem]:
         with self._engine.connect() as conn:
             rows = conn.execute(

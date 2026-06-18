@@ -166,6 +166,73 @@ def test_library_contains_false_for_other_users_video(
     assert library.contains(me, VIDEO_ID) is False
 
 
+def test_library_remove_returns_true_when_present_false_when_absent(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """remove 반환값으로 실삭제/이미없음을 구분(멱등). 제거 후 재등록도 막지 않는다."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(user_id, VIDEO_ID)
+
+    assert library.remove(user_id, VIDEO_ID) is True  # 있던 영상 삭제
+    assert library.remove(user_id, VIDEO_ID) is False  # 이미 없음(멱등)
+    assert library.add(user_id, VIDEO_ID) is True  # 재등록 복원 가능
+
+
+def test_library_remove_deletes_only_caller_row(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """같은 영상을 둘 다 담아도 내 remove 가 남의 보유를 지우지 않는다(사용자 격리)."""
+    me = make_user()
+    other = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(me, VIDEO_ID)
+    library.add(other, VIDEO_ID)
+
+    library.remove(me, VIDEO_ID)
+
+    assert library.contains(me, VIDEO_ID) is False
+    assert library.contains(other, VIDEO_ID) is True
+
+
+def test_library_remove_keeps_global_video_and_ask_history(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """라이브러리 제거는 users_videos 행만 삭제 — 글로벌 videos·ask_history 는 유지한다."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(user_id, VIDEO_ID)
+    ask_id = str(uuid.uuid4())
+    PostgresAskHistoryStore(db_engine).save(
+        AskHistoryRecord(
+            ask_id=ask_id,
+            user_id=user_id,
+            video_id=VIDEO_ID,
+            query="질문",
+            answer=None,
+            citations=None,
+            route=None,
+            latency_ms=0,
+            error_code="internal_error",
+        )
+    )
+
+    library.remove(user_id, VIDEO_ID)
+
+    with db_engine.connect() as conn:
+        video_alive = conn.execute(
+            text("select 1 from videos where video_id=:vid"), {"vid": VIDEO_ID}
+        ).first()
+        ask_alive = conn.execute(
+            text("select 1 from ask_history where ask_id=:aid"), {"aid": ask_id}
+        ).first()
+    assert video_alive is not None  # 글로벌 영상 유지
+    assert ask_alive is not None  # Ask 기록 유지(eval 재현성)
+
+
 # --- JobStore ---------------------------------------------------------------
 
 
