@@ -25,6 +25,12 @@ vi.mock("next/navigation", () => ({
   usePathname: () => mockPathname,
 }));
 
+// SidebarItem 내부의 제거 다이얼로그는 라우터·쿼리 클라이언트를 요구한다.
+// 이 테스트의 관심사는 목록 렌더라 다이얼로그는 stub으로 둔다.
+vi.mock("@/components/remove-from-library-dialog", () => ({
+  RemoveFromLibraryDialog: () => null,
+}));
+
 const useLibraryMock = vi.fn();
 const useSidebarStateMock = vi.fn();
 

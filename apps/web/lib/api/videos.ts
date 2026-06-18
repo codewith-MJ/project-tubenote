@@ -95,6 +95,21 @@ export async function listLibrary(
   return (await res.json()) as LibraryItem[];
 }
 
+export async function removeFromLibrary(
+  accessToken: string,
+  videoId: string,
+): Promise<void> {
+  const res = await fetch(`${BASE_URL}/videos/${videoId}/library`, {
+    method: "DELETE",
+    headers: authHeader(accessToken),
+  });
+
+  // 성공 시 204 No Content(본문 없음). 그 외(예: 401)는 에러 봉투로 변환해 throw.
+  if (!res.ok) {
+    throw await parseApiError(res);
+  }
+}
+
 export async function getVideoDetail(
   accessToken: string,
   videoId: string,
