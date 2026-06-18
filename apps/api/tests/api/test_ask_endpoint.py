@@ -103,6 +103,13 @@ class _FakePublisher:
         pass
 
 
+class _FakeAskHistoryStore:
+    """SSE 프레임만 검증하는 통합 테스트라 영속화는 no-op fake 로 둔다(ask_history 미오염)."""
+
+    def save(self, record: object) -> None:
+        pass
+
+
 class _FakeStreamingLLM:
     """answer_node 가 준 프롬프트에서 실제 chunk_id·원문을 뽑아 citation 을 만든다.
 
@@ -294,7 +301,9 @@ def _build_client(
         llm=_FakeStreamingLLM(),
         reranker=_IdentityReranker(),
     )
-    app.dependency_overrides[get_ask_service] = lambda: functools.partial(ask, graph)
+    app.dependency_overrides[get_ask_service] = lambda: functools.partial(
+        ask, graph, history_store=_FakeAskHistoryStore()
+    )
     return TestClient(app)
 
 
@@ -327,6 +336,7 @@ def test_ask_streams_answer_with_grounded_citation(
     assert len(deltas) >= 1  # 답변이 토큰 단위로 흘렀다
     assert len(done) == 1
     payload = done[0]
+    assert isinstance(payload["ask_id"], str) and payload["ask_id"]  # 저장된 row 식별자 노출
     assert payload["route"] == "factual"
     assert len(payload["citations"]) >= 1
     citation = payload["citations"][0]

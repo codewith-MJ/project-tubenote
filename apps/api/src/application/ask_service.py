@@ -15,9 +15,11 @@ no_grounding 두 경우(게이트 차단 = 델타 전 / 사후 citation 0 = 델�
 (catch-all 금지 — 사일런트 실패 방지, api 레이어가 HTTP/error 로 매핑).
 """
 
+import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from uuid import uuid4
 
 from langgraph.graph.state import CompiledStateGraph
 
@@ -32,12 +34,19 @@ from domain.citation import (
 )
 from domain.routing import Route
 from graph.state import AgentState
+from ports.ask_history_store import AskHistoryRecord, AskHistoryStore
+
+logger = logging.getLogger(__name__)
+
+# ask_history.save 시도 횟수(최초 1회 + 재시도 1회). best-effort 정책 — 초과 실패 시 로그만 남긴다.
+_SAVE_ATTEMPTS = 2
 
 
 @dataclass(frozen=True)
 class AskSuccess:
     """근거 있는 답변 완료. citations 의 anchor_sec 은 서버 도출(매칭 Segment.start_sec)."""
 
+    ask_id: str  # ask_history row 식별자. done 프레임에 노출해 FE 히스토리 매핑·재현에 쓴다.
     route: Route
     citations: list[Citation]
     latency_ms: int
@@ -62,14 +71,40 @@ def ask(
     video_id: str,
     query: str,
     *,
+    history_store: AskHistoryStore,
     emit: Callable[[str], None] | None = None,
 ) -> AskResult:
-    """그래프를 실행하고 citation 을 검증해 답변 결과(성공 / no_grounding)를 돌려준다."""
+    """그래프를 실행하고 citation 을 검증해 답변 결과(성공 / no_grounding)를 돌려준다.
+
+    세 결과 경로(성공·no_grounding·인프라오류)를 모두 ask_history 에 저장한다(평가 재현·디버깅).
+    저장은 best-effort — 이미 전달된 답변을 깨뜨리지 않도록 실패해도 로그만 남긴다(_save_best_effort).
+    인프라오류는 error row 저장 후 원 예외를 그대로 전파한다(사일런트 실패 금지).
+    """
     start = time.monotonic()
-    state = graph.invoke(
-        {"query": query, "user_id": user_id, "video_id": video_id},
-        config={"configurable": {"emit": emit}},
-    )
+    ask_id = str(uuid4())
+    try:
+        state = graph.invoke(
+            {"query": query, "user_id": user_id, "video_id": video_id},
+            config={"configurable": {"emit": emit}},
+        )
+    except Exception:
+        # 인프라오류(LLM·retrieve 등) — error row 저장 후 원 예외 전파(api 가 internal_error 로 매핑).
+        latency_ms = int((time.monotonic() - start) * 1000)
+        _save_best_effort(
+            history_store,
+            AskHistoryRecord(
+                ask_id=ask_id,
+                user_id=user_id,
+                video_id=video_id,
+                query=query,
+                answer=None,
+                citations=None,
+                route=None,
+                latency_ms=latency_ms,
+                error_code="internal_error",
+            ),
+        )
+        raise
     route = state["route"]
     # overview 는 rerank 를 우회해 reranked_chunks 키가 없으므로 retrieved 로 폴백한다
     # (answer_node 와 동일 형태 — retrieve_node 가 항상 먼저 실행돼 retrieved_chunks 는 보장).
@@ -83,10 +118,64 @@ def ask(
     reranker_used = state.get("reranker_used", False)
 
     if not validated:
+        # no_grounding: 게이트 차단(델타 전)이면 draft_answer 부재 → None, 사후 실패면 초안 보존.
+        _save_best_effort(
+            history_store,
+            AskHistoryRecord(
+                ask_id=ask_id,
+                user_id=user_id,
+                video_id=video_id,
+                query=query,
+                answer=state.get("draft_answer"),
+                citations=None,
+                route=route,
+                latency_ms=latency_ms,
+                error_code="no_grounding",
+            ),
+        )
         return AskNoGrounding()
-    return AskSuccess(
-        route=route, citations=validated, latency_ms=latency_ms, reranker_used=reranker_used
+    _save_best_effort(
+        history_store,
+        AskHistoryRecord(
+            ask_id=ask_id,
+            user_id=user_id,
+            video_id=video_id,
+            query=query,
+            answer=state["draft_answer"],
+            citations=[asdict(c) for c in validated],
+            route=route,
+            latency_ms=latency_ms,
+            error_code=None,
+        ),
     )
+    return AskSuccess(
+        ask_id=ask_id,
+        route=route,
+        citations=validated,
+        latency_ms=latency_ms,
+        reranker_used=reranker_used,
+    )
+
+
+def _save_best_effort(history_store: AskHistoryStore, record: AskHistoryRecord) -> None:
+    """ask_history 저장을 best-effort(최초 1회 + 재시도 1회)로 시도한다.
+
+    저장 실패가 이미 전달된 답변을 깨뜨리면 안 되므로, 모든 시도가 실패하면 logger.error 로 흔적만
+    남기고 반환한다. 이 broad except 는 의도된 복원력 경계다 — 명시 로그를 남기므로 사일런트 실패가
+    아니고(루트 §1), application 이 어댑터 구현(sqlalchemy) 예외 타입에 의존하지 않도록 넓게 잡는다.
+    """
+    for attempt in range(1, _SAVE_ATTEMPTS + 1):
+        try:
+            history_store.save(record)
+            return
+        except Exception:  # best-effort 경계 — 마지막 시도 실패 시 아래에서 명시 로그
+            if attempt == _SAVE_ATTEMPTS:
+                logger.error(
+                    "ask_history 저장 실패(재시도 후 포기): ask_id=%s video_id=%s error_code=%s",
+                    record.ask_id,
+                    record.video_id,
+                    record.error_code,
+                )
 
 
 def _validate_for_route(

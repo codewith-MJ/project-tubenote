@@ -4,16 +4,19 @@
 ActiveJobExists 로 변환되는지(동시 등록 → 202 공유의 DB 레벨 보증).
 """
 
+import uuid
 from collections.abc import Callable
 
 import pytest
 from sqlalchemy import Engine, text
 
+from adapters.postgres.ask_history_store import PostgresAskHistoryStore
 from adapters.postgres.chapter_store import PostgresChapterStore
 from adapters.postgres.job_store import PostgresJobStore
 from adapters.postgres.library_store import PostgresLibraryStore
 from adapters.postgres.video_store import PostgresVideoStore
 from domain.models import Chapter
+from ports.ask_history_store import AskHistoryRecord
 from ports.job_store import ActiveJobExists
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -456,3 +459,78 @@ def test_list_for_video_roundtrips_chapters_in_index_order(db_engine: Engine) ->
         Chapter(chapter_index=0, title="인트로", start_sec=0, end_sec=120),
         Chapter(chapter_index=1, title="본론", start_sec=120, end_sec=600),
     ]
+
+
+# --- AskHistoryStore --------------------------------------------------------
+
+
+def test_ask_history_save_persists_success_row(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """성공 row 저장 — uuid 문자열 바인딩·citations jsonb 왕복을 실 DB 로 검증."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    ask_id = str(uuid.uuid4())
+    citations = [{"chunk_id": "c1", "quote": "인용", "anchor_sec": 18}]
+    PostgresAskHistoryStore(db_engine).save(
+        AskHistoryRecord(
+            ask_id=ask_id,
+            user_id=user_id,
+            video_id=VIDEO_ID,
+            query="질문",
+            answer="답변 [00:18]",
+            citations=citations,
+            route="factual",
+            latency_ms=42,
+            error_code=None,
+        )
+    )
+
+    with db_engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "select user_id, video_id, query, answer, citations, route, latency_ms, error_code "
+                "from ask_history where ask_id = :id"
+            ),
+            {"id": ask_id},
+        ).one()
+    assert str(row.user_id) == user_id
+    assert row.video_id == VIDEO_ID
+    assert row.query == "질문"
+    assert row.answer == "답변 [00:18]"
+    assert row.citations == citations  # jsonb → 파이썬 list/dict 로 왕복
+    assert row.route == "factual"
+    assert row.latency_ms == 42
+    assert row.error_code is None
+
+
+def test_ask_history_save_persists_error_row_with_nulls(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """인프라오류 row — answer/citations/route 가 SQL NULL 로 들어가는지 검증."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    ask_id = str(uuid.uuid4())
+    PostgresAskHistoryStore(db_engine).save(
+        AskHistoryRecord(
+            ask_id=ask_id,
+            user_id=user_id,
+            video_id=VIDEO_ID,
+            query="질문",
+            answer=None,
+            citations=None,
+            route=None,
+            latency_ms=10,
+            error_code="internal_error",
+        )
+    )
+
+    with db_engine.connect() as conn:
+        row = conn.execute(
+            text("select answer, citations, route, error_code from ask_history where ask_id = :id"),
+            {"id": ask_id},
+        ).one()
+    assert row.answer is None
+    assert row.citations is None
+    assert row.route is None
+    assert row.error_code == "internal_error"

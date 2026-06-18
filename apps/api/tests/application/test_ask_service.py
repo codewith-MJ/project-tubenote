@@ -9,11 +9,14 @@
 
 from typing import Any
 
+import pytest
 from pydantic import BaseModel
 
 from application.ask_service import AskNoGrounding, AskSuccess, ask
 from domain.models import Segment
 from graph.build import build_ask_graph
+from ports.ask_history_store import AskHistoryRecord
+from ports.embedder import EmbeddingError
 from ports.llm_client import Message
 from ports.reranker import RerankResult
 from ports.vector_store import SearchHit
@@ -112,6 +115,30 @@ class _IdentityReranker:
         return ranked[:top_k]
 
 
+class _FakeAskHistoryStore:
+    """저장된 레코드를 모아두는 fake — 영속화 호출과 필드를 검증한다."""
+
+    def __init__(self) -> None:
+        self.saved: list[AskHistoryRecord] = []
+
+    def save(self, record: AskHistoryRecord) -> None:
+        self.saved.append(record)
+
+
+class _FailingAskHistoryStore:
+    """save 가 항상 실패하는 fake — best-effort 정책(답변 안 깨짐) 검증용."""
+
+    def save(self, record: AskHistoryRecord) -> None:
+        raise RuntimeError("simulated DB failure")
+
+
+class _RaisingEmbedder:
+    """embed 가 EmbeddingError 를 던지는 fake — 인프라오류 경로(graph.invoke throw) 유발용."""
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        raise EmbeddingError("simulated embedding failure")
+
+
 def _graph(*, hits: list[SearchHit], sparse: list[tuple[str, float]], llm: _FakeLLM) -> Any:
     return build_ask_graph(
         embedder=_FakeEmbedder(),
@@ -122,9 +149,10 @@ def _graph(*, hits: list[SearchHit], sparse: list[tuple[str, float]], llm: _Fake
     )
 
 
-def _ask(*, hits, sparse, citations, emit=None):
+def _ask(*, hits, sparse, citations, emit=None, history_store=None):
+    store = history_store if history_store is not None else _FakeAskHistoryStore()
     graph = _graph(hits=hits, sparse=sparse, llm=_FakeLLM(answer=ANSWER, citations=citations))
-    return ask(graph, "u1", VIDEO_ID, QUERY, emit=emit)
+    return ask(graph, "u1", VIDEO_ID, QUERY, history_store=store, emit=emit)
 
 
 def test_no_results_gives_no_grounding_before_streaming() -> None:
@@ -163,6 +191,7 @@ def test_grounded_answer_streams_and_derives_anchor() -> None:
     assert result.citations[0].chunk_id == "c1"
     assert result.citations[0].anchor_sec == 18  # 매칭 Segment.start_sec, 서버 도출
     assert result.latency_ms >= 0
+    assert isinstance(result.ask_id, str) and result.ask_id  # 히스토리 매핑용 식별자 노출
 
 
 def test_quote_mismatch_gives_no_grounding_after_streaming() -> None:
@@ -205,7 +234,14 @@ def test_overview_anchors_citation_to_chapter_start() -> None:
         sparse=[],  # overview 는 dense-only(use_sparse=False) — sparse 무시
         llm=_FakeLLM(answer=ANSWER, citations=[("dQw:summary:1", SUMMARY_QUOTE)]),
     )
-    result = ask(graph, "u1", VIDEO_ID, OVERVIEW_QUERY, emit=received.append)
+    result = ask(
+        graph,
+        "u1",
+        VIDEO_ID,
+        OVERVIEW_QUERY,
+        history_store=_FakeAskHistoryStore(),
+        emit=received.append,
+    )
 
     assert "".join(received) == ANSWER
     assert isinstance(result, AskSuccess)
@@ -224,7 +260,106 @@ def test_overview_quote_mismatch_gives_no_grounding() -> None:
         sparse=[],
         llm=_FakeLLM(answer=ANSWER, citations=[("dQw:summary:1", "요약에 없는 엉뚱한 인용")]),
     )
-    result = ask(graph, "u1", VIDEO_ID, OVERVIEW_QUERY, emit=received.append)
+    result = ask(
+        graph,
+        "u1",
+        VIDEO_ID,
+        OVERVIEW_QUERY,
+        history_store=_FakeAskHistoryStore(),
+        emit=received.append,
+    )
 
     assert received != []  # 게이트 통과해 델타는 흐름
     assert isinstance(result, AskNoGrounding)
+
+
+# --- 영속화 (ask_history) ---------------------------------------------------------
+
+
+def test_success_persists_history_row() -> None:
+    store = _FakeAskHistoryStore()
+    result = _ask(
+        hits=[_hit("c1", start=18, end=24, text=QUOTE)],
+        sparse=[("c1", 2.0)],
+        citations=[("c1", QUOTE)],
+        history_store=store,
+    )
+
+    assert isinstance(result, AskSuccess)
+    assert len(store.saved) == 1
+    record = store.saved[0]
+    assert record.ask_id == result.ask_id  # done 프레임 ask_id 와 저장 row 가 같은 식별자
+    assert record.user_id == "u1"
+    assert record.video_id == VIDEO_ID
+    assert record.query == QUERY
+    assert record.answer == ANSWER  # state["draft_answer"] 전문
+    assert record.citations is not None and record.citations[0]["chunk_id"] == "c1"
+    assert record.route == "factual"
+    assert record.error_code is None
+    assert record.latency_ms >= 0
+
+
+def test_no_grounding_before_streaming_persists_row_without_answer() -> None:
+    # 게이트 차단(근거 0건) → answer_node 미실행 → draft_answer 부재 → answer None.
+    store = _FakeAskHistoryStore()
+    result = _ask(hits=[], sparse=[], citations=[("c1", QUOTE)], history_store=store)
+
+    assert isinstance(result, AskNoGrounding)
+    assert len(store.saved) == 1
+    record = store.saved[0]
+    assert record.error_code == "no_grounding"
+    assert record.citations is None
+    assert record.answer is None  # 델타 전 차단이라 초안 자체가 없음
+    assert record.route == "factual"
+
+
+def test_no_grounding_after_streaming_persists_draft_answer() -> None:
+    # 사후 안전망(quote mismatch): 게이트 통과로 델타가 흘러 draft_answer 가 보존된다.
+    store = _FakeAskHistoryStore()
+    result = _ask(
+        hits=[_hit("c1", start=18, end=24, text=QUOTE)],
+        sparse=[("c1", 2.0)],
+        citations=[("c1", "원문에 없는 엉뚱한 인용")],
+        history_store=store,
+    )
+
+    assert isinstance(result, AskNoGrounding)
+    assert len(store.saved) == 1
+    record = store.saved[0]
+    assert record.error_code == "no_grounding"
+    assert record.citations is None
+    assert record.answer == ANSWER  # 초안 보존(게이트 후 실패)
+
+
+def test_infra_error_persists_error_row_and_reraises() -> None:
+    store = _FakeAskHistoryStore()
+    graph = build_ask_graph(
+        embedder=_RaisingEmbedder(),  # retrieve 노드가 삼키지 않고 전파
+        vector_store=_FakeVectorStore([]),
+        sparse_index=_FakeSparseIndex([]),
+        llm=_FakeLLM(answer=ANSWER, citations=[]),
+        reranker=_IdentityReranker(),
+    )
+
+    with pytest.raises(EmbeddingError):  # 원 예외는 마스킹되지 않고 전파
+        ask(graph, "u1", VIDEO_ID, QUERY, history_store=store)
+
+    assert len(store.saved) == 1
+    record = store.saved[0]
+    assert record.error_code == "internal_error"
+    assert record.answer is None
+    assert record.route is None
+    assert record.latency_ms >= 0
+
+
+def test_save_failure_does_not_break_answer() -> None:
+    # best-effort: 저장이 실패해도 이미 만들어진 답변(AskSuccess)을 깨뜨리지 않는다.
+    result = _ask(
+        hits=[_hit("c1", start=18, end=24, text=QUOTE)],
+        sparse=[("c1", 2.0)],
+        citations=[("c1", QUOTE)],
+        history_store=_FailingAskHistoryStore(),
+    )
+
+    assert isinstance(result, AskSuccess)
+    assert result.citations[0].anchor_sec == 18

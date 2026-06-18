@@ -8,6 +8,7 @@ from sqlalchemy import Engine, create_engine
 from adapters.bm25.sparse_index import Bm25SparseIndex
 from adapters.ollama.embedder import OllamaEmbedder
 from adapters.openai.llm_client import OpenAILLMClient
+from adapters.postgres.ask_history_store import PostgresAskHistoryStore
 from adapters.postgres.chapter_store import PostgresChapterStore
 from adapters.postgres.job_store import PostgresJobStore
 from adapters.postgres.library_store import PostgresLibraryStore
@@ -138,6 +139,7 @@ def create_app() -> FastAPI:
     video_store = PostgresVideoStore(engine)
     job_store = PostgresJobStore(engine)
     chapter_store = PostgresChapterStore(engine)
+    ask_history_store = PostgresAskHistoryStore(engine)
     progress_broker = InMemoryProgressBroker()
     transcript_source = YtDlpTranscriptSource()  # 메타·자막 fetch 를 register·worker 가 공유
     # 임베딩·벡터·희소 인덱스 어댑터(클라이언트는 URL 만으로 생성 — 호출 시점에 연결).
@@ -175,6 +177,7 @@ def create_app() -> FastAPI:
     app.state.video_store = video_store
     app.state.job_store = job_store
     app.state.chapter_store = chapter_store
+    app.state.ask_history_store = ask_history_store
     app.state.progress_broker = progress_broker
     app.state.indexing_worker = indexing_worker
     # Ask(#7) 그래프는 지연 컴파일·캐시 — 첫 /ask 요청에서 LLM 생성 + 그래프 빌드.
