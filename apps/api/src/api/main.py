@@ -21,6 +21,7 @@ from api.auth.jwt_verifier import build_jwks_client
 from api.auth.middleware import AuthGateMiddleware
 from api.config import Settings, get_settings
 from api.routers import ask as ask_router
+from api.routers import ask_history as ask_history_router
 from api.routers import jobs as jobs_router
 from api.routers import me as me_router
 from api.routers import videos as videos_router
@@ -206,6 +207,7 @@ def create_app() -> FastAPI:
     app.include_router(videos_router.router)
     app.include_router(jobs_router.router)
     app.include_router(ask_router.router)
+    app.include_router(ask_history_router.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

@@ -14,6 +14,7 @@ from fastapi import Request
 from adapters.progress.broker import InMemoryProgressBroker
 from application.ask_service import AskResult
 from application.register_video_service import RegisterVideoService
+from ports.ask_history_store import AskHistoryStore
 from ports.chapter_store import ChapterStore
 from ports.job_store import JobStore
 from ports.library_store import LibraryStore
@@ -69,6 +70,13 @@ def get_job_store(request: Request) -> JobStore:
     store = getattr(request.app.state, "job_store", None)
     if store is None:
         raise RuntimeError("job_store 가 app.state 에 배선되지 않음")
+    return store  # type: ignore[no-any-return]
+
+
+def get_ask_history_store(request: Request) -> AskHistoryStore:
+    store = getattr(request.app.state, "ask_history_store", None)
+    if store is None:  # 배선 누락 = 프로그래밍 오류, 사일런트 실패 금지
+        raise RuntimeError("ask_history_store 가 app.state 에 배선되지 않음")
     return store  # type: ignore[no-any-return]
 
 

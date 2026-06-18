@@ -6,6 +6,7 @@ ActiveJobExists 로 변환되는지(동시 등록 → 202 공유의 DB 레벨 �
 
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import Engine, text
@@ -534,3 +535,104 @@ def test_ask_history_save_persists_error_row_with_nulls(
     assert row.citations is None
     assert row.route is None
     assert row.error_code == "internal_error"
+
+
+def _set_created_at(engine: Engine, ask_id: str, ts: datetime) -> None:
+    # save() 는 DB default now() 에 맡기므로, 정렬 검증용으로 알려진 시각을 직접 박는다
+    # (같은 ms now() 충돌로 인한 DESC 정렬 flaky 회피).
+    with engine.begin() as conn:
+        conn.execute(
+            text("update ask_history set created_at = :ts where ask_id = :id"),
+            {"ts": ts, "id": ask_id},
+        )
+
+
+def _save_ask(
+    store: PostgresAskHistoryStore,
+    user_id: str,
+    video_id: str,
+    *,
+    query: str = "질문",
+    citations: list[dict[str, object]] | None = None,
+) -> str:
+    ask_id = str(uuid.uuid4())
+    store.save(
+        AskHistoryRecord(
+            ask_id=ask_id,
+            user_id=user_id,
+            video_id=video_id,
+            query=query,
+            answer="답변",
+            citations=citations,
+            route="factual",
+            latency_ms=10,
+            error_code=None,
+        )
+    )
+    return ask_id
+
+
+def test_ask_history_list_by_video_returns_rows_newest_first(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """본인·해당 영상 기록을 created_at DESC 로, 답변 전문·근거·created_at 포함해 반환."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    citations = [{"chunk_id": "c1", "quote": "인용", "anchor_sec": 18}]
+    older = _save_ask(store, user_id, VIDEO_ID, query="첫 질문", citations=citations)
+    newer = _save_ask(store, user_id, VIDEO_ID, query="둘째 질문")
+    _set_created_at(db_engine, older, datetime(2026, 6, 18, 10, 0, tzinfo=UTC))
+    _set_created_at(db_engine, newer, datetime(2026, 6, 18, 11, 0, tzinfo=UTC))
+
+    rows = store.list_by_video(user_id, VIDEO_ID, 100)
+
+    assert [r.ask_id for r in rows] == [newer, older]  # created_at DESC
+    top = rows[0]
+    assert top.query == "둘째 질문"
+    assert top.answer == "답변"
+    assert top.created_at == datetime(2026, 6, 18, 11, 0, tzinfo=UTC)
+    assert rows[1].citations == citations  # jsonb → list/dict 왕복
+
+
+def test_ask_history_list_by_video_respects_limit(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    ids = []
+    for i in range(3):
+        ask_id = _save_ask(store, user_id, VIDEO_ID, query=f"q{i}")
+        _set_created_at(db_engine, ask_id, datetime(2026, 6, 18, 10, i, tzinfo=UTC))
+        ids.append(ask_id)
+
+    rows = store.list_by_video(user_id, VIDEO_ID, 2)
+
+    assert [r.ask_id for r in rows] == [ids[2], ids[1]]  # 최신 2건만
+
+
+def test_ask_history_list_by_video_excludes_other_users_and_videos(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    owner = make_user()
+    other = make_user()
+    other_video = "otherVid001"
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    PostgresVideoStore(db_engine).create(other_video, "다른 영상", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    mine = _save_ask(store, owner, VIDEO_ID, query="내 질문")
+    _save_ask(store, other, VIDEO_ID, query="남의 질문")  # 다른 사용자·같은 영상
+    _save_ask(store, owner, other_video, query="다른 영상 질문")  # 같은 사용자·다른 영상
+
+    rows = store.list_by_video(owner, VIDEO_ID, 100)
+
+    assert [r.ask_id for r in rows] == [mine]
+
+
+def test_ask_history_list_by_video_returns_empty_when_none(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    user_id = make_user()
+    store = PostgresAskHistoryStore(db_engine)
+    assert store.list_by_video(user_id, VIDEO_ID, 100) == []

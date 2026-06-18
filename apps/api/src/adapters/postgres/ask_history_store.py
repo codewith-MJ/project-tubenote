@@ -18,6 +18,16 @@ _INSERT = (
     ":route, :latency_ms, :error_code)"
 )
 
+# user_id + video_id + created_at desc 는 ask_history_user_video_created_idx 가 그대로 커버.
+_LIST_BY_VIDEO = (
+    "select ask_id, user_id, video_id, query, answer, citations, route, "
+    "latency_ms, error_code, created_at "
+    "from ask_history "
+    "where user_id = :user_id and video_id = :video_id "
+    "order by created_at desc "
+    "limit :limit"
+)
+
 
 class PostgresAskHistoryStore:
     def __init__(self, engine: Engine) -> None:
@@ -41,3 +51,26 @@ class PostgresAskHistoryStore:
                     "error_code": record.error_code,
                 },
             )
+
+    def list_by_video(self, user_id: str, video_id: str, limit: int) -> list[AskHistoryRecord]:
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                text(_LIST_BY_VIDEO),
+                {"user_id": user_id, "video_id": video_id, "limit": limit},
+            ).all()
+        # uuid 컬럼(ask_id/user_id)은 UUID 객체로 와 str 로 정규화. citations jsonb 는 이미 list/dict.
+        return [
+            AskHistoryRecord(
+                ask_id=str(row.ask_id),
+                user_id=str(row.user_id),
+                video_id=row.video_id,
+                query=row.query,
+                answer=row.answer,
+                citations=row.citations,
+                route=row.route,
+                latency_ms=row.latency_ms,
+                error_code=row.error_code,
+                created_at=row.created_at,
+            )
+            for row in rows
+        ]
