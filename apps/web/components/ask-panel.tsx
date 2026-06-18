@@ -3,17 +3,25 @@
 import { MessageCircleQuestion, Send } from "lucide-react";
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { Citation } from "@/lib/api/ask-stream";
 import { messageForErrorCode } from "@/lib/api/error-messages";
+import {
+  buildRenderEntries,
+  type RenderEntry,
+} from "@/lib/ask-history-to-messages";
 import { formatTimestamp } from "@/lib/format";
 import { useAsk, type AskMessage } from "@/lib/hooks/use-ask";
+import { useAskHistory } from "@/lib/hooks/use-ask-history";
 
 type AskPanelProps = {
   videoId: string;
@@ -31,7 +39,19 @@ const BOTTOM_PIN_THRESHOLD_PX = 80;
 
 export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
   const { messages, ask, isStreaming } = useAsk(videoId);
+  const {
+    items: historyItems,
+    isLoading: historyLoading,
+    error: historyError,
+  } = useAskHistory(videoId);
   const [draft, setDraft] = useState<string>("");
+
+  // 과거 기록(오래된 것 위)과 라이브 메시지(아래)를 하나의 렌더 스트림으로 합치고,
+  // 날짜 경계마다 구분선을 넣을 수 있도록 dateKey/label 을 부여한다(순수 함수).
+  const entries = useMemo(
+    () => buildRenderEntries(historyItems, messages, new Date()),
+    [historyItems, messages],
+  );
 
   // 메시지 갱신 시 맨 아래로 따라가되, 사용자가 위로 스크롤해 이전 내용을 읽는 중이면
   // 강제로 끌어내리지 않는다(pin 해제). 스트리밍 델타마다 messages 가 새 배열이라
@@ -47,11 +67,14 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
     pinnedRef.current = distanceFromBottom < BOTTOM_PIN_THRESHOLD_PX;
   }
 
+  // entries.length 의존성으로 첫 히스토리 로드(0→N) 시에도 1회 바닥 스냅 = 초기 위치 최신.
+  // pinnedRef 가드는 유지한다 — U2(위로 스크롤 prepend) 때 사용자는 스크롤업 상태(pinned=false)라
+  // 바닥으로 끌려가지 않는다(앵커링과 비충돌). 가드 제거 금지.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !pinnedRef.current) return;
     el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  }, [entries.length, messages]);
 
   const canSend = ready && !isStreaming && draft.trim().length > 0;
 
@@ -89,14 +112,20 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
         onScroll={handleScroll}
         className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
       >
-        {messages.length === 0 ? (
+        {/* 기록 불러오기 실패는 비차단 — 배너만 위에 얹고 입력·새 질문은 막지 않는다. */}
+        {historyError && (
+          <p className="text-muted-foreground text-xs">
+            이전 기록을 불러오지 못했어요.
+          </p>
+        )}
+        {historyLoading && entries.length === 0 ? (
+          <HistorySkeleton />
+        ) : entries.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             {ready ? READY_HINT : NOT_READY_HINT}
           </p>
         ) : (
-          messages.map((message) => (
-            <MessageItem key={message.id} message={message} onSeek={onSeek} />
-          ))
+          renderEntries(entries, onSeek)
         )}
       </div>
 
@@ -122,6 +151,60 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
           </Button>
         </div>
       </form>
+    </div>
+  );
+}
+
+// 렌더 스트림을 순회하며 dateKey 가 직전과 달라질 때만 날짜 구분선을 끼운다.
+// 같은 날(예: 오늘 작성한 과거 기록 + 라이브)은 같은 dateKey 라 경계가 안 생긴다.
+function renderEntries(
+  entries: RenderEntry[],
+  onSeek: (sec: number) => void,
+): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  let prevDateKey: string | null = null;
+  for (const entry of entries) {
+    if (entry.dateKey !== prevDateKey) {
+      nodes.push(
+        <DateSeparator key={`sep-${entry.dateKey}`} label={entry.label} />,
+      );
+      prevDateKey = entry.dateKey;
+    }
+    nodes.push(
+      <MessageItem
+        key={entry.message.id}
+        message={entry.message}
+        onSeek={onSeek}
+      />,
+    );
+  }
+  return nodes;
+}
+
+function DateSeparator({ label }: { label: string }) {
+  return (
+    <div
+      role="separator"
+      className="text-muted-foreground py-1 text-center text-xs"
+    >
+      {label}
+    </div>
+  );
+}
+
+// 기록을 처음 불러오는 동안 보여 줄 자리표시. 좌/우 정렬을 번갈아 채팅 형태를 흉내 낸다.
+function HistorySkeleton() {
+  return (
+    <div className="space-y-3" aria-hidden="true">
+      <div className="flex justify-end">
+        <Skeleton className="h-12 w-3/5 rounded-lg" />
+      </div>
+      <div className="flex justify-start">
+        <Skeleton className="h-16 w-4/5 rounded-lg" />
+      </div>
+      <div className="flex justify-end">
+        <Skeleton className="h-12 w-1/2 rounded-lg" />
+      </div>
     </div>
   );
 }

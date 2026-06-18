@@ -1,3 +1,4 @@
+import type { Citation } from "./ask-stream";
 import { parseApiError } from "./errors";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -108,6 +109,51 @@ export async function removeFromLibrary(
   if (!res.ok) {
     throw await parseApiError(res);
   }
+}
+
+// Ask 기록 1건. 목록이 답변 전문·근거(citations)까지 담아 재진입 시 그대로 복원한다.
+// citation dict 키는 백엔드 도메인 Citation 과 일치해 캐스팅 없이 그대로 쓴다.
+// error_code 가 null 이면 성공, 아니면 no_grounding/internal_error 등(answer·citations 는 null 가능).
+export type AskHistoryItem = {
+  ask_id: string;
+  query: string;
+  answer: string | null;
+  citations: Citation[] | null;
+  route: string | null;
+  latency_ms: number;
+  error_code: string | null;
+  created_at: string;
+};
+
+// GET /ask/history 한 묶음. items 는 최신순(created_at DESC).
+// next_cursor 가 null 이면 더 과거 기록이 없다(마지막 묶음). 값이 있으면 그대로 다음
+// 요청의 cursor 파라미터로 돌려보낸다(불투명 토큰 — 내부 구조를 알 필요 없음).
+export type AskHistoryPage = {
+  items: AskHistoryItem[];
+  next_cursor: string | null;
+};
+
+export async function listAskHistory(
+  accessToken: string,
+  videoId: string,
+  params: { limit: number; cursor?: string | null },
+): Promise<AskHistoryPage> {
+  const qs = new URLSearchParams({
+    video_id: videoId,
+    limit: String(params.limit),
+  });
+  if (params.cursor) qs.set("cursor", params.cursor);
+
+  const res = await fetch(`${BASE_URL}/ask/history?${qs}`, {
+    method: "GET",
+    headers: authHeader(accessToken),
+  });
+
+  if (!res.ok) {
+    throw await parseApiError(res);
+  }
+
+  return (await res.json()) as AskHistoryPage;
 }
 
 export async function getVideoDetail(
