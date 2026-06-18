@@ -25,3 +25,14 @@ class AskHistoryItem(BaseModel):
     latency_ms: int
     error_code: str | None  # None=성공
     created_at: datetime
+
+
+class AskHistoryPageResponse(BaseModel):
+    """GET /ask/history 응답 한 묶음. items 는 최신순(created_at DESC).
+
+    next_cursor 가 null 이면 더 이어질 기록이 없다(마지막 묶음). 값이 있으면 다음 묶음 요청 시
+    그대로 cursor 쿼리 파라미터로 돌려보낸다(불투명 토큰 — 클라이언트는 내부 구조를 알 필요 없음).
+    """
+
+    items: list[AskHistoryItem]
+    next_cursor: str | None

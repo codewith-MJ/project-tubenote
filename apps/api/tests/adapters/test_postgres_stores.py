@@ -211,7 +211,7 @@ def test_library_remove_purges_callers_ask_history_keeps_global_video(
     library.remove(user_id, VIDEO_ID)
 
     # GET /ask/history 가 빈 목록을 반환함을 backing 메서드로 검증(본인 기록 삭제)
-    assert history.list_by_video(user_id, VIDEO_ID, 20) == []
+    assert history.list_by_video(user_id, VIDEO_ID, 20).records == []
     with db_engine.connect() as conn:
         video_alive = conn.execute(
             text("select 1 from videos where video_id=:vid"), {"vid": VIDEO_ID}
@@ -235,8 +235,8 @@ def test_library_remove_keeps_other_users_ask_history(
 
     library.remove(me, VIDEO_ID)
 
-    assert history.list_by_video(me, VIDEO_ID, 20) == []  # 내 기록은 삭제
-    assert len(history.list_by_video(other, VIDEO_ID, 20)) == 1  # 남의 기록은 유지
+    assert history.list_by_video(me, VIDEO_ID, 20).records == []  # 내 기록은 삭제
+    assert len(history.list_by_video(other, VIDEO_ID, 20).records) == 1  # 남의 기록은 유지
     assert library.contains(other, VIDEO_ID) is True  # 남의 보유도 유지
 
 
@@ -659,9 +659,11 @@ def test_ask_history_list_by_video_returns_rows_newest_first(
     _set_created_at(db_engine, older, datetime(2026, 6, 18, 10, 0, tzinfo=UTC))
     _set_created_at(db_engine, newer, datetime(2026, 6, 18, 11, 0, tzinfo=UTC))
 
-    rows = store.list_by_video(user_id, VIDEO_ID, 100)
+    page = store.list_by_video(user_id, VIDEO_ID, 100)
 
+    rows = page.records
     assert [r.ask_id for r in rows] == [newer, older]  # created_at DESC
+    assert page.next_cursor is None  # 2건뿐이라 더 없음
     top = rows[0]
     assert top.query == "둘째 질문"
     assert top.answer == "답변"
@@ -681,9 +683,11 @@ def test_ask_history_list_by_video_respects_limit(
         _set_created_at(db_engine, ask_id, datetime(2026, 6, 18, 10, i, tzinfo=UTC))
         ids.append(ask_id)
 
-    rows = store.list_by_video(user_id, VIDEO_ID, 2)
+    page = store.list_by_video(user_id, VIDEO_ID, 2)
 
-    assert [r.ask_id for r in rows] == [ids[2], ids[1]]  # 최신 2건만
+    assert [r.ask_id for r in page.records] == [ids[2], ids[1]]  # 최신 2건만
+    assert page.next_cursor is not None  # 더 남았으니 커서 발급
+    assert page.next_cursor.ask_id == ids[1]  # 마지막 반환 행 기준
 
 
 def test_ask_history_list_by_video_excludes_other_users_and_videos(
@@ -699,9 +703,9 @@ def test_ask_history_list_by_video_excludes_other_users_and_videos(
     _save_ask(store, other, VIDEO_ID, query="남의 질문")  # 다른 사용자·같은 영상
     _save_ask(store, owner, other_video, query="다른 영상 질문")  # 같은 사용자·다른 영상
 
-    rows = store.list_by_video(owner, VIDEO_ID, 100)
+    page = store.list_by_video(owner, VIDEO_ID, 100)
 
-    assert [r.ask_id for r in rows] == [mine]
+    assert [r.ask_id for r in page.records] == [mine]
 
 
 def test_ask_history_list_by_video_returns_empty_when_none(
@@ -709,4 +713,62 @@ def test_ask_history_list_by_video_returns_empty_when_none(
 ) -> None:
     user_id = make_user()
     store = PostgresAskHistoryStore(db_engine)
-    assert store.list_by_video(user_id, VIDEO_ID, 100) == []
+    page = store.list_by_video(user_id, VIDEO_ID, 100)
+    assert page.records == []
+    assert page.next_cursor is None
+
+
+def test_ask_history_list_by_video_cursor_traverses_all_without_gaps(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """next_cursor 로 묶음을 이어 받으면 전체를 끊김·중복 없이 최신순으로 순회하고, 끝에서 None."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    newest_first: list[str] = []
+    for i in range(5):
+        ask_id = _save_ask(store, user_id, VIDEO_ID, query=f"q{i}")
+        _set_created_at(db_engine, ask_id, datetime(2026, 6, 18, 10, i, tzinfo=UTC))
+        newest_first.insert(0, ask_id)  # i 가 클수록 최신 → 앞쪽
+
+    seen: list[str] = []
+    cursor = None
+    pages = 0
+    while True:
+        page = store.list_by_video(user_id, VIDEO_ID, 2, cursor)
+        seen.extend(r.ask_id for r in page.records)
+        pages += 1
+        cursor = page.next_cursor
+        if cursor is None:
+            break
+
+    assert seen == newest_first  # 최신순, 누락·중복 없음
+    assert len(set(seen)) == len(seen)
+    assert pages == 3  # 2 + 2 + 1, 마지막 묶음 next_cursor=None
+
+
+def test_ask_history_list_by_video_tiebreaks_on_equal_created_at(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """created_at 이 모두 동률이어도 ask_id 타이브레이크로 누락·중복 없이 전부 순회한다."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    same_ts = datetime(2026, 6, 18, 10, 0, tzinfo=UTC)
+    ids = set()
+    for i in range(4):
+        ask_id = _save_ask(store, user_id, VIDEO_ID, query=f"q{i}")
+        _set_created_at(db_engine, ask_id, same_ts)  # 전부 같은 시각
+        ids.add(ask_id)
+
+    seen: list[str] = []
+    cursor = None
+    while True:
+        page = store.list_by_video(user_id, VIDEO_ID, 2, cursor)
+        seen.extend(r.ask_id for r in page.records)
+        cursor = page.next_cursor
+        if cursor is None:
+            break
+
+    assert set(seen) == ids  # 4건 전부
+    assert len(seen) == 4  # 중복 없음

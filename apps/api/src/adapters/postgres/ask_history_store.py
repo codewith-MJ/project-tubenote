@@ -9,7 +9,7 @@ import json
 
 from sqlalchemy import Engine, text
 
-from ports.ask_history_store import AskHistoryRecord
+from ports.ask_history_store import AskHistoryCursor, AskHistoryPage, AskHistoryRecord
 
 _INSERT = (
     "insert into ask_history "
@@ -18,14 +18,22 @@ _INSERT = (
     ":route, :latency_ms, :error_code)"
 )
 
-# user_id + video_id + created_at desc 는 ask_history_user_video_created_idx 가 그대로 커버.
-_LIST_BY_VIDEO = (
+# keyset 페이지네이션: (created_at, ask_id) DESC 정렬, has_more 판정용으로 limit+1 건을 가져온다.
+# ask_history_user_video_created_ask_idx 가 필터·정렬을 그대로 커버.
+_LIST_SELECT = (
     "select ask_id, user_id, video_id, query, answer, citations, route, "
     "latency_ms, error_code, created_at "
     "from ask_history "
     "where user_id = :user_id and video_id = :video_id "
-    "order by created_at desc "
-    "limit :limit"
+)
+_LIST_ORDER_LIMIT = "order by created_at desc, ask_id desc limit :limit_plus_one"
+
+_LIST_BY_VIDEO_FIRST = _LIST_SELECT + _LIST_ORDER_LIMIT
+# 커서보다 과거(=DESC 기준 튜플이 더 작은) 행만. ask_id 컬럼이 uuid 라 바인딩값을 cast.
+_LIST_BY_VIDEO_AFTER = (
+    _LIST_SELECT
+    + "and (created_at, ask_id) < (:before_created_at, cast(:before_ask_id as uuid)) "
+    + _LIST_ORDER_LIMIT
 )
 
 
@@ -52,14 +60,37 @@ class PostgresAskHistoryStore:
                 },
             )
 
-    def list_by_video(self, user_id: str, video_id: str, limit: int) -> list[AskHistoryRecord]:
+    def list_by_video(
+        self,
+        user_id: str,
+        video_id: str,
+        limit: int,
+        before: AskHistoryCursor | None = None,
+    ) -> AskHistoryPage:
+        params: dict[str, object] = {
+            "user_id": user_id,
+            "video_id": video_id,
+            "limit_plus_one": limit + 1,  # 1건 더 가져와 다음 묶음 존재 여부(has_more)를 판정
+        }
+        if before is None:
+            sql = _LIST_BY_VIDEO_FIRST
+        else:
+            sql = _LIST_BY_VIDEO_AFTER
+            params["before_created_at"] = before.created_at
+            params["before_ask_id"] = before.ask_id
         with self._engine.connect() as conn:
-            rows = conn.execute(
-                text(_LIST_BY_VIDEO),
-                {"user_id": user_id, "video_id": video_id, "limit": limit},
-            ).all()
+            rows = conn.execute(text(sql), params).all()
+
+        has_more = len(rows) > limit
+        page_rows = rows[:limit]
+        # next_cursor 는 매핑된 record(Optional created_at)가 아니라 DB row 원본(NOT NULL)에서 만든다.
+        next_cursor = (
+            AskHistoryCursor(created_at=page_rows[-1].created_at, ask_id=str(page_rows[-1].ask_id))
+            if has_more
+            else None
+        )
         # uuid 컬럼(ask_id/user_id)은 UUID 객체로 와 str 로 정규화. citations jsonb 는 이미 list/dict.
-        return [
+        records = [
             AskHistoryRecord(
                 ask_id=str(row.ask_id),
                 user_id=str(row.user_id),
@@ -72,5 +103,6 @@ class PostgresAskHistoryStore:
                 error_code=row.error_code,
                 created_at=row.created_at,
             )
-            for row in rows
+            for row in page_rows
         ]
+        return AskHistoryPage(records=records, next_cursor=next_cursor)
