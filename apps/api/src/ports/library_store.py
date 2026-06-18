@@ -28,8 +28,9 @@ class LibraryStore(Protocol):
     def remove(self, user_id: str, video_id: str) -> bool:
         """사용자 라이브러리에서 영상을 제거한다. 없으면 무시(멱등).
 
-        실제로 있던 영상을 지웠으면 True, 원래 없던 영상이면 False.
-        글로벌 videos·ask_history 는 건드리지 않는다(users_videos 행만 삭제).
+        users_videos 행과 해당 사용자의 그 영상 ask_history 를 한 트랜잭션으로 함께 삭제한다
+        ("내 라이브러리에서 제거 = 내 흔적 제거"). 전역 videos·다른 사용자 데이터·인덱싱은 유지.
+        users_videos 행이 실제로 있었으면 True, 원래 없었으면 False(반환은 라이브러리 보유 기준).
         """
         ...
 

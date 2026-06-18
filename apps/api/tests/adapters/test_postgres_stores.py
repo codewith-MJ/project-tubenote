@@ -197,40 +197,47 @@ def test_library_remove_deletes_only_caller_row(
     assert library.contains(other, VIDEO_ID) is True
 
 
-def test_library_remove_keeps_global_video_and_ask_history(
+def test_library_remove_purges_callers_ask_history_keeps_global_video(
     db_engine: Engine, make_user: Callable[[], str]
 ) -> None:
-    """라이브러리 제거는 users_videos 행만 삭제 — 글로벌 videos·ask_history 는 유지한다."""
+    """라이브러리 제거 = 본인 ask_history 도 함께 삭제(흔적 제거) — 단 전역 videos 는 유지."""
     user_id = make_user()
     PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
     library = PostgresLibraryStore(db_engine)
     library.add(user_id, VIDEO_ID)
-    ask_id = str(uuid.uuid4())
-    PostgresAskHistoryStore(db_engine).save(
-        AskHistoryRecord(
-            ask_id=ask_id,
-            user_id=user_id,
-            video_id=VIDEO_ID,
-            query="질문",
-            answer=None,
-            citations=None,
-            route=None,
-            latency_ms=0,
-            error_code="internal_error",
-        )
-    )
+    history = PostgresAskHistoryStore(db_engine)
+    _save_ask(history, user_id, VIDEO_ID)
 
     library.remove(user_id, VIDEO_ID)
 
+    # GET /ask/history 가 빈 목록을 반환함을 backing 메서드로 검증(본인 기록 삭제)
+    assert history.list_by_video(user_id, VIDEO_ID, 20) == []
     with db_engine.connect() as conn:
         video_alive = conn.execute(
             text("select 1 from videos where video_id=:vid"), {"vid": VIDEO_ID}
         ).first()
-        ask_alive = conn.execute(
-            text("select 1 from ask_history where ask_id=:aid"), {"aid": ask_id}
-        ).first()
-    assert video_alive is not None  # 글로벌 영상 유지
-    assert ask_alive is not None  # Ask 기록 유지(eval 재현성)
+    assert video_alive is not None  # 전역 영상은 유지
+
+
+def test_library_remove_keeps_other_users_ask_history(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """내 제거는 내 흔적만 지운다 — 같은 영상에 대한 다른 사용자의 ask_history·보유는 유지."""
+    me = make_user()
+    other = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(me, VIDEO_ID)
+    library.add(other, VIDEO_ID)
+    history = PostgresAskHistoryStore(db_engine)
+    _save_ask(history, me, VIDEO_ID)
+    _save_ask(history, other, VIDEO_ID)
+
+    library.remove(me, VIDEO_ID)
+
+    assert history.list_by_video(me, VIDEO_ID, 20) == []  # 내 기록은 삭제
+    assert len(history.list_by_video(other, VIDEO_ID, 20)) == 1  # 남의 기록은 유지
+    assert library.contains(other, VIDEO_ID) is True  # 남의 보유도 유지
 
 
 # --- JobStore ---------------------------------------------------------------
