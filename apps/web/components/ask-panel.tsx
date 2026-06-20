@@ -3,6 +3,7 @@
 import { MessageCircleQuestion, Send } from "lucide-react";
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -37,12 +38,20 @@ const NOT_READY_HINT = "영상 분석이 끝나면 질문할 수 있어요";
 // 바닥에서 이 거리(px) 이내면 "맨 아래를 보고 있다"고 보고 자동 스크롤을 유지한다.
 const BOTTOM_PIN_THRESHOLD_PX = 80;
 
+// 맨 위에서 이 거리(px) 이내로 스크롤하면 과거 기록 다음 묶음을 미리 불러온다.
+// pin 임계값과 분리한다 — pin 은 "바닥에 붙었나" 판정이라 작을수록 정확하고,
+// 이쪽은 끝에 닿기 전 미리 로드(load-ahead)해 빈 화면 대기를 줄이려 여유를 둔다.
+const TOP_LOAD_THRESHOLD_PX = 200;
+
 export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
   const { messages, ask, isStreaming } = useAsk(videoId);
   const {
     items: historyItems,
     isLoading: historyLoading,
     error: historyError,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
   } = useAskHistory(videoId);
   const [draft, setDraft] = useState<string>("");
 
@@ -59,12 +68,29 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef<boolean>(true);
 
+  // prepend 직전 scrollHeight 를 기록해 뒀다가, 과거 묶음이 붙은 뒤 그만큼 scrollTop 을
+  // 내려 보던 위치를 고정한다(앵커링). null = 보정 대기 없음 — 별도 플래그 대신 이 값 자체가
+  // 대기 신호다.
+  const prevScrollHeightRef = useRef<number | null>(null);
+
   function handleScroll() {
     const el = scrollRef.current;
     if (!el) return;
     const distanceFromBottom =
       el.scrollHeight - el.scrollTop - el.clientHeight;
     pinnedRef.current = distanceFromBottom < BOTTOM_PIN_THRESHOLD_PX;
+
+    // 맨 위 근처 + 더 있음 + 진행 중 아님 → 과거 기록 한 묶음 prepend.
+    // void 는 부동 프라미스 lint 억제일 뿐 에러를 삼키지 않는다 — 실패는 useAskHistory 의
+    // error 로 전달돼 배너로 노출되고 hasNextPage 가 유지돼 재시도된다.
+    if (
+      el.scrollTop < TOP_LOAD_THRESHOLD_PX &&
+      hasNextPage &&
+      !isFetchingNextPage
+    ) {
+      prevScrollHeightRef.current = el.scrollHeight;
+      void fetchNextPage();
+    }
   }
 
   // entries.length 의존성으로 첫 히스토리 로드(0→N) 시에도 1회 바닥 스냅 = 초기 위치 최신.
@@ -75,6 +101,25 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
     if (!el || !pinnedRef.current) return;
     el.scrollTop = el.scrollHeight;
   }, [entries.length, messages]);
+
+  // historyItems 가 늘어난 경우 = 과거 묶음 prepend (라이브 메시지는 messages 로 들어오므로
+  // historyItems 증가는 prepend 뿐). 위에 붙은 높이만큼 scrollTop 을 내려 보던 위치를 고정한다.
+  // useLayoutEffect 로 페인트 전에 보정해 깜빡임을 없앤다. 보정 후 ref 를 비워 prepend 와 무관한
+  // historyItems 변화(예: 계정 전환 refetch)에 stale delta 가 재적용되지 않게 한다.
+  //
+  // 전제: 스크롤 컨테이너에 `overflow-anchor: none` 필수. 안 그러면 브라우저 기본 스크롤
+  // 앵커링이 prepend 를 먼저 보정(scrollTop 자동 증가)한 위에 이 delta 가 또 더해져 이중
+  // 보정→바닥으로 clamp 된다(실측: before 가 옛 바닥값으로 들어옴).
+  //
+  // 알려진 한계: 위로 스크롤해 과거를 부르는 중에 동시에 바닥에서 답변이 스트리밍되면
+  // 라이브 메시지가 scrollHeight 를 키워 delta 가 과대 계산돼 화면이 살짝 위로 튄다. 드문
+  // 조합이라 경계 노드 기준 앵커링(복잡도 큼)은 보류한다.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || prevScrollHeightRef.current === null) return;
+    el.scrollTop = el.scrollTop + (el.scrollHeight - prevScrollHeightRef.current);
+    prevScrollHeightRef.current = null;
+  }, [historyItems.length]);
 
   const canSend = ready && !isStreaming && draft.trim().length > 0;
 
@@ -107,26 +152,41 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
         <h2 className="text-foreground text-sm font-semibold">질문하기</h2>
       </div>
 
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
-      >
-        {/* 기록 불러오기 실패는 비차단 — 배너만 위에 얹고 입력·새 질문은 막지 않는다. */}
-        {historyError && (
-          <p className="text-muted-foreground text-xs">
-            이전 기록을 불러오지 못했어요.
+      <div className="relative min-h-0 flex-1">
+        {/* 위로 스크롤해 과거 묶음을 불러오는 중 — 스크롤 흐름 밖(absolute)에 띄운다.
+            in-flow 면 나타날 때 자기 높이만큼 콘텐츠를 밀어 prepend 가 살짝 튀므로,
+            scrollHeight 에 영향 주지 않게 오버레이로 둔다. */}
+        {isFetchingNextPage && (
+          <p
+            className="text-muted-foreground bg-card/85 pointer-events-none absolute inset-x-0 top-0 z-10 py-1 text-center text-xs"
+            role="status"
+          >
+            이전 기록 불러오는 중…
           </p>
         )}
-        {historyLoading && entries.length === 0 ? (
-          <HistorySkeleton />
-        ) : entries.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {ready ? READY_HINT : NOT_READY_HINT}
-          </p>
-        ) : (
-          renderEntries(entries, onSeek)
-        )}
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          // overflow-anchor:none — 브라우저 기본 스크롤 앵커링을 끄고 위 useLayoutEffect 의
+          // 수동 보정만 단일 출처로 둔다(둘 다면 prepend 가 이중 보정돼 바닥으로 튐).
+          className="[overflow-anchor:none] h-full space-y-3 overflow-y-auto px-4 py-4"
+        >
+          {/* 기록 불러오기 실패는 비차단 — 배너만 위에 얹고 입력·새 질문은 막지 않는다. */}
+          {historyError && (
+            <p className="text-muted-foreground text-xs">
+              이전 기록을 불러오지 못했어요.
+            </p>
+          )}
+          {historyLoading && entries.length === 0 ? (
+            <HistorySkeleton />
+          ) : entries.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              {ready ? READY_HINT : NOT_READY_HINT}
+            </p>
+          ) : (
+            renderEntries(entries, onSeek)
+          )}
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="border-border border-t p-3">

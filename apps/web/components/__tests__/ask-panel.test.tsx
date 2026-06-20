@@ -30,15 +30,18 @@ function setupHistory(
     items: AskHistoryItem[];
     isLoading: boolean;
     error: unknown;
+    hasNextPage: boolean;
+    fetchNextPage: () => Promise<unknown>;
+    isFetchingNextPage: boolean;
   }> = {},
 ) {
   useAskHistoryMock.mockReturnValue({
     items: overrides.items ?? [],
     isLoading: overrides.isLoading ?? false,
     error: overrides.error ?? null,
-    hasNextPage: false,
-    fetchNextPage: vi.fn(),
-    isFetchingNextPage: false,
+    hasNextPage: overrides.hasNextPage ?? false,
+    fetchNextPage: overrides.fetchNextPage ?? vi.fn().mockResolvedValue(undefined),
+    isFetchingNextPage: overrides.isFetchingNextPage ?? false,
   });
 }
 
@@ -383,6 +386,138 @@ describe("AskPanel", () => {
     it("히스토리·라이브 모두 없으면 기존 준비 안내 노출", () => {
       render(<AskPanel videoId="v1" ready onSeek={vi.fn()} />);
       expect(screen.getByText(READY_HINT)).toBeInTheDocument();
+    });
+
+    describe("무한 스크롤", () => {
+      const page1 = [
+        historyItem({ ask_id: "p1a" }),
+        historyItem({ ask_id: "p1b" }),
+      ];
+
+      it("맨 위 근처로 스크롤 + hasNextPage=true → fetchNextPage 호출", () => {
+        const fetchNextPage = vi.fn().mockResolvedValue(undefined);
+        setupHistory({ items: page1, hasNextPage: true, fetchNextPage });
+        const { container } = render(
+          <AskPanel videoId="v1" ready onSeek={vi.fn()} />,
+        );
+
+        mockScrollMetrics(getScrollContainer(container), {
+          scrollHeight: 1000,
+          clientHeight: 300,
+          top: 10,
+        });
+        fireEvent.scroll(getScrollContainer(container));
+
+        expect(fetchNextPage).toHaveBeenCalledTimes(1);
+      });
+
+      it("hasNextPage=false면 위로 스크롤해도 fetchNextPage 미호출", () => {
+        const fetchNextPage = vi.fn().mockResolvedValue(undefined);
+        setupHistory({ items: page1, hasNextPage: false, fetchNextPage });
+        const { container } = render(
+          <AskPanel videoId="v1" ready onSeek={vi.fn()} />,
+        );
+
+        mockScrollMetrics(getScrollContainer(container), {
+          scrollHeight: 1000,
+          clientHeight: 300,
+          top: 10,
+        });
+        fireEvent.scroll(getScrollContainer(container));
+
+        expect(fetchNextPage).not.toHaveBeenCalled();
+      });
+
+      it("isFetchingNextPage=true면 중복 호출 안 함", () => {
+        const fetchNextPage = vi.fn().mockResolvedValue(undefined);
+        setupHistory({
+          items: page1,
+          hasNextPage: true,
+          isFetchingNextPage: true,
+          fetchNextPage,
+        });
+        const { container } = render(
+          <AskPanel videoId="v1" ready onSeek={vi.fn()} />,
+        );
+
+        mockScrollMetrics(getScrollContainer(container), {
+          scrollHeight: 1000,
+          clientHeight: 300,
+          top: 10,
+        });
+        fireEvent.scroll(getScrollContainer(container));
+
+        expect(fetchNextPage).not.toHaveBeenCalled();
+      });
+
+      it("바닥 근처면 hasNextPage=true여도 미호출 — 트리거는 '맨 위' 조건", () => {
+        const fetchNextPage = vi.fn().mockResolvedValue(undefined);
+        setupHistory({ items: page1, hasNextPage: true, fetchNextPage });
+        const { container } = render(
+          <AskPanel videoId="v1" ready onSeek={vi.fn()} />,
+        );
+
+        // top=700 → distanceFromBottom = 1000-700-300 = 0(바닥), scrollTop=700 > 임계값.
+        mockScrollMetrics(getScrollContainer(container), {
+          scrollHeight: 1000,
+          clientHeight: 300,
+          top: 700,
+        });
+        fireEvent.scroll(getScrollContainer(container));
+
+        expect(fetchNextPage).not.toHaveBeenCalled();
+      });
+
+      it("isFetchingNextPage 동안 '이전 기록 불러오는 중…' 노출, 끝나면 미노출", () => {
+        setupHistory({ items: page1, hasNextPage: true, isFetchingNextPage: true });
+        const { rerender } = render(
+          <AskPanel videoId="v1" ready onSeek={vi.fn()} />,
+        );
+        expect(screen.getByText("이전 기록 불러오는 중…")).toBeInTheDocument();
+
+        setupHistory({
+          items: page1,
+          hasNextPage: true,
+          isFetchingNextPage: false,
+        });
+        rerender(<AskPanel videoId="v1" ready onSeek={vi.fn()} />);
+        expect(
+          screen.queryByText("이전 기록 불러오는 중…"),
+        ).not.toBeInTheDocument();
+      });
+
+      it("prepend 후 scrollTop을 붙은 높이만큼 보정(앵커링)", () => {
+        const fetchNextPage = vi.fn().mockResolvedValue(undefined);
+        setupHistory({ items: page1, hasNextPage: true, fetchNextPage });
+        const { container, rerender } = render(
+          <AskPanel videoId="v1" ready onSeek={vi.fn()} />,
+        );
+
+        const el = getScrollContainer(container);
+        const setSpy = mockScrollMetrics(el, {
+          scrollHeight: 1000,
+          clientHeight: 300,
+          top: 10,
+        });
+        // 맨 위 근처 스크롤 → 트리거 + prevScrollHeight(1000) 캡처.
+        fireEvent.scroll(el);
+        expect(fetchNextPage).toHaveBeenCalledTimes(1);
+
+        // 과거 묶음이 위에 붙어 높이가 1600으로 증가(같은 setSpy·current=10 유지).
+        Object.defineProperty(el, "scrollHeight", {
+          configurable: true,
+          get: () => 1600,
+        });
+        setSpy.mockClear();
+        setupHistory({
+          items: [...page1, historyItem({ ask_id: "p2a" })],
+          hasNextPage: false,
+        });
+        rerender(<AskPanel videoId="v1" ready onSeek={vi.fn()} />);
+
+        // 10 + (1600 - 1000) = 610 — 붙은 높이만큼 내려 보던 위치 유지.
+        expect(setSpy).toHaveBeenLastCalledWith(610);
+      });
     });
   });
 });
