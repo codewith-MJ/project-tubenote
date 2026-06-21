@@ -69,7 +69,7 @@ api → application → domain ← ports ← adapters
 | 작업 워크플로우 | [docs/workflow.md](./docs/workflow.md) | v0.1 |
 | 시스템 다이어그램 (정적 구성도·시퀀스) | [docs/architecture/](./docs/architecture/) (01 system-overview · 02 indexing-pipeline · 03 ask-graph) | v0.1 (Phase 1) |
 | DB 스키마 (Postgres + Qdrant payload) | `docs/db-schema.md` | (예정) |
-| API 명세 (REST + SSE) | `docs/api-spec.md` | (예정) |
+| API 명세 (REST + SSE) | [docs/api-spec.md](./docs/api-spec.md) | v0.1 (Phase 1 — 에러 계약) |
 | LangGraph State·노드 시그니처 | `docs/agent-state.md` | (예정) |
 | 프롬프트 템플릿 (Router·Answer·Critic) | [docs/prompts.md](./docs/prompts.md) | v0.2 (Summary·Router·Answer factual/overview) |
 | 평가 메트릭·Golden Set 포맷 | `docs/evaluation.md` | (Phase 2) |
