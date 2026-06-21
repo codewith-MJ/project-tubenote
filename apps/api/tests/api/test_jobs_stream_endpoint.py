@@ -93,7 +93,7 @@ def test_stream_missing_job_returns_404(token_factory: Callable[..., str]) -> No
     res = client.get(f"/jobs/{JOB_ID}/stream", headers=_auth(token_factory()))
 
     assert res.status_code == 404
-    assert res.json()["detail"]["error_code"] == "job_not_found"
+    assert res.json()["error_code"] == "job_not_found"
 
 
 def test_stream_already_completed_emits_completed_and_closes(
@@ -166,4 +166,4 @@ def test_stream_requires_auth() -> None:
     res = client.get(f"/jobs/{JOB_ID}/stream")
 
     assert res.status_code == 401
-    assert res.json()["detail"]["error_code"] == "auth_required"
+    assert res.json()["error_code"] == "auth_required"

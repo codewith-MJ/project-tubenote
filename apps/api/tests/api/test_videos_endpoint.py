@@ -256,8 +256,8 @@ def test_invalid_url_returns_400_invalid_url(
     )
 
     assert res.status_code == 400
-    assert res.json()["detail"]["error_code"] == "invalid_url"
-    assert res.json()["detail"]["retryable"] is False
+    assert res.json()["error_code"] == "invalid_url"
+    assert res.json()["retryable"] is False
 
 
 def test_video_too_long_returns_422_with_duration_code(
@@ -269,7 +269,7 @@ def test_video_too_long_returns_422_with_duration_code(
     res = client.post("/videos", json={"url": VIDEO_URL}, headers=_auth(token_factory()))
 
     assert res.status_code == 422
-    assert res.json()["detail"]["error_code"] == "video_too_long"
+    assert res.json()["error_code"] == "video_too_long"
 
 
 def test_metadata_unavailable_returns_422(
@@ -281,7 +281,7 @@ def test_metadata_unavailable_returns_422(
     res = client.post("/videos", json={"url": VIDEO_URL}, headers=_auth(token_factory()))
 
     assert res.status_code == 422
-    assert res.json()["detail"]["error_code"] == "metadata_unavailable"
+    assert res.json()["error_code"] == "metadata_unavailable"
 
 
 # --- 인증 -------------------------------------------------------------------
@@ -294,7 +294,7 @@ def test_missing_auth_returns_401(build_client: ClientBuilder) -> None:
     res = client.post("/videos", json={"url": VIDEO_URL})
 
     assert res.status_code == 401
-    assert res.json()["detail"]["error_code"] == "auth_required"
+    assert res.json()["error_code"] == "auth_required"
     assert fake.calls == []  # 인증 실패 시 서비스 미호출
 
 
@@ -404,7 +404,7 @@ def test_list_library_requires_auth() -> None:
     res = client.get("/videos")
 
     assert res.status_code == 401
-    assert res.json()["detail"]["error_code"] == "auth_required"
+    assert res.json()["error_code"] == "auth_required"
     assert library.calls == []
 
 
@@ -442,7 +442,7 @@ def test_remove_from_library_requires_auth() -> None:
     res = client.delete("/videos/dQw4w9WgXcQ/library")
 
     assert res.status_code == 401
-    assert res.json()["detail"]["error_code"] == "auth_required"
+    assert res.json()["error_code"] == "auth_required"
     assert library.remove_calls == []  # 인증 실패 시 store 미호출
 
 
@@ -669,7 +669,7 @@ def test_get_video_detail_returns_404_when_missing(
     res = client.get(f"/videos/{VIDEO_ID}", headers=_auth(token_factory()))
 
     assert res.status_code == 404
-    assert res.json()["detail"]["error_code"] == "video_not_found"
+    assert res.json()["error_code"] == "video_not_found"
 
 
 def test_get_video_detail_requires_auth() -> None:
@@ -679,5 +679,5 @@ def test_get_video_detail_requires_auth() -> None:
     res = client.get(f"/videos/{VIDEO_ID}")
 
     assert res.status_code == 401
-    assert res.json()["detail"]["error_code"] == "auth_required"
+    assert res.json()["error_code"] == "auth_required"
     assert store.calls == []

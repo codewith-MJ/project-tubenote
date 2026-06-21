@@ -26,6 +26,7 @@ from fastapi.responses import StreamingResponse
 
 from api.auth.dependencies import get_current_user
 from api.dependencies import AskService, get_ask_service, get_library_store, get_video_store
+from api.errors import ErrorCode, error_body
 from api.schemas.ask import AskRequest
 from application.ask_service import AskNoGrounding, AskSuccess
 from ports.library_store import LibraryStore
@@ -38,16 +39,10 @@ _HEARTBEAT_SEC = 15.0
 # 워커 스레드 종료를 알리는 센티넬(큐에 마지막으로 넣는다).
 _SENTINEL = object()
 
-_VIDEO_NOT_FOUND = {
-    "error_code": "video_not_found",
-    "message": "Video not found.",
-    "retryable": False,
-}
-_INDEXING_INCOMPLETE = {
-    "error_code": "indexing_incomplete",
-    "message": "Video indexing is not complete.",
-    "retryable": True,
-}
+_VIDEO_NOT_FOUND = error_body(ErrorCode.VIDEO_NOT_FOUND, "Video not found.", retryable=False)
+_INDEXING_INCOMPLETE = error_body(
+    ErrorCode.INDEXING_INCOMPLETE, "Video indexing is not complete.", retryable=True
+)
 
 
 @router.post("/ask")
@@ -80,11 +75,11 @@ def _terminal_frame(result: AskSuccess | AskNoGrounding) -> str:
     if isinstance(result, AskNoGrounding):
         return _format_sse(
             "error",
-            {
-                "error_code": result.error_code,
-                "message": "No grounded answer could be produced.",
-                "retryable": result.retryable,
-            },
+            error_body(
+                result.error_code,
+                "No grounded answer could be produced.",
+                retryable=result.retryable,
+            ),
         )
     return _format_sse(
         "done",
@@ -133,11 +128,9 @@ async def _event_stream(
         if "error" in holder:
             yield _format_sse(
                 "error",
-                {
-                    "error_code": "internal_error",
-                    "message": "Failed to generate an answer.",
-                    "retryable": True,
-                },
+                error_body(
+                    ErrorCode.INTERNAL_ERROR, "Failed to generate an answer.", retryable=True
+                ),
             )
         else:
             yield _terminal_frame(holder["result"])
