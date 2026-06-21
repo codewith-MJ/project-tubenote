@@ -87,7 +87,15 @@ class OpenAILLMClient:
     ) -> T:
         payload = [{"role": m.role, "content": m.content} for m in messages]
         emitted_len = 0
-        with self._stream(model=self._model, messages=payload, response_format=schema) as stream:
+        # stream_options=include_usage 를 줘야 OpenAI 가 마지막 청크에 토큰 사용량을 실어 준다.
+        # 없으면 streaming 응답에 usage 가 없어 wrap_openai 가 토큰을 0 으로 기록한다(ADR 0013).
+        # usage 청크는 content.delta 가 아니라 아래 루프가 건너뛰고, get_final_completion 에 반영된다.
+        with self._stream(
+            model=self._model,
+            messages=payload,
+            response_format=schema,
+            stream_options={"include_usage": True},
+        ) as stream:
             for event in stream:
                 if emit is None or event.type != "content.delta":
                     continue

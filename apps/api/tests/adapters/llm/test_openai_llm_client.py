@@ -153,6 +153,8 @@ def test_stream_structured_emits_deltas_and_returns_parsed() -> None:
     assert stream.kwargs["response_format"] is _Answer
     assert stream.kwargs["model"] == "gpt-4o-mini"
     assert stream.kwargs["messages"] == [{"role": "user", "content": "U"}]
+    # 토큰 사용량을 trace 에 남기려면 streaming 응답에 usage 가 포함되도록 요청해야 한다(ADR 0013).
+    assert stream.kwargs["stream_options"] == {"include_usage": True}
 
 
 def test_stream_structured_without_emit_returns_only_final() -> None:
