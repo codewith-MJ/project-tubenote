@@ -131,7 +131,7 @@ api → application → domain ← ports ← adapters
 | Qdrant | 벡터 DB | docker, `http://localhost:6333` | Phase 1 |
 | Supabase | Postgres + Auth (Google OAuth) + RLS | `.env` Supabase keys | Phase 1 |
 | Upstash Redis | 캐시·세션·Arq broker (Phase 6) | `.env` Upstash keys | Phase 1 |
-| LangSmith | LangGraph·LLM tracing (ADR 0013) | `.env` `LANGSMITH_*` | Phase 2 |
+| LangSmith | LangGraph·LLM tracing (ADR 0013) | `.env` `LANGSMITH_*` | Phase 1 (통합) |
 | Modal.com | GPU 워커 (멀티모달) | `.env` Modal token | Phase 5 |
 | faster-whisper | STT 폴백 | 로컬/Modal | Phase 5 |
 
