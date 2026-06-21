@@ -12,6 +12,7 @@ from collections.abc import Callable
 from typing import Any
 from urllib.request import urlopen
 
+from langsmith import traceable
 from yt_dlp import YoutubeDL
 
 from domain.models import Segment
@@ -73,6 +74,7 @@ class YtDlpTranscriptSource:
             raise MetadataUnavailableError(video_id)
         return VideoMetadata(title=title, duration_sec=int(duration))
 
+    @traceable(run_type="tool", name="transcript_fetch")
     def fetch_transcript(self, video_id: str) -> Transcript:
         info = self._fetch_info(video_id)
         track = _select_track(info)

@@ -18,6 +18,7 @@ text_field 누적값의 증가분만 추려 emit 으로 전달한다(.delta 는 
 from collections.abc import Callable
 from typing import Any, TypeVar, cast, overload
 
+from langsmith.wrappers import wrap_openai
 from openai import OpenAI
 from pydantic import BaseModel
 
@@ -48,7 +49,9 @@ class OpenAILLMClient:
 
     @classmethod
     def from_api_key(cls, api_key: str, *, model: str = _DEFAULT_MODEL) -> "OpenAILLMClient":
-        client = OpenAI(api_key=api_key)
+        # wrap_openai: 트레이싱 활성 시 호출마다 토큰·레이턴시를 child span 으로 기록(ADR 0013).
+        # 비활성 시 통과(no-op). 주입할 create/parse/stream 을 래핑된 클라이언트에서 가져온다.
+        client = wrap_openai(OpenAI(api_key=api_key))
         return cls(
             create=client.chat.completions.create,
             parse=client.chat.completions.parse,

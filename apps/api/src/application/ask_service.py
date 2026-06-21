@@ -22,6 +22,7 @@ from dataclasses import asdict, dataclass
 from uuid import uuid4
 
 from langgraph.graph.state import CompiledStateGraph
+from langsmith import traceable
 
 from application.retrieve_service import RetrievedChunk
 from domain.citation import (
@@ -65,6 +66,7 @@ class AskNoGrounding:
 AskResult = AskSuccess | AskNoGrounding
 
 
+@traceable(name="ask")
 def ask(
     graph: CompiledStateGraph[AgentState],
     user_id: str,
