@@ -132,6 +132,20 @@ class _FailingAskHistoryStore:
         raise RuntimeError("simulated DB failure")
 
 
+class _FailOnceAskHistoryStore:
+    """첫 save 만 실패하고 다음 호출은 성공하는 fake — 재시도(1회) 실동작 검증용."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.saved: list[AskHistoryRecord] = []
+
+    def save(self, record: AskHistoryRecord) -> None:
+        self.calls += 1
+        if self.calls == 1:
+            raise RuntimeError("simulated transient failure")
+        self.saved.append(record)
+
+
 class _RaisingEmbedder:
     """embed 가 EmbeddingError 를 던지는 fake — 인프라오류 경로(graph.invoke throw) 유발용."""
 
@@ -363,3 +377,19 @@ def test_save_failure_does_not_break_answer() -> None:
 
     assert isinstance(result, AskSuccess)
     assert result.citations[0].anchor_sec == 18
+
+
+def test_save_retries_once_and_persists_after_transient_failure() -> None:
+    # best-effort 는 1회 재시도한다 — 첫 시도가 실패해도 두 번째 시도에서 실제로 저장돼야 한다.
+    store = _FailOnceAskHistoryStore()
+    result = _ask(
+        hits=[_hit("c1", start=18, end=24, text=QUOTE)],
+        sparse=[("c1", 2.0)],
+        citations=[("c1", QUOTE)],
+        history_store=store,
+    )
+
+    assert isinstance(result, AskSuccess)
+    assert store.calls == 2  # 최초 1회 + 재시도 1회
+    assert len(store.saved) == 1  # 재시도에서 최종 저장됨
+    assert store.saved[0].ask_id == result.ask_id
