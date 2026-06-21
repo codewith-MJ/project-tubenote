@@ -1,18 +1,12 @@
 "use client";
 
-import { Loader2, MoreVertical } from "lucide-react";
+import { Loader2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { RemoveFromLibraryDialog } from "@/components/remove-from-library-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { LibraryItem } from "@/lib/api/videos";
 
@@ -51,29 +45,16 @@ export function SidebarItem({ item, isSelected }: SidebarItemProps) {
         )}
       </Link>
 
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`${item.title} 메뉴`}
-              // 데스크톱은 hover/포커스 시에만, 모바일은 항상 노출.
-              className="text-muted-foreground absolute top-1.5 right-1 opacity-100 md:opacity-0 md:group-hover/sidebar-item:opacity-100 md:focus-visible:opacity-100 md:aria-expanded:opacity-100"
-            />
-          }
-        >
-          <MoreVertical />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => setDialogOpen(true)}
-          >
-            제거
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`${item.title} 제거`}
+        onClick={() => setDialogOpen(true)}
+        // 데스크톱은 hover/포커스 시에만, 모바일은 항상 노출.
+        className="text-muted-foreground hover:text-destructive absolute top-1.5 right-1 opacity-100 md:opacity-0 md:group-hover/sidebar-item:opacity-100 md:focus-visible:opacity-100"
+      >
+        <Trash2 />
+      </Button>
 
       <RemoveFromLibraryDialog
         item={item}

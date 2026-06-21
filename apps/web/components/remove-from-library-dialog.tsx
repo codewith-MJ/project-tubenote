@@ -1,16 +1,15 @@
 "use client";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { LibraryItem } from "@/lib/api/videos";
 import { useRemoveFromLibrary } from "@/lib/hooks/use-remove-from-library";
 
@@ -30,25 +29,25 @@ export function RemoveFromLibraryDialog({
   const { mutate } = useRemoveFromLibrary();
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>라이브러리에서 제거할까요?</AlertDialogTitle>
-          <AlertDialogDescription>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>라이브러리에서 제거할까요?</DialogTitle>
+          <DialogDescription className="break-keep">
             &lsquo;{item.title}&rsquo;을(를) 라이브러리에서 빼고, 이 영상에 대한
             내 질문·답변 기록도 삭제해요.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>취소</AlertDialogCancel>
-          <AlertDialogAction
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>취소</DialogClose>
+          <DialogClose
             render={<Button variant="destructive" />}
             onClick={() => mutate(item.video_id)}
           >
             제거
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

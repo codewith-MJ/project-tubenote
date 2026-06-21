@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RemoveFromLibraryDialog } from "@/components/remove-from-library-dialog";
 import type { LibraryItem } from "@/lib/api/videos";
 
-// 실제 alert-dialog(Base UI 포털/포커스)는 jsdom에서 불안정 → 패스스루 mock.
-// open=true일 때 children을 렌더하고, Action은 onClick을 그대로 노출한다.
-vi.mock("@/components/ui/alert-dialog", () => ({
-  AlertDialog: ({
+// 실제 dialog(Base UI 포털/포커스)는 jsdom에서 불안정 → 패스스루 mock.
+// open=true일 때 children을 렌더하고, Close는 onClick을 그대로 노출한다.
+vi.mock("@/components/ui/dialog", () => ({
+  Dialog: ({
     open,
     onOpenChange,
     children,
@@ -24,25 +24,22 @@ vi.mock("@/components/ui/alert-dialog", () => ({
         {children}
       </div>
     ) : null,
-  AlertDialogContent: ({ children }: { children: React.ReactNode }) => (
+  DialogContent: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
-  AlertDialogHeader: ({ children }: { children: React.ReactNode }) => (
+  DialogHeader: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
-  AlertDialogFooter: ({ children }: { children: React.ReactNode }) => (
+  DialogFooter: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
-  AlertDialogTitle: ({ children }: { children: React.ReactNode }) => (
+  DialogTitle: ({ children }: { children: React.ReactNode }) => (
     <h2>{children}</h2>
   ),
-  AlertDialogDescription: ({ children }: { children: React.ReactNode }) => (
+  DialogDescription: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
-  AlertDialogCancel: ({ children }: { children: React.ReactNode }) => (
-    <button>{children}</button>
-  ),
-  AlertDialogAction: ({
+  DialogClose: ({
     children,
     onClick,
   }: {
