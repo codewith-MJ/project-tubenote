@@ -10,6 +10,15 @@ import { useSession } from "@/lib/hooks/use-session";
 // 한 묶음 크기. 백엔드 기본(20)과 맞춘다.
 const PAGE_LIMIT = 20;
 
+// 영상별 Ask 기록 쿼리키. 사용자별로 스코프한다(use-library 와 동일). 캐시 무효화·폐기 쪽에서도
+// 같은 키를 써야 하므로 헬퍼로 노출한다(매직 배열 중복 방지).
+export function askHistoryQueryKey(
+  userId: string | null,
+  videoId: string,
+): (string | null)[] {
+  return ["ask-history", userId, videoId];
+}
+
 type AskHistoryState = {
   // 오래된 것 → 최신 순(화면 표시 순서).
   items: AskHistoryItem[];
@@ -30,8 +39,8 @@ export function useAskHistory(videoId: string): AskHistoryState {
   const userId = session?.user?.id ?? null;
 
   const query = useInfiniteQuery({
-    // 키를 사용자별로 스코프한다(use-library 와 동일). 계정 전환 시 새 토큰으로 새로 fetch.
-    queryKey: ["ask-history", userId, videoId],
+    // 계정 전환 시 새 토큰으로 새로 fetch(키에 userId 포함).
+    queryKey: askHistoryQueryKey(userId, videoId),
     // 토큰은 queryFn 클로저로 주입. enabled 가 세션 확정·인증을 보장하므로 여기서 accessToken 은 항상 존재.
     queryFn: ({ pageParam }) =>
       listAskHistory(accessToken as string, videoId, {

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { removeFromLibrary, type LibraryItem } from "@/lib/api/videos";
+import { askHistoryQueryKey } from "@/lib/hooks/use-ask-history";
 import { LIBRARY_QUERY_KEY } from "@/lib/hooks/use-library";
 import { useSession } from "@/lib/hooks/use-session";
 
@@ -49,6 +50,10 @@ export function useRemoveFromLibrary() {
     },
     onSuccess: (_data, videoId) => {
       toast.success("라이브러리에서 제거했어요");
+      // BE 는 영상 제거 시 본인 ask_history 도 같은 트랜잭션에서 지운다(library_store.remove).
+      // 그 영상의 ask-history 캐시는 stale 이 아니라 실제로 삭제된 것이므로 invalidate(재요청)가 아니라
+      // removeQueries(폐기)가 맞다. onError(제거 실패) 경로에선 BE 가 안 지웠으므로 여기(onSuccess)에서만 폐기.
+      queryClient.removeQueries({ queryKey: askHistoryQueryKey(userId, videoId) });
       // 보던 영상이 제거됐으면 홈으로(목록에 없는 페이지에 머물지 않도록).
       if (pathname === `/videos/${videoId}`) {
         router.push("/");

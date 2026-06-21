@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/errors";
 import * as videosApi from "@/lib/api/videos";
+import { askHistoryQueryKey } from "@/lib/hooks/use-ask-history";
 import { LIBRARY_QUERY_KEY } from "@/lib/hooks/use-library";
 import { useRemoveFromLibrary } from "@/lib/hooks/use-remove-from-library";
 
@@ -142,6 +143,38 @@ describe("useRemoveFromLibrary", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: LIBRARY_QUERY_KEY,
     });
+  });
+
+  it("성공 시 해당 영상의 ask-history 캐시를 폐기", async () => {
+    // BE 가 영상 제거 시 ask_history 를 동반 삭제하므로, FE 캐시에 stale Q&A 가 남으면 안 된다.
+    vi.spyOn(videosApi, "removeFromLibrary").mockResolvedValue(undefined);
+    const { client, result } = setup();
+    const askKey = askHistoryQueryKey(USER_ID, "v1");
+    client.setQueryData(askKey, { pages: [], pageParams: [] });
+
+    act(() => {
+      result.current.mutate("v1");
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(client.getQueryData(askKey)).toBeUndefined();
+  });
+
+  it("실패 시 ask-history 캐시는 보존(BE 가 안 지웠으므로)", async () => {
+    vi.spyOn(videosApi, "removeFromLibrary").mockRejectedValue(
+      new ApiError(500, "server_error", "boom", false, ""),
+    );
+    const { client, result } = setup();
+    const askKey = askHistoryQueryKey(USER_ID, "v1");
+    const seeded = { pages: [], pageParams: [] };
+    client.setQueryData(askKey, seeded);
+
+    act(() => {
+      result.current.mutate("v1");
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(client.getQueryData(askKey)).toEqual(seeded);
   });
 
   it("보던 영상을 제거하면 홈으로 이동", async () => {
