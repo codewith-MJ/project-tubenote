@@ -138,7 +138,7 @@ overview는 Chapter당 summary 1개 → 후보 수가 적고 reranker 효과가 
 - `GET /jobs/{job_id}` → `{ status: pending|running|completed|failed, stage, stage_index, total_stages, error? }`. `stage_index`는 **1-based**. `total_stages = 7`. 초기 상태: `status=pending`일 때 `stage=NULL`, `stage_index=NULL`. Stage 1 진입 시 worker가 `stage="transcript_fetch"`, `stage_index=1`로 set. Stage 완료마다 `stage_index` 증가, 모든 Stage 완료 시 `status=completed, stage_index=7`.
 - `GET /videos/{video_id}` → `{ video_id, title, duration_sec, indexed_at, chapters: [{chapter_index, title, start_sec, end_sec}] }`
 - `GET /videos` (사용자 라이브러리, RLS 적용) → `[ { video_id, title, indexed_at, added_at } ]`
-- `DELETE /videos/{video_id}/library` → `204` (사용자 라이브러리에서만 제거. 글로벌 영상·Chunk는 유지.)
+- `DELETE /videos/{video_id}/library` → `204` (사용자 라이브러리에서 제거 + 해당 사용자의 ask_history 삭제. 글로벌 영상·Chunk·타 사용자 기록은 유지.)
 - `POST /ask` body `{ video_id, query }` → SSE 스트림
 - 모든 엔드포인트 `Authorization: Bearer <supabase_jwt>` 필요
 
@@ -173,7 +173,7 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 - **chapters** (글로벌): `chapter_id PK`, video_id FK, chapter_index, title, start_sec, end_sec. `UNIQUE (video_id, chapter_index)`.
 - **users_videos** (사용자 라이브러리): `(user_id, video_id) PK`, added_at
 - **indexing_jobs**: `job_id PK`, user_id FK, video_id FK, status, stage, stage_index, total_stages, error jsonb, created_at, updated_at. 동시 인덱싱 방지를 위한 부분 UNIQUE 인덱스: `CREATE UNIQUE INDEX ON indexing_jobs (video_id) WHERE status IN ('pending', 'running')`.
-- **ask_history**: `ask_id PK`, user_id FK, video_id FK, query, answer, citations jsonb, route, latency_ms, error_code, created_at. 인덱스 `(user_id, video_id, created_at desc)`. 모든 Ask 결과(성공·근거부족·인프라오류)를 보존(디버깅·평가 재현).
+- **ask_history**: `ask_id PK`, user_id FK, video_id FK, query, answer, citations jsonb, route, latency_ms, error_code, created_at. 인덱스 `(user_id, video_id, created_at desc, ask_id desc)`(keyset 페이지네이션 타이브레이크). 모든 Ask 결과(성공·근거부족·인프라오류)를 기록(디버깅·평가 재현). 라이브러리에서 영상 제거 시 해당 사용자의 기록은 함께 삭제.
 - **notes** (Phase 3): `note_id PK`, user_id FK, video_id FK, chapter_id FK, transcript_distilled, learner_questions jsonb, learner_insights, updated_at
 
 #### RLS (Row Level Security)
