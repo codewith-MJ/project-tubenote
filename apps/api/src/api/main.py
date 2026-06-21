@@ -25,6 +25,7 @@ from api.routers import ask_history as ask_history_router
 from api.routers import jobs as jobs_router
 from api.routers import me as me_router
 from api.routers import videos as videos_router
+from api.tracing import init_tracing
 from application.indexing_pipeline import run_indexing
 from application.register_video_service import RegisterVideoService
 from graph.build import build_ask_graph
@@ -133,6 +134,9 @@ def _make_ask_graph_provider(
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    # LangSmith 트레이싱 스위치를 os.environ 으로 반영(ADR 0013) — 그래프·어댑터 생성 전에 확정해야
+    # 자동계측이 첫 빌드부터 적용된다. 키 없으면 no-op.
+    init_tracing(settings)
     jwks_client = build_jwks_client(settings.SUPABASE_URL)
     # SQLAlchemy create_engine 은 lazy(즉시 연결 안 함). 실제 쿼리 시점에 연결.
     engine = create_engine(settings.DATABASE_URL)
