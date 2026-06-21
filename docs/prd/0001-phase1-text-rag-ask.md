@@ -161,7 +161,7 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 { "error_code": "string", "message": "human readable", "retryable": true }
 ```
 
-주요 코드: `invalid_url`, `private_video`, `no_transcript`, `video_too_long`, `indexing_failed`, `no_grounding`, `auth_required`, `forbidden`, `internal_error`.
+전체 에러 코드(HTTP·retryable·발생 위치)·SSE error 봉투·Job error 필드 계약은 [docs/api-spec.md](../api-spec.md)를 진실원천으로 둔다.
 
 #### 제약
 

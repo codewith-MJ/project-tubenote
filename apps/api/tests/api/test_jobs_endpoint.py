@@ -111,7 +111,7 @@ def test_get_missing_job_returns_404(token_factory: Callable[..., str]) -> None:
     res = client.get(f"/jobs/{JOB_ID}", headers=_auth(token_factory()))
 
     assert res.status_code == 404
-    assert res.json()["detail"]["error_code"] == "job_not_found"
+    assert res.json()["error_code"] == "job_not_found"
 
 
 def test_get_job_requires_auth() -> None:
@@ -121,5 +121,5 @@ def test_get_job_requires_auth() -> None:
     res = client.get(f"/jobs/{JOB_ID}")
 
     assert res.status_code == 401
-    assert res.json()["detail"]["error_code"] == "auth_required"
+    assert res.json()["error_code"] == "auth_required"
     assert store.calls == []

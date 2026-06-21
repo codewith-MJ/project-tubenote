@@ -402,7 +402,7 @@ def test_ask_unindexed_video_returns_409(
     )
 
     assert res.status_code == 409
-    assert res.json()["detail"]["error_code"] == "indexing_incomplete"
+    assert res.json()["error_code"] == "indexing_incomplete"
 
 
 def test_ask_unowned_video_returns_404(
@@ -425,7 +425,7 @@ def test_ask_unowned_video_returns_404(
     )
 
     assert res.status_code == 404
-    assert res.json()["detail"]["error_code"] == "video_not_found"
+    assert res.json()["error_code"] == "video_not_found"
 
 
 def test_ask_requires_auth(
@@ -438,4 +438,4 @@ def test_ask_requires_auth(
     res = client.post("/ask", json={"video_id": VIDEO_ID, "query": QUERY})
 
     assert res.status_code == 401
-    assert res.json()["detail"]["error_code"] == "auth_required"
+    assert res.json()["error_code"] == "auth_required"

@@ -9,10 +9,14 @@ import json
 import os
 
 import pytest
+from yt_dlp.utils import DownloadError
 
 from adapters.ytdlp.transcript_source import YtDlpTranscriptSource
 from domain.models import Segment
-from ports.transcript_source import NoTranscriptError, Transcript
+from ports.transcript_source import NoTranscriptError, PrivateVideoError, Transcript
+
+# yt-dlp 비공개 영상 DownloadError 메시지 샘플(extractor/youtube/_video.py 경유, 네트워크 미사용).
+_PRIVATE_MSG = "ERROR: [youtube] abc123: Private video. Sign in if you've been granted access"
 
 
 def _json3(events: list[dict]) -> str:
@@ -129,6 +133,17 @@ def test_lang_without_json3_is_skipped_to_next_track() -> None:
 
     assert transcript.kind == "auto"
     assert transcript.segments[0].text == "자동폴백"
+
+
+def test_private_download_error_becomes_private_video() -> None:
+    # 인덱싱 경로(fetch_transcript)에서도 비공개 영상은 PrivateVideoError 로 분류된다.
+    def _raise(_vid: str):
+        raise DownloadError(_PRIVATE_MSG)
+
+    source = YtDlpTranscriptSource(info_fetcher=_raise, subtitle_fetcher=lambda _u: "")
+
+    with pytest.raises(PrivateVideoError):
+        source.fetch_transcript("vid")
 
 
 @pytest.mark.skipif(

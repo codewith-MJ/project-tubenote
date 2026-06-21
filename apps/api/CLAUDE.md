@@ -44,7 +44,7 @@
 
 - 외부 의존(자막 추출·LLM·임베딩·Qdrant) 실패는 **명시적 throw** — 루트 §1 절대 규칙. catch-all (`except Exception`) 금지, 구체 예외 타입으로 처리
 - 도메인 에러는 `src/domain/` 또는 `src/application/` 의 **커스텀 Error 클래스** 정의 (예: `TranscriptNotFoundError`)
-- `api` 레이어가 도메인 예외 → HTTP 코드 매핑 책임. FastAPI `exception_handler` 또는 라우터 내 `raise HTTPException` 으로 변환
+- `api` 레이어가 도메인 예외 → HTTP 코드 매핑 책임. 라우터는 도메인 예외를 throw하거나 `error_body()` dict를 `detail`로 한 `HTTPException`을 raise하고, **전역 예외 핸들러**(`src/api/errors.py`)가 표준 봉투 `{error_code, message, retryable}`로 일원화한다. 라우터 임시 try-except 금지. 계약 상세: [docs/api-spec.md](../../docs/api-spec.md)
 - 사용자 노출 메시지(`HTTPException.detail`)는 **일반화**, 상세·스택은 `logger.error` 로만 (민감 정보·키·토큰 절대 노출 금지 — 루트 §1)
 
 ---

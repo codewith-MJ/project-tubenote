@@ -25,6 +25,7 @@ from fastapi.responses import StreamingResponse
 from adapters.progress.broker import InMemoryProgressBroker, Subscription
 from api.auth.dependencies import get_current_user
 from api.dependencies import get_job_store, get_progress_broker, get_video_store
+from api.errors import ErrorCode, error_body
 from api.schemas.jobs import JobStatusResponse
 from ports.job_store import IndexingJob, JobStore
 from ports.progress_publisher import ProgressEvent
@@ -37,7 +38,7 @@ _HEARTBEAT_SEC = 15.0
 _TERMINAL_STATUSES = frozenset({"completed", "failed"})
 _TERMINAL_EVENTS = frozenset({"completed", "error"})
 
-_JOB_NOT_FOUND = {"error_code": "job_not_found", "message": "Job not found.", "retryable": False}
+_JOB_NOT_FOUND = error_body(ErrorCode.JOB_NOT_FOUND, "Job not found.", retryable=False)
 
 
 @router.get("/jobs/{job_id}", response_model=JobStatusResponse)

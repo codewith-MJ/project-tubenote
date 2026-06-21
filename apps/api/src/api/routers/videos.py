@@ -25,6 +25,7 @@ from api.dependencies import (
     get_register_video_service,
     get_video_store,
 )
+from api.errors import ErrorCode, error_body
 from api.schemas.videos import (
     ChapterResponse,
     LibraryItemResponse,
@@ -33,19 +34,13 @@ from api.schemas.videos import (
     VideoDetailResponse,
     VideoJobInfo,
 )
-from application.register_video_service import RegisterVideoService, VideoTooLongError
-from domain.url_parsing import InvalidYouTubeUrlError
+from application.register_video_service import RegisterVideoService
 from ports.chapter_store import ChapterStore
 from ports.job_store import JobStore
 from ports.library_store import LibraryStore
-from ports.transcript_source import MetadataUnavailableError
 from ports.video_store import VideoStore
 
 router = APIRouter()
-
-
-def _error_detail(code: str, message: str) -> dict[str, Any]:
-    return {"error_code": code, "message": message, "retryable": False}
 
 
 @router.post("/videos", response_model=RegisterVideoResponse)
@@ -57,29 +52,9 @@ def register_video(
     service: Annotated[RegisterVideoService, Depends(get_register_video_service)],
     worker: Annotated[Callable[[str, str], None], Depends(get_indexing_worker)],
 ) -> RegisterVideoResponse:
-    try:
-        result = service.register(user["sub"], body.url)
-    except InvalidYouTubeUrlError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=_error_detail("invalid_url", "Invalid YouTube URL."),
-        ) from exc
-    except VideoTooLongError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=_error_detail(
-                "video_too_long",
-                f"Video duration {exc.duration_sec}s exceeds the 90-minute limit.",
-            ),
-        ) from exc
-    except MetadataUnavailableError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=_error_detail(
-                "metadata_unavailable",
-                "Video metadata is unavailable (live or upcoming streams are not supported).",
-            ),
-        ) from exc
+    # 도메인 예외(InvalidYouTubeUrlError·VideoTooLongError·MetadataUnavailableError)는 전역
+    # 핸들러(api.errors)가 표준 응답으로 매핑한다. 성공 시에만 3-state 분기로 진행.
+    result = service.register(user["sub"], body.url)
 
     if result.already_indexed:
         response.status_code = status.HTTP_200_OK
@@ -112,7 +87,7 @@ def get_video_detail(
     if video is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=_error_detail("video_not_found", "Video not found."),
+            detail=error_body(ErrorCode.VIDEO_NOT_FOUND, "Video not found.", retryable=False),
         )
     # 진행 중·실패 후 새로고침에도 상태 복구되도록 상태 무관 최신 job 을 함께 싣는다.
     job = job_store.find_latest_by_video(video_id)

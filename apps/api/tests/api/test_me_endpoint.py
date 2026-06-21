@@ -27,5 +27,5 @@ def test_me_returns_401_when_authorization_missing(client: TestClient) -> None:
     res = client.get("/me")
 
     assert res.status_code == 401
-    assert res.json()["detail"]["error_code"] == "auth_required"
-    assert res.json()["detail"]["retryable"] is False
+    assert res.json()["error_code"] == "auth_required"
+    assert res.json()["retryable"] is False

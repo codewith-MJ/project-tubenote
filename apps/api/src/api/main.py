@@ -20,6 +20,7 @@ from adapters.ytdlp.transcript_source import YtDlpTranscriptSource
 from api.auth.jwt_verifier import build_jwks_client
 from api.auth.middleware import AuthGateMiddleware
 from api.config import Settings, get_settings
+from api.errors import register_exception_handlers
 from api.routers import ask as ask_router
 from api.routers import ask_history as ask_history_router
 from api.routers import jobs as jobs_router
@@ -176,6 +177,8 @@ def create_app() -> FastAPI:
     )
 
     app = FastAPI(title="TubeNote API")
+    # 도메인·HTTP·검증·예상외 예외 → 표준 최상위 에러 응답(#36). 라우터는 도메인 예외 throw 만 한다.
+    register_exception_handlers(app)
     app.state.engine = engine
     app.state.register_video_service = register_video_service
     app.state.library_store = library_store

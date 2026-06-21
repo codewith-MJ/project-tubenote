@@ -21,6 +21,7 @@ from application.indexing_pipeline import (
     ERROR_EMBEDDING_FAILED,
     ERROR_INDEXING_FAILED,
     ERROR_NO_TRANSCRIPT,
+    ERROR_PRIVATE_VIDEO,
     ERROR_VECTOR_UPSERT_FAILED,
     STAGE_BM25_BUILD,
     STAGE_CHAPTER_SPLIT,
@@ -35,7 +36,7 @@ from application.indexing_pipeline import (
 from domain.models import Chapter, Segment
 from ports.embedder import EmbeddingError
 from ports.progress_publisher import ProgressEvent
-from ports.transcript_source import NoTranscriptError, Transcript
+from ports.transcript_source import NoTranscriptError, PrivateVideoError, Transcript
 from ports.vector_store import VectorPoint, VectorStoreError
 from ports.video_store import Video
 
@@ -495,6 +496,28 @@ def test_unexpected_error_marks_failed_and_reraises():
     error = deps["publisher"].events[-1][1]
     assert error.event == "error"
     assert error.data["error_code"] == ERROR_INDEXING_FAILED
+    assert VIDEO_ID not in str(error.data["message"])
+
+
+def test_private_video_marks_failed():
+    """비공개·지역제한 영상(PrivateVideoError) → private_video 로 마감(자막 없음과 동일 패턴).
+
+    재시도해도 동일하므로 retryable=False. transcript_fetch 단계에서만 진입하고 미완주."""
+    deps = _happy_deps()
+    deps["transcript_source"] = _FakeTranscriptSource(raises=PrivateVideoError(VIDEO_ID))
+    _run(**deps)
+
+    assert deps["job_store"].failed == [
+        (JOB_ID, ERROR_PRIVATE_VIDEO, deps["job_store"].failed[0][2], False)
+    ]
+    assert deps["job_store"].completed == []
+    assert deps["video_store"].mark_indexed_calls == []
+    assert deps["job_store"].start_stage_calls == [(JOB_ID, STAGE_TRANSCRIPT_FETCH, 1)]
+
+    error = deps["publisher"].events[-1][1]
+    assert error.event == "error"
+    assert error.data["error_code"] == ERROR_PRIVATE_VIDEO
+    assert error.data["retryable"] is False
     assert VIDEO_ID not in str(error.data["message"])
 
 

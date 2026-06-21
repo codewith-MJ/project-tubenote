@@ -14,11 +14,13 @@ from urllib.request import urlopen
 
 from langsmith import traceable
 from yt_dlp import YoutubeDL
+from yt_dlp.utils import DownloadError
 
 from domain.models import Segment
 from ports.transcript_source import (
     MetadataUnavailableError,
     NoTranscriptError,
+    PrivateVideoError,
     Transcript,
     VideoMetadata,
 )
@@ -39,6 +41,17 @@ _KINDS: tuple[tuple[str, str], ...] = (("manual", "subtitles"), ("auto", "automa
 _PREFERRED_LANGS: tuple[str, ...] = ("ko", "en")
 _SUBTITLE_FORMAT = "json3"  # 결정적 파싱이 가장 쉬운 포맷(이벤트별 시작·길이·텍스트).
 _HTTP_TIMEOUT_SEC = 30
+
+# 비공개·지역제한 영상 판별 키워드. yt-dlp 가 ExtractorError·GeoRestrictedError 를
+# DownloadError 로 변환해(extract_info) 메시지에 아래 문구를 싣는다. 메시지는 yt-dlp
+# 버전 의존이라 좁게 매칭하고, 미일치 시 원예외를 전파한다(분류 못 한 영상은 기존대로
+# 처리되지 사일런트 통과 없음).
+_PRIVATE_VIDEO_MARKERS: tuple[str, ...] = ("Private video", "available in your country")
+
+
+def _is_private_video(message: str) -> bool:
+    """DownloadError 메시지가 비공개·지역제한을 가리키면 True."""
+    return any(marker in message for marker in _PRIVATE_VIDEO_MARKERS)
 
 
 def _ytdlp_extract_info(video_id: str) -> dict[str, Any]:
@@ -66,8 +79,20 @@ class YtDlpTranscriptSource:
         self._fetch_info = info_fetcher or _ytdlp_extract_info
         self._fetch_subtitle = subtitle_fetcher or _http_get
 
+    def _fetch_info_classified(self, video_id: str) -> dict[str, Any]:
+        """info 조회 — yt-dlp DownloadError 중 비공개·지역제한을 PrivateVideoError 로 분류한다.
+
+        분류 못 한 DownloadError 는 원예외 그대로 전파(사일런트 금지). fetch_metadata·
+        fetch_transcript 가 공유한다."""
+        try:
+            return self._fetch_info(video_id)
+        except DownloadError as exc:
+            if _is_private_video(str(exc)):
+                raise PrivateVideoError(video_id) from exc
+            raise
+
     def fetch_metadata(self, video_id: str) -> VideoMetadata:
-        info = self._fetch_info(video_id)
+        info = self._fetch_info_classified(video_id)
         title = info.get("title")
         duration = info.get("duration")
         if not title or duration is None:  # 길이 미정(라이브/예정) 또는 제목 없음 → 등록 불가
@@ -76,7 +101,7 @@ class YtDlpTranscriptSource:
 
     @traceable(run_type="tool", name="transcript_fetch")
     def fetch_transcript(self, video_id: str) -> Transcript:
-        info = self._fetch_info(video_id)
+        info = self._fetch_info_classified(video_id)
         track = _select_track(info)
         if track is None:  # 수동·자동 자막 트랙(json3) 모두 없음
             raise NoTranscriptError(video_id)
