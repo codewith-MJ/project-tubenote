@@ -33,7 +33,7 @@
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | 임베딩 모델·차원 (기본 `bge-m3` / `1024`, 교체·비교용) | Phase 1 |
 | `RERANKER_MODEL` | 재정렬 모델 (기본 `BAAI/bge-reranker-v2-m3`, 인프로세스 실행, ADR 0001) | Phase 1 |
 | `RERANKER_DEVICE` | 재정렬 실행 디바이스 (기본 `auto` = mac MPS·배포 CPU 자동, 문제 시 `cpu`) | Phase 1 |
-| `LANGFUSE_*` | tracing | Phase 2 |
+| `LANGSMITH_*` | tracing (ADR 0013) | Phase 2 |
 
 ---
 

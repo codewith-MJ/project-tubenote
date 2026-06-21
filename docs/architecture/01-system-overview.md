@@ -82,7 +82,7 @@ flowchart LR
     OAI["OpenAI<br/>GPT-4o-mini"]:::external
     SB["Supabase<br/>Postgres + Auth(Google OAuth) + RLS"]:::external
     Up["Upstash Redis<br/>cache · session<br/>(Arq broker, Phase 6)"]:::external
-    LF["Langfuse Cloud<br/>(Phase 2)"]:::v1
+    LS["LangSmith<br/>(Phase 2)"]:::v1
   end
 
   %% ========== Vector / Sparse ==========
@@ -106,8 +106,8 @@ flowchart LR
   A_PG --> SB
 
   Up -. cache .- REST
-  BG -. trace .-> LF
-  Specialist -. trace .-> LF
+  BG -. trace .-> LS
+  Specialist -. trace .-> LS
 
   %% ========== Style ==========
   classDef external fill:#fff3cd,stroke:#856404
@@ -134,7 +134,7 @@ flowchart LR
 |---|---|
 | 청록 박스 (`FE`) · 녹색 박스 (`BE`) | **Phase 1 — MVP 필수**, 자체 컴포넌트 |
 | 노란 박스 (`WORKER`, `EXT`) | Phase 1 active. WORKER는 메커니즘이 Phase 6에서 Arq로 전환 |
-| 회색 점선 노드 (`:::v1`) | Phase 1 active이지만 후속 Phase에서 구현 교체 (BG runner→Arq, Langfuse 도입 Phase 2) |
+| 회색 점선 노드 (`:::v1`) | Phase 1 active이지만 후속 Phase에서 구현 교체 (BG runner→Arq, LangSmith 도입 Phase 2) |
 | 굵은 테두리 (`domain`, `Qdrant`) | 변경 제약이 강한 영역 (ADR 결정 직접 영향) |
 | 점선 테두리 (`ports`) | 인터페이스 (구현 0, 의존성 격리 지점) |
 | `-.->` 점선 화살표 | 비동기 / trace / 후속 도입 경로 |

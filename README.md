@@ -75,7 +75,7 @@ router_node → retrieve_node → rerank_node → answer_node
 | Cache / Queue | Upstash Redis | 캐시·세션·Phase 6 Arq broker 통합 (ADR 0009) |
 | LLM (dev) | GPT-4o-mini | 비용 통제, Vision 통합 가능 |
 | LLM (judge, Phase 2) | cross-family 모델 | self-preference bias 방지 |
-| Tracing | Langfuse Cloud | LangGraph 노드·LLM 호출 trace 자동화 |
+| Tracing | LangSmith | LangGraph 노드·LLM 호출 trace 자동화 (ADR 0013) |
 | Worker (MVP) | FastAPI BackgroundTasks → Arq (Phase 6) | MVP는 인프라 최소, 트래픽 시 전환 |
 | Deploy | Vercel (frontend) + Fly.io (backend) + Modal.com (GPU, Phase 5) | 비용 0~$30/월, 단계별 GPU 도입 |
 
@@ -145,7 +145,7 @@ Phase 2 PRD에서 EvalRunner·Golden Set 설계 상세화.
 - [uv](https://docs.astral.sh/uv/) (`brew install uv`)
 - [GitHub CLI](https://cli.github.com/) (`brew install gh`) — GitHub PR 생성에 사용. 최초 1회 `gh auth login`
 
-Phase 1 구현 시 추가로 필요: Supabase 프로젝트 · OpenAI API key · Langfuse 계정(optional) · Node.js 20+ (frontend).
+Phase 1 구현 시 추가로 필요: Supabase 프로젝트 · OpenAI API key · LangSmith 계정(optional) · Node.js 20+ (frontend).
 
 ### Setup
 
