@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -468,11 +468,20 @@ describe("AskPanel", () => {
         expect(fetchNextPage).not.toHaveBeenCalled();
       });
 
-      it("isFetchingNextPage 동안 '이전 기록 불러오는 중…' 노출, 끝나면 미노출", () => {
+      it("로딩이 지연 시간을 넘기면 인디케이터 노출, 끝나면 미노출", () => {
         setupHistory({ items: page1, hasNextPage: true, isFetchingNextPage: true });
         const { rerender } = render(
           <AskPanel videoId="v1" ready onSeek={vi.fn()} />,
         );
+        // 지연 임계값(250ms) 전에는 미노출 — 짧은 로딩 깜빡임 방지
+        expect(
+          screen.queryByText("이전 기록 불러오는 중…"),
+        ).not.toBeInTheDocument();
+
+        // 임계값 경과 후 노출
+        act(() => {
+          vi.advanceTimersByTime(300);
+        });
         expect(screen.getByText("이전 기록 불러오는 중…")).toBeInTheDocument();
 
         setupHistory({
@@ -481,6 +490,30 @@ describe("AskPanel", () => {
           isFetchingNextPage: false,
         });
         rerender(<AskPanel videoId="v1" ready onSeek={vi.fn()} />);
+        expect(
+          screen.queryByText("이전 기록 불러오는 중…"),
+        ).not.toBeInTheDocument();
+      });
+
+      it("로딩이 지연 시간 전에 끝나면 인디케이터가 아예 안 뜬다(깜빡임 방지)", () => {
+        setupHistory({ items: page1, hasNextPage: true, isFetchingNextPage: true });
+        const { rerender } = render(
+          <AskPanel videoId="v1" ready onSeek={vi.fn()} />,
+        );
+        // 임계값(250ms) 전에 로딩 종료
+        act(() => {
+          vi.advanceTimersByTime(100);
+        });
+        setupHistory({
+          items: page1,
+          hasNextPage: true,
+          isFetchingNextPage: false,
+        });
+        rerender(<AskPanel videoId="v1" ready onSeek={vi.fn()} />);
+        // 이후 시간이 더 지나도 끝까지 안 뜸
+        act(() => {
+          vi.advanceTimersByTime(300);
+        });
         expect(
           screen.queryByText("이전 기록 불러오는 중…"),
         ).not.toBeInTheDocument();

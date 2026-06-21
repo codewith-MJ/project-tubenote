@@ -41,7 +41,11 @@ const BOTTOM_PIN_THRESHOLD_PX = 80;
 // 맨 위에서 이 거리(px) 이내로 스크롤하면 과거 기록 다음 묶음을 미리 불러온다.
 // pin 임계값과 분리한다 — pin 은 "바닥에 붙었나" 판정이라 작을수록 정확하고,
 // 이쪽은 끝에 닿기 전 미리 로드(load-ahead)해 빈 화면 대기를 줄이려 여유를 둔다.
-const TOP_LOAD_THRESHOLD_PX = 200;
+const TOP_LOAD_THRESHOLD_PX = 100;
+
+// 과거 묶음 로딩이 이 시간(ms)을 넘길 때만 "불러오는 중" 인디케이터를 띄운다(지연 표시).
+// 데이터가 그보다 빨리 오면 인디케이터가 아예 안 떠, 짧게 떴다 사라지는 깜빡임을 없앤다.
+const LOADER_DELAY_MS = 250;
 
 export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
   const { messages, ask, isStreaming } = useAsk(videoId);
@@ -54,6 +58,8 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
     isFetchingNextPage,
   } = useAskHistory(videoId);
   const [draft, setDraft] = useState<string>("");
+  // 로딩 인디케이터 지연 표시 상태(아래 useEffect 가 LOADER_DELAY_MS 경과 시 켠다).
+  const [showLoader, setShowLoader] = useState<boolean>(false);
 
   // 과거 기록(오래된 것 위)과 라이브 메시지(아래)를 하나의 렌더 스트림으로 합치고,
   // 날짜 경계마다 구분선을 넣을 수 있도록 dateKey/label 을 부여한다(순수 함수).
@@ -121,6 +127,20 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
     prevScrollHeightRef.current = null;
   }, [historyItems.length]);
 
+  // isFetchingNextPage 가 LOADER_DELAY_MS 넘게 지속될 때만 인디케이터를 켠다. 그 전에 끝나면
+  // 타이머가 취소돼 인디케이터가 아예 안 뜬다 → 짧게 떴다 사라지는 깜빡임 제거.
+  // set-state-in-effect 는 이 패턴(로딩 상태→지연 타이머→1회 전환)에서 의도된 것이라 끈다.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!isFetchingNextPage) {
+      setShowLoader(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoader(true), LOADER_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [isFetchingNextPage]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
   const canSend = ready && !isStreaming && draft.trim().length > 0;
 
   function submit() {
@@ -156,9 +176,9 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
         {/* 위로 스크롤해 과거 묶음을 불러오는 중 — 스크롤 흐름 밖(absolute)에 띄운다.
             in-flow 면 나타날 때 자기 높이만큼 콘텐츠를 밀어 prepend 가 살짝 튀므로,
             scrollHeight 에 영향 주지 않게 오버레이로 둔다. */}
-        {isFetchingNextPage && (
+        {showLoader && (
           <p
-            className="text-muted-foreground bg-card/85 pointer-events-none absolute inset-x-0 top-0 z-10 py-1 text-center text-xs"
+            className="text-muted-foreground bg-card pointer-events-none absolute inset-x-0 top-0 z-10 py-1 text-center text-xs"
             role="status"
           >
             이전 기록 불러오는 중…
