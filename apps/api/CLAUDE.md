@@ -56,7 +56,7 @@
 
 ### 4.3 통합 테스트 DB 격리 (절대 규칙)
 
-- 통합 테스트는 매 테스트 후 `videos·users_videos·chapters·indexing_jobs` 를 **truncate** 한다. 따라서 **dev/운영 DB(클라우드)를 절대 가리키면 안 된다** — 가리키면 실데이터가 삭제됨
+- 통합 테스트는 매 테스트 후 `videos·users_videos·chapters·indexing_jobs·ask_history` 를 **truncate** 한다. 따라서 **dev/운영 DB(클라우드)를 절대 가리키면 안 된다** — 가리키면 실데이터가 삭제됨
 - `tests/conftest.py` 가 테스트 시 `DATABASE_URL` 을 로컬(`TEST_DATABASE_URL` 또는 `127.0.0.1:54322`)로 **강제**한다. `create_app()` 과 db_engine 픽스처가 함께 로컬을 보게 함
 - `require_local_db` 가드: 테스트 DB 호스트가 로컬이 아니면 truncate 전에 **즉시 실패**. db_engine 이 이 가드에 의존
 - 로컬 테스트 DB 준비: 로컬 Supabase 기동 후 `supabase db reset` 로 마이그레이션 적용 (`chapters` 등 스키마 동기화)

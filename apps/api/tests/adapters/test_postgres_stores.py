@@ -4,16 +4,20 @@
 ActiveJobExists 로 변환되는지(동시 등록 → 202 공유의 DB 레벨 보증).
 """
 
+import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import Engine, text
 
+from adapters.postgres.ask_history_store import PostgresAskHistoryStore
 from adapters.postgres.chapter_store import PostgresChapterStore
 from adapters.postgres.job_store import PostgresJobStore
 from adapters.postgres.library_store import PostgresLibraryStore
 from adapters.postgres.video_store import PostgresVideoStore
 from domain.models import Chapter
+from ports.ask_history_store import AskHistoryRecord
 from ports.job_store import ActiveJobExists
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -160,6 +164,80 @@ def test_library_contains_false_for_other_users_video(
     library.add(other, VIDEO_ID)
 
     assert library.contains(me, VIDEO_ID) is False
+
+
+def test_library_remove_returns_true_when_present_false_when_absent(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """remove 반환값으로 실삭제/이미없음을 구분(멱등). 제거 후 재등록도 막지 않는다."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(user_id, VIDEO_ID)
+
+    assert library.remove(user_id, VIDEO_ID) is True  # 있던 영상 삭제
+    assert library.remove(user_id, VIDEO_ID) is False  # 이미 없음(멱등)
+    assert library.add(user_id, VIDEO_ID) is True  # 재등록 복원 가능
+
+
+def test_library_remove_deletes_only_caller_row(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """같은 영상을 둘 다 담아도 내 remove 가 남의 보유를 지우지 않는다(사용자 격리)."""
+    me = make_user()
+    other = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(me, VIDEO_ID)
+    library.add(other, VIDEO_ID)
+
+    library.remove(me, VIDEO_ID)
+
+    assert library.contains(me, VIDEO_ID) is False
+    assert library.contains(other, VIDEO_ID) is True
+
+
+def test_library_remove_purges_callers_ask_history_keeps_global_video(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """라이브러리 제거 = 본인 ask_history 도 함께 삭제(흔적 제거) — 단 전역 videos 는 유지."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(user_id, VIDEO_ID)
+    history = PostgresAskHistoryStore(db_engine)
+    _save_ask(history, user_id, VIDEO_ID)
+
+    library.remove(user_id, VIDEO_ID)
+
+    # GET /ask/history 가 빈 목록을 반환함을 backing 메서드로 검증(본인 기록 삭제)
+    assert history.list_by_video(user_id, VIDEO_ID, 20).records == []
+    with db_engine.connect() as conn:
+        video_alive = conn.execute(
+            text("select 1 from videos where video_id=:vid"), {"vid": VIDEO_ID}
+        ).first()
+    assert video_alive is not None  # 전역 영상은 유지
+
+
+def test_library_remove_keeps_other_users_ask_history(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """내 제거는 내 흔적만 지운다 — 같은 영상에 대한 다른 사용자의 ask_history·보유는 유지."""
+    me = make_user()
+    other = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(me, VIDEO_ID)
+    library.add(other, VIDEO_ID)
+    history = PostgresAskHistoryStore(db_engine)
+    _save_ask(history, me, VIDEO_ID)
+    _save_ask(history, other, VIDEO_ID)
+
+    library.remove(me, VIDEO_ID)
+
+    assert history.list_by_video(me, VIDEO_ID, 20).records == []  # 내 기록은 삭제
+    assert len(history.list_by_video(other, VIDEO_ID, 20).records) == 1  # 남의 기록은 유지
+    assert library.contains(other, VIDEO_ID) is True  # 남의 보유도 유지
 
 
 # --- JobStore ---------------------------------------------------------------
@@ -456,3 +534,241 @@ def test_list_for_video_roundtrips_chapters_in_index_order(db_engine: Engine) ->
         Chapter(chapter_index=0, title="인트로", start_sec=0, end_sec=120),
         Chapter(chapter_index=1, title="본론", start_sec=120, end_sec=600),
     ]
+
+
+# --- AskHistoryStore --------------------------------------------------------
+
+
+def test_ask_history_save_persists_success_row(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """성공 row 저장 — uuid 문자열 바인딩·citations jsonb 왕복을 실 DB 로 검증."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    ask_id = str(uuid.uuid4())
+    citations = [{"chunk_id": "c1", "quote": "인용", "anchor_sec": 18}]
+    PostgresAskHistoryStore(db_engine).save(
+        AskHistoryRecord(
+            ask_id=ask_id,
+            user_id=user_id,
+            video_id=VIDEO_ID,
+            query="질문",
+            answer="답변 [00:18]",
+            citations=citations,
+            route="factual",
+            latency_ms=42,
+            error_code=None,
+        )
+    )
+
+    with db_engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "select user_id, video_id, query, answer, citations, route, latency_ms, error_code "
+                "from ask_history where ask_id = :id"
+            ),
+            {"id": ask_id},
+        ).one()
+    assert str(row.user_id) == user_id
+    assert row.video_id == VIDEO_ID
+    assert row.query == "질문"
+    assert row.answer == "답변 [00:18]"
+    assert row.citations == citations  # jsonb → 파이썬 list/dict 로 왕복
+    assert row.route == "factual"
+    assert row.latency_ms == 42
+    assert row.error_code is None
+
+
+def test_ask_history_save_persists_error_row_with_nulls(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """인프라오류 row — answer/citations/route 가 SQL NULL 로 들어가는지 검증."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    ask_id = str(uuid.uuid4())
+    PostgresAskHistoryStore(db_engine).save(
+        AskHistoryRecord(
+            ask_id=ask_id,
+            user_id=user_id,
+            video_id=VIDEO_ID,
+            query="질문",
+            answer=None,
+            citations=None,
+            route=None,
+            latency_ms=10,
+            error_code="internal_error",
+        )
+    )
+
+    with db_engine.connect() as conn:
+        row = conn.execute(
+            text("select answer, citations, route, error_code from ask_history where ask_id = :id"),
+            {"id": ask_id},
+        ).one()
+    assert row.answer is None
+    assert row.citations is None
+    assert row.route is None
+    assert row.error_code == "internal_error"
+
+
+def _set_created_at(engine: Engine, ask_id: str, ts: datetime) -> None:
+    # save() 는 DB default now() 에 맡기므로, 정렬 검증용으로 알려진 시각을 직접 박는다
+    # (같은 ms now() 충돌로 인한 DESC 정렬 flaky 회피).
+    with engine.begin() as conn:
+        conn.execute(
+            text("update ask_history set created_at = :ts where ask_id = :id"),
+            {"ts": ts, "id": ask_id},
+        )
+
+
+def _save_ask(
+    store: PostgresAskHistoryStore,
+    user_id: str,
+    video_id: str,
+    *,
+    query: str = "질문",
+    citations: list[dict[str, object]] | None = None,
+) -> str:
+    ask_id = str(uuid.uuid4())
+    store.save(
+        AskHistoryRecord(
+            ask_id=ask_id,
+            user_id=user_id,
+            video_id=video_id,
+            query=query,
+            answer="답변",
+            citations=citations,
+            route="factual",
+            latency_ms=10,
+            error_code=None,
+        )
+    )
+    return ask_id
+
+
+def test_ask_history_list_by_video_returns_rows_newest_first(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """본인·해당 영상 기록을 created_at DESC 로, 답변 전문·근거·created_at 포함해 반환."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    citations = [{"chunk_id": "c1", "quote": "인용", "anchor_sec": 18}]
+    older = _save_ask(store, user_id, VIDEO_ID, query="첫 질문", citations=citations)
+    newer = _save_ask(store, user_id, VIDEO_ID, query="둘째 질문")
+    _set_created_at(db_engine, older, datetime(2026, 6, 18, 10, 0, tzinfo=UTC))
+    _set_created_at(db_engine, newer, datetime(2026, 6, 18, 11, 0, tzinfo=UTC))
+
+    page = store.list_by_video(user_id, VIDEO_ID, 100)
+
+    rows = page.records
+    assert [r.ask_id for r in rows] == [newer, older]  # created_at DESC
+    assert page.next_cursor is None  # 2건뿐이라 더 없음
+    top = rows[0]
+    assert top.query == "둘째 질문"
+    assert top.answer == "답변"
+    assert top.created_at == datetime(2026, 6, 18, 11, 0, tzinfo=UTC)
+    assert rows[1].citations == citations  # jsonb → list/dict 왕복
+
+
+def test_ask_history_list_by_video_respects_limit(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    ids = []
+    for i in range(3):
+        ask_id = _save_ask(store, user_id, VIDEO_ID, query=f"q{i}")
+        _set_created_at(db_engine, ask_id, datetime(2026, 6, 18, 10, i, tzinfo=UTC))
+        ids.append(ask_id)
+
+    page = store.list_by_video(user_id, VIDEO_ID, 2)
+
+    assert [r.ask_id for r in page.records] == [ids[2], ids[1]]  # 최신 2건만
+    assert page.next_cursor is not None  # 더 남았으니 커서 발급
+    assert page.next_cursor.ask_id == ids[1]  # 마지막 반환 행 기준
+
+
+def test_ask_history_list_by_video_excludes_other_users_and_videos(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    owner = make_user()
+    other = make_user()
+    other_video = "otherVid001"
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    PostgresVideoStore(db_engine).create(other_video, "다른 영상", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    mine = _save_ask(store, owner, VIDEO_ID, query="내 질문")
+    _save_ask(store, other, VIDEO_ID, query="남의 질문")  # 다른 사용자·같은 영상
+    _save_ask(store, owner, other_video, query="다른 영상 질문")  # 같은 사용자·다른 영상
+
+    page = store.list_by_video(owner, VIDEO_ID, 100)
+
+    assert [r.ask_id for r in page.records] == [mine]
+
+
+def test_ask_history_list_by_video_returns_empty_when_none(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    user_id = make_user()
+    store = PostgresAskHistoryStore(db_engine)
+    page = store.list_by_video(user_id, VIDEO_ID, 100)
+    assert page.records == []
+    assert page.next_cursor is None
+
+
+def test_ask_history_list_by_video_cursor_traverses_all_without_gaps(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """next_cursor 로 묶음을 이어 받으면 전체를 끊김·중복 없이 최신순으로 순회하고, 끝에서 None."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    newest_first: list[str] = []
+    for i in range(5):
+        ask_id = _save_ask(store, user_id, VIDEO_ID, query=f"q{i}")
+        _set_created_at(db_engine, ask_id, datetime(2026, 6, 18, 10, i, tzinfo=UTC))
+        newest_first.insert(0, ask_id)  # i 가 클수록 최신 → 앞쪽
+
+    seen: list[str] = []
+    cursor = None
+    pages = 0
+    while True:
+        page = store.list_by_video(user_id, VIDEO_ID, 2, cursor)
+        seen.extend(r.ask_id for r in page.records)
+        pages += 1
+        cursor = page.next_cursor
+        if cursor is None:
+            break
+
+    assert seen == newest_first  # 최신순, 누락·중복 없음
+    assert len(set(seen)) == len(seen)
+    assert pages == 3  # 2 + 2 + 1, 마지막 묶음 next_cursor=None
+
+
+def test_ask_history_list_by_video_tiebreaks_on_equal_created_at(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """created_at 이 모두 동률이어도 ask_id 타이브레이크로 누락·중복 없이 전부 순회한다."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    same_ts = datetime(2026, 6, 18, 10, 0, tzinfo=UTC)
+    ids = set()
+    for i in range(4):
+        ask_id = _save_ask(store, user_id, VIDEO_ID, query=f"q{i}")
+        _set_created_at(db_engine, ask_id, same_ts)  # 전부 같은 시각
+        ids.add(ask_id)
+
+    seen: list[str] = []
+    cursor = None
+    while True:
+        page = store.list_by_video(user_id, VIDEO_ID, 2, cursor)
+        seen.extend(r.ask_id for r in page.records)
+        cursor = page.next_cursor
+        if cursor is None:
+            break
+
+    assert set(seen) == ids  # 4건 전부
+    assert len(seen) == 4  # 중복 없음

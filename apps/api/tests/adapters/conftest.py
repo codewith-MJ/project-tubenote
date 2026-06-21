@@ -2,7 +2,7 @@
 
 - db_engine: 실제 DB 연결. 미가용이면 skip(통합 테스트 게이트 — push 시 DB 안 떠 있으면 통과).
 - make_user: auth.users FK 충족용 user row seed (indexing_jobs·users_videos 가 참조).
-- _truncate: 매 테스트 후 3개 테이블 비움 → 테스트 간 격리.
+- _truncate: 매 테스트 후 5개 테이블 비움 → 테스트 간 격리.
 """
 
 import uuid
@@ -50,4 +50,6 @@ def make_user(db_engine: Engine) -> Iterator[Callable[[], str]]:
 def _truncate(db_engine: Engine) -> Iterator[None]:
     yield
     with db_engine.begin() as conn:
-        conn.execute(text("truncate videos, users_videos, indexing_jobs, chapters cascade"))
+        conn.execute(
+            text("truncate videos, users_videos, indexing_jobs, chapters, ask_history cascade")
+        )

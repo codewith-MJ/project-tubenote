@@ -89,6 +89,7 @@ def _terminal_frame(result: AskSuccess | AskNoGrounding) -> str:
     return _format_sse(
         "done",
         {
+            "ask_id": result.ask_id,  # 저장된 ask_history row 식별자(FE 히스토리 매핑·재현용)
             "route": result.route,
             "citations": [asdict(c) for c in result.citations],
             "latency_ms": result.latency_ms,

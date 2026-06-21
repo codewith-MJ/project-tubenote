@@ -5,6 +5,7 @@ import {
   getVideoDetail,
   listLibrary,
   registerVideo,
+  removeFromLibrary,
   type LibraryItem,
   type RegisterVideoResponse,
   type VideoDetail,
@@ -210,6 +211,34 @@ describe("getVideoDetail", () => {
     await expect(getVideoDetail(TOKEN, "missing")).rejects.toMatchObject({
       status: 404,
       errorCode: "video_not_found",
+    });
+  });
+});
+
+describe("removeFromLibrary", () => {
+  it("204 → 정상 종료, DELETE 메서드·URL·Authorization 헤더 전송", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(removeFromLibrary(TOKEN, "v1")).resolves.toBeUndefined();
+
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe(`${BASE}/videos/v1/library`);
+    expect(init?.method).toBe("DELETE");
+    expect(new Headers(init?.headers).get("Authorization")).toBe(
+      `Bearer ${TOKEN}`,
+    );
+  });
+
+  it("401 → ApiError throw (errorCode auth_required)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      errorEnvelope(401, "auth_required"),
+    );
+
+    await expect(removeFromLibrary(TOKEN, "v1")).rejects.toMatchObject({
+      status: 401,
+      errorCode: "auth_required",
     });
   });
 });

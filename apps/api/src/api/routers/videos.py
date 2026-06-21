@@ -158,3 +158,15 @@ def list_library(
         )
         for item in items
     ]
+
+
+@router.delete("/videos/{video_id}/library", status_code=status.HTTP_204_NO_CONTENT)
+def remove_from_library(
+    video_id: str,
+    user: Annotated[dict[str, Any], Depends(get_current_user)],
+    library: Annotated[LibraryStore, Depends(get_library_store)],
+) -> None:
+    # 멱등: 담겨 있지 않았어도(다른 탭에서 이미 뺌·중복 클릭) 반환값과 무관히 204.
+    # users_videos 행 + 해당 사용자의 그 영상 ask_history 를 함께 삭제(내 흔적 제거).
+    # 전역 videos·다른 사용자 데이터는 유지.
+    library.remove(user["sub"], video_id)

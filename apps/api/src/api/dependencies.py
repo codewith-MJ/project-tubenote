@@ -14,6 +14,7 @@ from fastapi import Request
 from adapters.progress.broker import InMemoryProgressBroker
 from application.ask_service import AskResult
 from application.register_video_service import RegisterVideoService
+from ports.ask_history_store import AskHistoryStore
 from ports.chapter_store import ChapterStore
 from ports.job_store import JobStore
 from ports.library_store import LibraryStore
@@ -72,6 +73,13 @@ def get_job_store(request: Request) -> JobStore:
     return store  # type: ignore[no-any-return]
 
 
+def get_ask_history_store(request: Request) -> AskHistoryStore:
+    store = getattr(request.app.state, "ask_history_store", None)
+    if store is None:  # 배선 누락 = 프로그래밍 오류, 사일런트 실패 금지
+        raise RuntimeError("ask_history_store 가 app.state 에 배선되지 않음")
+    return store  # type: ignore[no-any-return]
+
+
 def get_progress_broker(request: Request) -> InMemoryProgressBroker:
     broker = getattr(request.app.state, "progress_broker", None)
     if broker is None:
@@ -92,10 +100,14 @@ def get_ask_service(request: Request) -> AskService:
 
     그래프 컴파일·LLM 생성은 main 의 provider 가 첫 호출에 1회 수행하고 캐시한다(빈
     OPENAI_API_KEY 로 앱 import 가 깨지지 않도록 지연). 라우터는 ports·graph 를 직접 만지지
-    않고 service(user_id, video_id, query, emit=...) 형태로만 호출한다."""
+    않고 service(user_id, video_id, query, emit=...) 형태로만 호출한다(history_store 는 여기서
+    partial 로 바인딩되므로 AskService 호출 시그니처는 불변)."""
     provider = getattr(request.app.state, "ask_graph_provider", None)
     if provider is None:  # 배선 누락 = 프로그래밍 오류, 사일런트 실패 금지
         raise RuntimeError("ask_graph_provider 가 app.state 에 배선되지 않음")
+    history_store = getattr(request.app.state, "ask_history_store", None)
+    if history_store is None:  # 배선 누락 = 프로그래밍 오류, 사일런트 실패 금지
+        raise RuntimeError("ask_history_store 가 app.state 에 배선되지 않음")
     from application.ask_service import ask
 
-    return functools.partial(ask, provider())
+    return functools.partial(ask, provider(), history_store=history_store)
