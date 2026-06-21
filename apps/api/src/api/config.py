@@ -39,6 +39,12 @@ class Settings(BaseSettings):
     RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3"
     # 실행 디바이스. auto = mac(MPS)·배포(CPU) 자동 선택. MPS 문제 시 "cpu" 강제. 해석은 어댑터.
     RERANKER_DEVICE: str = "auto"
+    # LangSmith 트레이싱(ADR 0013). 기본 빈 값 = 꺼짐(키 없는 로컬·테스트는 무영향). 실제 활성화는
+    # init_tracing 이 이 값을 os.environ 으로 옮겨야 동작한다(LangSmith SDK 는 os.environ 을 읽음).
+    LANGSMITH_TRACING: str = ""
+    LANGSMITH_API_KEY: str = ""
+    LANGSMITH_PROJECT: str = "tubenote"
+    LANGSMITH_ENDPOINT: str = ""
 
 
 @lru_cache(maxsize=1)

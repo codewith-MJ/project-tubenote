@@ -28,7 +28,7 @@
 
 ## 3. 아키텍처
 
-> 상세 의사결정은 [docs/adr/](./docs/adr/) 12건 + [docs/prd/0001-phase1-text-rag-ask.md](./docs/prd/0001-phase1-text-rag-ask.md). 이 섹션은 빠른 참조용 요약.
+> 상세 의사결정은 [docs/adr/](./docs/adr/) 13건 + [docs/prd/0001-phase1-text-rag-ask.md](./docs/prd/0001-phase1-text-rag-ask.md). 이 섹션은 빠른 참조용 요약.
 
 ### 3.1 문서 위치 매핑
 
@@ -37,7 +37,7 @@
 | 전체 개요·기술 스택·구조 | [README.md](./README.md) |
 | 도메인 용어집 | [CONTEXT.md](./CONTEXT.md) |
 | Phase 1~7 로드맵·Deferred 목록 | [ROADMAP.md](./ROADMAP.md) |
-| 아키텍처 결정 12건 | [docs/adr/](./docs/adr/) |
+| 아키텍처 결정 13건 | [docs/adr/](./docs/adr/) |
 | 백엔드(FastAPI) 작업 지침 | [apps/api/CLAUDE.md](./apps/api/CLAUDE.md) |
 | 프론트엔드(Next.js) 작업 지침 | [apps/web/CLAUDE.md](./apps/web/CLAUDE.md) |
 
@@ -81,7 +81,7 @@ api → application → domain ← ports ← adapters
 ### 4.1 사전 요구사항
 
 - Python 3.11+ · Node.js 20+ · Docker (Postgres·Redis·Qdrant 로컬)
-- Supabase 프로젝트 · OpenAI API key · Langfuse 계정(optional)
+- Supabase 프로젝트 · OpenAI API key · LangSmith 계정(optional)
 
 ### 4.2 개발 명령어
 
@@ -131,7 +131,7 @@ api → application → domain ← ports ← adapters
 | Qdrant | 벡터 DB | docker, `http://localhost:6333` | Phase 1 |
 | Supabase | Postgres + Auth (Google OAuth) + RLS | `.env` Supabase keys | Phase 1 |
 | Upstash Redis | 캐시·세션·Arq broker (Phase 6) | `.env` Upstash keys | Phase 1 |
-| Langfuse Cloud | LangGraph·LLM tracing | `.env` Langfuse keys | Phase 2 |
+| LangSmith | LangGraph·LLM tracing (ADR 0013) | `.env` `LANGSMITH_*` | Phase 1 (통합) |
 | Modal.com | GPU 워커 (멀티모달) | `.env` Modal token | Phase 5 |
 | faster-whisper | STT 폴백 | 로컬/Modal | Phase 5 |
 

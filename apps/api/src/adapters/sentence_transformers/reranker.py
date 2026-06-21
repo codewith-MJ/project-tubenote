@@ -17,6 +17,8 @@ CrossEncoder 를 만들어 넘긴다.
 from collections.abc import Callable
 from typing import Any
 
+from langsmith import traceable
+
 from ports.reranker import RerankError, RerankResult
 
 _DEFAULT_MODEL = "BAAI/bge-reranker-v2-m3"
@@ -47,6 +49,7 @@ class SentenceTransformersReranker:
         encoder = CrossEncoder(model, device=_resolve_device(device))
         return cls(predict=encoder.predict)
 
+    @traceable(run_type="tool", name="rerank")
     def rerank(self, query: str, documents: list[str], top_k: int) -> list[RerankResult]:
         if not documents:
             raise RerankError("재정렬 입력 documents 가 비어 있음")

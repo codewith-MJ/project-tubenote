@@ -12,6 +12,7 @@ create/parse 주입과 동일 패턴). 운영 배선은 from_url 이 ollama.Clie
 from collections.abc import Callable
 from typing import Any
 
+from langsmith import traceable
 from ollama import Client, ResponseError
 
 from ports.embedder import EmbeddingError
@@ -44,6 +45,7 @@ class OllamaEmbedder:
         client = Client(host=url)
         return cls(embed=client.embed, model=model, dim=dim)
 
+    @traceable(run_type="embedding", name="embedding")
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             raise EmbeddingError("임베딩 입력 텍스트가 비어 있음")

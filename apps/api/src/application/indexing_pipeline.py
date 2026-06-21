@@ -16,6 +16,8 @@ source of truth 는 영속 저장소다: chapters→ChapterStore, dense 벡터�
 source="caption"·"summary"), 키워드 인덱스→SparseIndex(BM25, caption 만), 완료 시각→videos.indexed_at.
 """
 
+from langsmith import traceable
+
 from application.chapter_split_service import split_chapters
 from application.chapter_summarize_service import summarize_chapters
 from domain.chapter_split import NoChaptersError
@@ -62,6 +64,7 @@ _MSG_VECTOR_UPSERT_FAILED = "검색 색인 적재에 실패했습니다. 잠시 
 _MSG_INDEXING_FAILED = "인덱싱 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
 
 
+@traceable(name="run_indexing")
 def run_indexing(
     job_id: str,
     video_id: str,

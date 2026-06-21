@@ -15,6 +15,7 @@ uuid5(고정 네임스페이스, chunk_id) 로 결정적 변환해 point id 로 
 
 import uuid
 
+from langsmith import traceable
 from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from qdrant_client.models import (
@@ -87,6 +88,7 @@ class QdrantVectorStore:
         except _QdrantError as exc:
             raise VectorStoreError(f"collection 보장 실패({self._collection}): {exc}") from exc
 
+    @traceable(run_type="tool", name="qdrant_upsert")
     def upsert(self, points: list[VectorPoint]) -> None:
         if not points:
             return

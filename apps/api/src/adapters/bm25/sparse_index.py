@@ -16,6 +16,7 @@ chunk_text_provider 로 lazy rebuild 한다. provider 는 보통 DI 에서 Vecto
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from langsmith import traceable
 from rank_bm25 import BM25Okapi
 
 # video_id -> [(chunk_id, text), ...] 를 돌려주는 lazy rebuild 콜백.
@@ -51,6 +52,7 @@ class Bm25SparseIndex:
         self._provider = chunk_text_provider
         self._indexes: dict[str, _VideoIndex] = {}
 
+    @traceable(run_type="tool", name="bm25_build")
     def build(self, video_id: str, docs: list[tuple[str, str]]) -> None:
         chunk_ids = [chunk_id for chunk_id, _ in docs]
         # corpus = 문서별 토큰 리스트. BM25Okapi 는 이 corpus 로 한 번에 통계를 계산한다:

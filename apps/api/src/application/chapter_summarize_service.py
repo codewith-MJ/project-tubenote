@@ -8,6 +8,7 @@ anchor 정렬을 위해 SummaryChunk 의 start_sec/end_sec 는 Chapter 경계를
 LLM 호출 실패는 fallback 없이 전파한다(Stage 단위 재시도로 흡수).
 """
 
+from langsmith import traceable
 from pydantic import BaseModel
 
 from domain.models import Chapter, Segment, SummaryChunk
@@ -30,6 +31,7 @@ _SYSTEM_PROMPT = (
 )
 
 
+@traceable(name="chapter_summarize")
 def summarize_chapters(
     video_id: str,
     chapters: list[Chapter],

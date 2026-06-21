@@ -16,7 +16,7 @@
 yt-dlp 자막 수집, Chunking, bge-m3 + Qdrant, Hybrid retriever + bge-reranker, LangGraph Router(factual/overview) + Specialist, Citation 강제, Ask UI(Next.js + SSE), Supabase Auth, Fly.io + Vercel 배포.
 
 ### Phase 2 — Evaluation Baseline
-Golden Set 영상 3×10 → 5×30 확장, Langfuse 트레이싱, Retrieval/Generation/Routing/Anchor Eval, Ablation(chunking·retriever·reranker·**BM25 형태소 토큰화** ← Deferred 참조).
+Golden Set 영상 3×10 → 5×30 확장, LangSmith 트레이싱, Retrieval/Generation/Routing/Anchor Eval, Ablation(chunking·retriever·reranker·**BM25 형태소 토큰화** ← Deferred 참조).
 
 reranker Ablation 세부: **고정 top-K(=#9의 5) vs 동적 점수 컷오프(threshold)** 비교를 포함한다. `Reranker` 포트가 score를 반환하므로 Phase 2에서 노드 필터만 추가하면 되며, 컷오프 도입 여부는 Golden Set 측정 후 결정한다.
 

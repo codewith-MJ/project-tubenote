@@ -36,7 +36,7 @@ Phase 1은 텍스트 자막만 다루며(Caption·Summary Source 2종), Citation
 20. 학습자로서, 로그아웃이 한 번의 클릭으로 가능하기를 원한다.
 21. 개발자로서, 모든 답변이 Citation을 반드시 포함하기를 원한다. 그래야 근거 없는 답변(hallucination)을 줄일 수 있다.
 22. 개발자로서, Router가 분류한 Route를 응답 메타데이터에 노출하기를 원한다. 그래야 디버깅·평가가 가능하다.
-23. 개발자로서, LangGraph 실행 trace가 Langfuse에 기록되기를 원한다. 그래야 노드별 레이턴시·토큰 사용량을 사후 분석할 수 있다.
+23. 개발자로서, LangGraph 실행 trace가 LangSmith에 기록되기를 원한다. 그래야 노드별 레이턴시·토큰 사용량을 사후 분석할 수 있다.
 
 ## Implementation Decisions
 
@@ -206,7 +206,7 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 - **Anchor 정밀도**:
   - caption Source: Segment 단위. AnswerGenerator가 Chunk payload의 `segments` 리스트에서 정답을 포함하는 Segment를 선택해 `anchor_sec` 채움.
   - summary Source: Chapter 단위. Anchor = 해당 Chapter `start_sec`.
-- **Trace**: Langfuse 데코레이터로 IndexingPipeline·AskService·각 그래프 노드 감쌈.
+- **Trace**: LangSmith로 IndexingPipeline·AskService·각 그래프 노드를 계측(LangGraph 자동 계측 + 어댑터는 `@traceable`). ADR 0013.
 
 ## Testing Decisions
 
@@ -238,7 +238,7 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 
 ### Prior Art
 
-- pytest + httpx 표준 테스트 패턴. Langfuse `@observe` 데코레이터 trace 자동화 (테스트 환경에서는 no-op 설정).
+- pytest + httpx 표준 테스트 패턴. LangSmith `@traceable` 데코레이터 trace 자동화 (테스트 환경에서는 `LANGSMITH_TRACING` 미설정으로 no-op).
 
 ## Out of Scope
 

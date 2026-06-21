@@ -6,6 +6,7 @@ index·end_sec 부여 + 검증은 도메인 chapters_from_boundaries 가 맡는�
 LLM 호출 실패는 전파, 빈 결과는 도메인이 NoChaptersError 로 throw (fallback 없음).
 """
 
+from langsmith import traceable
 from pydantic import BaseModel
 
 from domain.chapter_split import chapters_from_boundaries
@@ -37,6 +38,7 @@ _SYSTEM_PROMPT = (
 )
 
 
+@traceable(name="chapter_split")
 def split_chapters(duration_sec: int, segments: list[Segment], llm: LLMClient) -> list[Chapter]:
     """자막을 LLM 으로 분할해 Chapter 목록을 만든다 (Stage 2)."""
     messages = _build_messages(duration_sec, segments)
