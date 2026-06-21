@@ -29,7 +29,7 @@ from ports.job_store import JobStore
 from ports.llm_client import LLMClient
 from ports.progress_publisher import ProgressEvent, ProgressPublisher
 from ports.sparse_index import SparseIndex
-from ports.transcript_source import NoTranscriptError, TranscriptSource
+from ports.transcript_source import NoTranscriptError, PrivateVideoError, TranscriptSource
 from ports.vector_store import Source, VectorPoint, VectorStore, VectorStoreError
 from ports.video_store import VideoStore
 
@@ -50,6 +50,7 @@ _SOURCE_SUMMARY: Source = "summary"
 
 # 실패 error_code (SSE error 이벤트·indexing_jobs.error 에 기록).
 ERROR_NO_TRANSCRIPT = "no_transcript"
+ERROR_PRIVATE_VIDEO = "private_video"
 ERROR_CHAPTER_SPLIT_FAILED = "chapter_split_failed"
 ERROR_EMBEDDING_FAILED = "embedding_failed"
 ERROR_VECTOR_UPSERT_FAILED = "vector_upsert_failed"
@@ -58,6 +59,7 @@ ERROR_INDEXING_FAILED = "indexing_failed"
 
 # 사용자 노출 메시지 — video_id 등 내부 식별자 비노출(일반화).
 _MSG_NO_TRANSCRIPT = "자막이 없어 인덱싱할 수 없습니다."
+_MSG_PRIVATE_VIDEO = "비공개이거나 접근할 수 없는 영상입니다."
 _MSG_CHAPTER_SPLIT_FAILED = "목차를 생성하지 못했습니다."
 _MSG_EMBEDDING_FAILED = "임베딩 생성에 실패했습니다. 잠시 후 다시 시도해 주세요."
 _MSG_VECTOR_UPSERT_FAILED = "검색 색인 적재에 실패했습니다. 잠시 후 다시 시도해 주세요."
@@ -129,6 +131,9 @@ def run_indexing(
         _enter_stage(job_store, progress, job_id, STAGE_BM25_BUILD, 7)
         sparse_index.build(video_id, [(c.chunk_id, c.text) for c in chunks])
         _exit_stage(progress, job_id, STAGE_BM25_BUILD, 7)
+    except PrivateVideoError:
+        _fail(job_store, progress, job_id, ERROR_PRIVATE_VIDEO, _MSG_PRIVATE_VIDEO, retryable=False)
+        return
     except NoTranscriptError:
         _fail(job_store, progress, job_id, ERROR_NO_TRANSCRIPT, _MSG_NO_TRANSCRIPT, retryable=False)
         return

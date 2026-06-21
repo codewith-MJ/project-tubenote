@@ -27,7 +27,7 @@ from domain.models import Chapter
 from domain.url_parsing import InvalidYouTubeUrlError
 from ports.job_store import IndexingJob
 from ports.library_store import LibraryItem
-from ports.transcript_source import MetadataUnavailableError
+from ports.transcript_source import MetadataUnavailableError, PrivateVideoError
 from ports.video_store import Video
 
 VIDEO_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
@@ -282,6 +282,19 @@ def test_metadata_unavailable_returns_422(
 
     assert res.status_code == 422
     assert res.json()["error_code"] == "metadata_unavailable"
+
+
+def test_private_video_returns_403(
+    build_client: ClientBuilder, token_factory: Callable[..., str]
+) -> None:
+    fake = FakeRegisterVideoService(exc=PrivateVideoError(VIDEO_ID))
+    client = build_client(fake)
+
+    res = client.post("/videos", json={"url": VIDEO_URL}, headers=_auth(token_factory()))
+
+    assert res.status_code == 403
+    assert res.json()["error_code"] == "private_video"
+    assert res.json()["retryable"] is False
 
 
 # --- 인증 -------------------------------------------------------------------

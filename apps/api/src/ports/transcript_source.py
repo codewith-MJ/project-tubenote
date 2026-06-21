@@ -35,6 +35,20 @@ class NoTranscriptError(Exception):
         self.video_id = video_id
 
 
+class PrivateVideoError(Exception):
+    """비공개·지역제한 영상 — 자막 접근 불가.
+
+    등록 경로(fetch_metadata)에서 발생 시 HTTP 403 private_video, 인덱싱 경로
+    (fetch_transcript)에서 발생 시 Job failed(error_code=private_video)로 마감한다.
+    재시도해도 동일하므로 retryable=False. 자막 부재(NoTranscriptError)와 달리 트랙
+    조회 자체가 막힌 경우다.
+    """
+
+    def __init__(self, video_id: str) -> None:
+        super().__init__(f"비공개·지역제한 영상: video_id={video_id!r}")
+        self.video_id = video_id
+
+
 @dataclass(frozen=True)
 class VideoMetadata:
     title: str

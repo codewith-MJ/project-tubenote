@@ -22,7 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from application.register_video_service import VideoTooLongError
 from domain.url_parsing import InvalidYouTubeUrlError
-from ports.transcript_source import MetadataUnavailableError
+from ports.transcript_source import MetadataUnavailableError, PrivateVideoError
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,7 @@ _MSG_METADATA_UNAVAILABLE = (
 )
 _MSG_INVALID_REQUEST = "Request validation failed."
 _MSG_INTERNAL_ERROR = "Internal server error."
+_MSG_PRIVATE_VIDEO = "This video is private or not available in your region."
 
 
 def _generic_code(status_code: int) -> str:
@@ -97,6 +98,13 @@ def register_exception_handlers(app: FastAPI) -> None:
                 f"Video duration {exc.duration_sec}s exceeds the 90-minute limit.",
                 retryable=False,
             ),
+        )
+
+    @app.exception_handler(PrivateVideoError)
+    async def _private_video(_request: Request, _exc: PrivateVideoError) -> JSONResponse:
+        return JSONResponse(
+            status_code=HTTPStatus.FORBIDDEN,
+            content=error_body(ErrorCode.PRIVATE_VIDEO, _MSG_PRIVATE_VIDEO, retryable=False),
         )
 
     @app.exception_handler(MetadataUnavailableError)
