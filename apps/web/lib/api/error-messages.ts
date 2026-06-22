@@ -60,7 +60,7 @@ export function isRetryableErrorCode(code: string): boolean {
 // 코드 출처: apps/api indexing_pipeline 의 ERROR_* 상수.
 const JOB_ERROR_MESSAGES: Record<string, string> = {
   no_transcript:
-    "이 영상에는 자막이 없어 담을 수 없어요. 음성 인식 지원은 준비 중이에요.",
+    "이 영상에는 자막이 없어 노트를 만들 수 없어요. 음성 인식 지원은 준비 중이에요.",
   private_video: "비공개이거나 지역 제한된 영상이라 처리할 수 없어요.",
   chapter_split_failed: "영상을 목차로 나누는 중 문제가 생겼어요.",
   embedding_failed: "내용을 분석하는 중 문제가 생겼어요.",

@@ -92,7 +92,7 @@ describe("messageForErrorCode", () => {
 describe("messageForJobError", () => {
   it("no_transcript → 자막 없음 안내", () => {
     expect(messageForJobError("no_transcript")).toBe(
-      "이 영상에는 자막이 없어 담을 수 없어요. 음성 인식 지원은 준비 중이에요.",
+      "이 영상에는 자막이 없어 노트를 만들 수 없어요. 음성 인식 지원은 준비 중이에요.",
     );
   });
 

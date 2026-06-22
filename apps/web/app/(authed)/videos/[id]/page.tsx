@@ -1,10 +1,10 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Loader2, SearchX } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GroupImperativeHandle, Layout } from "react-resizable-panels";
 
 import { AskPanel } from "@/components/ask-panel";
@@ -55,6 +55,18 @@ export default function VideoDetailPage() {
   const { video, isLoading, error, refetch } = useVideoDetail(videoId);
   const isWide = useMediaQuery(WIDE_SCREEN_QUERY);
 
+  // 이번 세션에서 인덱싱이 막 끝났는지. 완료 직후에만 "준비 완료" 칩을 잠깐 띄우고,
+  // 새로고침(remount)·재방문하면 false 로 시작해 사라진다 — 완료된 영상에 영구 배지를
+  // 달아 어수선해지는 걸 피하면서, 끝난 순간은 분명히 알린다.
+  const [justCompleted, setJustCompleted] = useState(false);
+  // 영상이 바뀌면 직전 영상의 "막 완료" 표시가 새 영상으로 새지 않게 리셋한다
+  // (prop 변경 시 렌더 중 state 조정 — useAsk 와 동일 패턴, effect+setState 회피).
+  const [trackedVideoId, setTrackedVideoId] = useState(videoId);
+  if (videoId !== trackedVideoId) {
+    setTrackedVideoId(videoId);
+    setJustCompleted(false);
+  }
+
   // 토큰 만료(401 auth_required)는 에러 화면 대신 자동 로그아웃 후 로그인으로 보낸다
   // (register-form 과 동일 패턴). 별도 화면을 만들지 않는다.
   const isAuthExpired = error?.errorCode === "auth_required";
@@ -91,6 +103,7 @@ export default function VideoDetailPage() {
   // useCallback으로 참조를 고정한다 — useJobProgress의 구독 effect가 onCompleted를
   // 의존성으로 가져, 매 렌더 새 함수면 인덱싱 중 SSE를 끊고 다시 여는 재연결이 반복된다.
   const handleCompleted = useCallback(() => {
+    setJustCompleted(true);
     queryClient.invalidateQueries({ queryKey: videoDetailQueryKey(videoId) });
     queryClient.invalidateQueries({ queryKey: LIBRARY_QUERY_KEY });
   }, [queryClient, videoId]);
@@ -104,6 +117,16 @@ export default function VideoDetailPage() {
     onCompleted: handleCompleted,
     onFailed: handleFailed,
   });
+
+  // 이미 실패한 job 으로 상세에 진입하면 SSE 를 재구독하지 않아(진행 중 job 만 구독)
+  // onFailed 가 안 불려 사이드바가 "준비 중"으로 stale 하게 남는다. 진입 시 한 번
+  // 라이브러리를 무효화해 사이드바 배지를 "실패"로 맞춘다(라이브 실패 경로는 onFailed 가 담당).
+  const jobFailed = video?.job?.status === "failed";
+  useEffect(() => {
+    if (jobFailed) {
+      queryClient.invalidateQueries({ queryKey: LIBRARY_QUERY_KEY });
+    }
+  }, [jobFailed, queryClient]);
 
   // 목차 생성 단계가 지나면 상세를 한 번 다시 불러 목차를 미리 띄운다(완료 invalidate 까지
   // 기다리면 목차가 끝에야 보인다). 목차가 들어오면 hasChapters 가 참이 돼 멈춘다.
@@ -126,7 +149,7 @@ export default function VideoDetailPage() {
           description="이미 삭제되었거나 잘못된 주소예요."
         >
           <Button render={<Link href="/" />} variant="outline">
-            라이브러리로 돌아가기
+            홈으로
           </Button>
         </ErrorPage>
       )}
@@ -141,7 +164,7 @@ export default function VideoDetailPage() {
           >
             <Button onClick={() => refetch()}>다시 시도</Button>
             <Button render={<Link href="/" />} variant="outline">
-              라이브러리로 돌아가기
+              홈으로
             </Button>
           </ErrorPage>
         )}
@@ -175,18 +198,11 @@ export default function VideoDetailPage() {
                   </h1>
                   <div className="text-muted-foreground flex items-center gap-2 text-sm">
                     <span>{formatDuration(video.duration_sec)}</span>
-                    {video.indexed_at === null && (
-                      <Badge
-                        variant="outline"
-                        className="gap-1 border-amber-300 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-400"
-                      >
-                        <Loader2
-                          className="size-2.5 animate-spin"
-                          aria-hidden="true"
-                        />
-                        준비 중
-                      </Badge>
-                    )}
+                    <DetailStatusBadge
+                      video={video}
+                      progress={progress}
+                      justCompleted={justCompleted}
+                    />
                   </div>
                 </div>
 
@@ -215,6 +231,51 @@ export default function VideoDetailPage() {
         </div>
       )}
     </section>
+  );
+}
+
+// 제목 옆 상태 칩. 실패면 "실패", 완료(indexed_at)면 — 이번 세션에서 막 끝났을 때만 "준비 완료"를
+// 잠깐 보여 주고 재방문·새로고침 시엔 칩 없음 —, 그 외 미완료는 "준비 중".
+// 실패 판정은 ChapterSection 과 동일(live progress 또는 job 스냅샷).
+function DetailStatusBadge({
+  video,
+  progress,
+  justCompleted,
+}: {
+  video: VideoDetail;
+  progress: JobProgressState;
+  justCompleted: boolean;
+}) {
+  if (progress.failed || video.job?.status === "failed") {
+    return (
+      <Badge variant="destructive" className="gap-1 text-[10px]">
+        <AlertCircle className="size-2.5" aria-hidden="true" />
+        실패
+      </Badge>
+    );
+  }
+
+  if (video.indexed_at !== null) {
+    if (!justCompleted) return null;
+    return (
+      <Badge
+        variant="outline"
+        className="gap-1 border-green-300 bg-green-50 text-[10px] text-green-700 dark:border-green-700/40 dark:bg-green-950/40 dark:text-green-400"
+      >
+        <CheckCircle2 className="size-2.5" aria-hidden="true" />
+        준비 완료
+      </Badge>
+    );
+  }
+
+  return (
+    <Badge
+      variant="outline"
+      className="gap-1 border-amber-300 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-400"
+    >
+      <Loader2 className="size-2.5 animate-spin" aria-hidden="true" />
+      준비 중
+    </Badge>
   );
 }
 

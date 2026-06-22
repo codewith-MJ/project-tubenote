@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import VideoDetailPage from "@/app/(authed)/videos/[id]/page";
@@ -325,10 +325,54 @@ describe("VideoDetailPage", () => {
     });
     render(<VideoDetailPage />);
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "이 영상에는 자막이 없어 담을 수 없어요. 음성 인식 지원은 준비 중이에요.",
+      "이 영상에는 자막이 없어 노트를 만들 수 없어요. 음성 인식 지원은 준비 중이에요.",
     );
     expect(screen.queryByText("raw backend message")).not.toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("실패한 영상은 헤더 상태 칩이 '실패'(준비 중 아님)", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        job: job({
+          status: "failed",
+          error: { error_code: "no_transcript", message: "x", retryable: false },
+        }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByText("실패")).toBeInTheDocument();
+    expect(screen.queryByText("준비 중")).not.toBeInTheDocument();
+  });
+
+  it("진행 중 영상은 헤더 상태 칩이 '준비 중'", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: { ...sample, job: job({ status: "running" }) },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByText("준비 중")).toBeInTheDocument();
+    expect(screen.queryByText("실패")).not.toBeInTheDocument();
+  });
+
+  it("실패한 영상 진입 시 라이브러리 캐시를 무효화(사이드바 '실패' 반영)", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        job: job({
+          status: "failed",
+          error: { error_code: "no_transcript", message: "x", retryable: false },
+        }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(invalidateQueriesMock).toHaveBeenCalledWith({ queryKey: ["library"] });
   });
 
   it("completed인데 chapters 비면 목차 빈 안내 노출", () => {
@@ -357,13 +401,49 @@ describe("VideoDetailPage", () => {
     const opts = useJobProgressMock.mock.calls[0][1] as {
       onCompleted: () => void;
     };
-    opts.onCompleted();
+    // onCompleted 는 "준비 완료" state 도 켜므로 act 로 감싼다.
+    act(() => opts.onCompleted());
     expect(invalidateQueriesMock).toHaveBeenCalledWith({
       queryKey: ["video-detail", "abc"],
     });
     expect(invalidateQueriesMock).toHaveBeenCalledWith({
       queryKey: ["library"],
     });
+  });
+
+  it("완료된 영상 재방문 시 헤더 칩 없음(완료 표시는 막 끝났을 때만)", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        indexed_at: "2026-06-22T00:00:00Z",
+        job: job({ status: "completed" }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.queryByText("준비 완료")).not.toBeInTheDocument();
+    expect(screen.queryByText("준비 중")).not.toBeInTheDocument();
+    expect(screen.queryByText("실패")).not.toBeInTheDocument();
+  });
+
+  it("이번 세션에서 막 완료되면 '준비 완료' 칩 노출", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        indexed_at: "2026-06-22T00:00:00Z",
+        job: job({ status: "completed" }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.queryByText("준비 완료")).not.toBeInTheDocument();
+    const opts = useJobProgressMock.mock.calls[0][1] as {
+      onCompleted: () => void;
+    };
+    act(() => opts.onCompleted());
+    expect(screen.getByText("준비 완료")).toBeInTheDocument();
   });
 
   it("progress.failed 면 실시간 에러 메시지 노출 (job 진행 중이어도)", () => {
@@ -425,7 +505,7 @@ describe("VideoDetailPage", () => {
       screen.getByText("이미 삭제되었거나 잘못된 주소예요."),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "라이브러리로 돌아가기" }),
+      screen.getByRole("link", { name: "홈으로" }),
     ).toHaveAttribute("href", "/");
     expect(
       screen.queryByRole("button", { name: "다시 시도" }),
@@ -448,7 +528,7 @@ describe("VideoDetailPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(refetchMock).toHaveBeenCalledTimes(1);
     expect(
-      screen.getByRole("link", { name: "라이브러리로 돌아가기" }),
+      screen.getByRole("link", { name: "홈으로" }),
     ).toHaveAttribute("href", "/");
   });
 
