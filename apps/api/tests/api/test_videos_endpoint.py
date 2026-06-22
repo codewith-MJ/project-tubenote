@@ -352,11 +352,21 @@ def test_list_library_returns_caller_items_only(
         {
             "u1": [
                 LibraryItem(
-                    video_id="dQw4w9WgXcQ", title="제목", indexed_at=indexed, added_at=added
+                    video_id="dQw4w9WgXcQ",
+                    title="제목",
+                    indexed_at=indexed,
+                    added_at=added,
+                    status="ready",
                 )
             ],
             "u2": [
-                LibraryItem(video_id="OTHER_VIDEO", title="남", indexed_at=None, added_at=added)
+                LibraryItem(
+                    video_id="OTHER_VIDEO",
+                    title="남",
+                    indexed_at=None,
+                    added_at=added,
+                    status="indexing",
+                )
             ],
         }
     )
@@ -371,6 +381,7 @@ def test_list_library_returns_caller_items_only(
             "title": "제목",
             "indexed_at": "2026-05-28T10:05:00Z",
             "added_at": "2026-05-28T10:00:00Z",
+            "status": "ready",
         }
     ]
     assert library.calls == ["u1"]  # JWT sub 가 store 로 전달됨
@@ -398,6 +409,7 @@ def test_list_library_serializes_null_indexed_at(token_factory: Callable[..., st
                     title="대기중 영상",
                     indexed_at=None,
                     added_at=datetime(2026, 5, 28, 9, 0, tzinfo=UTC),
+                    status="indexing",
                 )
             ]
         }
