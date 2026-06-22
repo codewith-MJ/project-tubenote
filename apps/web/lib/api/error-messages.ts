@@ -20,6 +20,7 @@ const ERROR_CODE_MESSAGES: Record<string, MappedError> = {
     message: "다시 로그인이 필요해요.",
     action: "redirect-login",
   },
+  private_video: { message: "비공개이거나 지역 제한된 영상은 담을 수 없어요." },
 };
 
 export function mapApiError(err: unknown): MappedError {
@@ -42,4 +43,23 @@ const ASK_ERROR_MESSAGES: Record<string, string> = {
 // 저장). 미지 코드(internal_error 등)는 일반 fallback.
 export function messageForErrorCode(code: string): string {
   return ASK_ERROR_MESSAGES[code] ?? GENERIC_FALLBACK;
+}
+
+// 인덱싱 job 실패 코드 → 한국어 안내(과거형). 진행형 STAGE_LABELS(stage-labels.ts)
+// 와 같은 어휘(목차/내용 분석/저장)를 쓰되, 실패는 별도 표로 둔다(맥락이 다름).
+// 코드 출처: apps/api indexing_pipeline 의 ERROR_* 상수.
+const JOB_ERROR_MESSAGES: Record<string, string> = {
+  no_transcript:
+    "이 영상에는 자막이 없어 담을 수 없어요. 음성 인식 지원은 준비 중이에요.",
+  private_video: "비공개이거나 지역 제한된 영상이라 처리할 수 없어요.",
+  chapter_split_failed: "영상을 목차로 나누는 중 문제가 생겼어요.",
+  embedding_failed: "내용을 분석하는 중 문제가 생겼어요.",
+  vector_upsert_failed: "검색할 수 있게 저장하는 중 문제가 생겼어요.",
+  indexing_failed: "영상을 준비하는 중 문제가 생겼어요.",
+};
+
+// job.error.error_code(또는 SSE error 프레임) → 사용자 노출 메시지. 미지 코드는
+// 일반 fallback. 등록(POST /videos) 에러는 mapApiError 를 쓰고, 이건 인덱싱 실패용.
+export function messageForJobError(code: string): string {
+  return JOB_ERROR_MESSAGES[code] ?? GENERIC_FALLBACK;
 }

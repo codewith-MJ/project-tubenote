@@ -16,6 +16,9 @@ export type LibraryItem = {
   title: string;
   indexed_at: string | null;
   added_at: string;
+  // 인덱싱 결과 상태. ready=완료, indexing=진행/대기 중, failed=실패.
+  // 백엔드가 최신 job 상태로 도출해 내려준다(GET /videos).
+  status: "ready" | "indexing" | "failed";
 };
 
 export type Chapter = {

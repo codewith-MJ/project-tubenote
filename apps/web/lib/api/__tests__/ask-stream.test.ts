@@ -174,11 +174,9 @@ describe("streamAsk", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
-          detail: {
-            error_code: "indexing_incomplete",
-            message: "아직 처리 중",
-            retryable: true,
-          },
+          error_code: "indexing_incomplete",
+          message: "아직 처리 중",
+          retryable: true,
         }),
         { status: 409, headers: { "Content-Type": "application/json" } },
       ),

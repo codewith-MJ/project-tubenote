@@ -41,6 +41,7 @@ function makeItem(
     title: "샘플",
     indexed_at: null,
     added_at: "2026-06-05",
+    status: "indexing",
     ...overrides,
   };
 }

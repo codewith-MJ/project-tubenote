@@ -27,9 +27,7 @@ function errorEnvelope(
   message = "err",
   retryable = false,
 ): Response {
-  return jsonResponse(status, {
-    detail: { error_code: errorCode, message, retryable },
-  });
+  return jsonResponse(status, { error_code: errorCode, message, retryable });
 }
 
 afterEach(() => {
@@ -151,12 +149,14 @@ describe("listLibrary", () => {
         title: "준비 중 영상",
         indexed_at: null,
         added_at: "2026-05-28T00:00:00Z",
+        status: "indexing",
       },
       {
         video_id: "v2",
         title: "사용 가능 영상",
         indexed_at: "2026-05-27T10:00:00Z",
         added_at: "2026-05-27T09:00:00Z",
+        status: "ready",
       },
     ];
     const fetchSpy = vi

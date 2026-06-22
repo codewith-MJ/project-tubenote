@@ -30,6 +30,7 @@ const sample: videosApi.LibraryItem[] = [
     title: "샘플",
     indexed_at: null,
     added_at: "2026-06-05",
+    status: "indexing",
   },
 ];
 
@@ -97,7 +98,13 @@ describe("useLibrary", () => {
 
   it("계정 전환(userId 변경) 시 새 키로 다시 fetch", async () => {
     const other: videosApi.LibraryItem[] = [
-      { video_id: "xyz", title: "다른계정", indexed_at: null, added_at: "2026-06-06" },
+      {
+        video_id: "xyz",
+        title: "다른계정",
+        indexed_at: null,
+        added_at: "2026-06-06",
+        status: "indexing",
+      },
     ];
     const spy = vi
       .spyOn(videosApi, "listLibrary")
