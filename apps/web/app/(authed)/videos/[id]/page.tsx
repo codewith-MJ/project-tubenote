@@ -79,8 +79,15 @@ export default function VideoDetailPage() {
     queryClient.invalidateQueries({ queryKey: videoDetailQueryKey(videoId) });
     queryClient.invalidateQueries({ queryKey: LIBRARY_QUERY_KEY });
   }, [queryClient, videoId]);
+  // 실패 시엔 라이브러리 캐시만 무효화한다(사이드바 status 갱신용). 상세 화면의
+  // 실패 표시는 useJobProgress 의 라이브 state(progress.failed/errorMessage)가 이미
+  // 담당하므로 detail refetch 는 불필요. handleCompleted 와 같은 사유로 참조를 고정한다.
+  const handleFailed = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: LIBRARY_QUERY_KEY });
+  }, [queryClient]);
   const progress = useJobProgress(video?.job ?? null, {
     onCompleted: handleCompleted,
+    onFailed: handleFailed,
   });
 
   // 목차 생성 단계가 지나면 상세를 한 번 다시 불러 목차를 미리 띄운다(완료 invalidate 까지

@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { messageForJobError } from "@/lib/api/error-messages";
 import * as jobStream from "@/lib/api/job-stream";
 import type { JobStreamHandlers } from "@/lib/api/job-stream";
 import type { JobInfo } from "@/lib/api/videos";
@@ -100,7 +101,7 @@ describe("useJobProgress", () => {
     expect(onCompleted).toHaveBeenCalledTimes(1);
   });
 
-  it("onError → failed + 메시지", () => {
+  it("onError → failed + error_code 로 도출한 한국어 메시지(영어 원문 아님)", () => {
     const ref = mockOpenStream();
     const { result } = renderHook(() =>
       useJobProgress(makeJob(), { onCompleted: vi.fn() }),
@@ -108,12 +109,30 @@ describe("useJobProgress", () => {
     act(() =>
       ref.current?.handlers.onError({
         error_code: "no_transcript",
-        message: "자막을 찾지 못했어요.",
+        // 백엔드 원문(영어 가정) — 화면엔 이게 아니라 error_code 도출값이 떠야 한다.
+        message: "RAW_IGNORED",
         retryable: false,
       }),
     );
     expect(result.current.failed).toBe(true);
-    expect(result.current.errorMessage).toBe("자막을 찾지 못했어요.");
+    expect(result.current.errorMessage).toBe(messageForJobError("no_transcript"));
+    expect(result.current.errorMessage).not.toBe("RAW_IGNORED");
+  });
+
+  it("onError → 주입된 onFailed 콜백 호출", () => {
+    const ref = mockOpenStream();
+    const onFailed = vi.fn();
+    renderHook(() =>
+      useJobProgress(makeJob(), { onCompleted: vi.fn(), onFailed }),
+    );
+    act(() =>
+      ref.current?.handlers.onError({
+        error_code: "no_transcript",
+        message: "RAW_IGNORED",
+        retryable: false,
+      }),
+    );
+    expect(onFailed).toHaveBeenCalledTimes(1);
   });
 
   it("연결 에러 → onCompleted(refetch) 1회로 동기화", async () => {
