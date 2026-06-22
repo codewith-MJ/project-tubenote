@@ -1,16 +1,18 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2, SearchX } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef } from "react";
 import type { GroupImperativeHandle, Layout } from "react-resizable-panels";
 
 import { AskPanel } from "@/components/ask-panel";
 import { ChapterList } from "@/components/chapter-list";
+import { ErrorPage } from "@/components/error-page";
 import { IndexingProgress } from "@/components/indexing-progress";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -34,6 +36,7 @@ import {
   useVideoDetail,
   videoDetailQueryKey,
 } from "@/lib/hooks/use-video-detail";
+import { createClient } from "@/lib/supabase/client";
 
 // 이 폭 이상이면 영상·질문을 좌우로(가로 분할), 미만이면 위아래로(세로 분할) 둔다.
 // Tailwind lg 브레이크포인트와 동일.
@@ -47,9 +50,21 @@ const CHAPTERS_READY_STAGE_INDEX = 3;
 export default function VideoDetailPage() {
   const params = useParams<{ id: string }>();
   const videoId = params?.id ?? "";
+  const router = useRouter();
   const queryClient = useQueryClient();
-  const { video, isLoading, error } = useVideoDetail(videoId);
+  const { video, isLoading, error, refetch } = useVideoDetail(videoId);
   const isWide = useMediaQuery(WIDE_SCREEN_QUERY);
+
+  // 토큰 만료(401 auth_required)는 에러 화면 대신 자동 로그아웃 후 로그인으로 보낸다
+  // (register-form 과 동일 패턴). 별도 화면을 만들지 않는다.
+  const isAuthExpired = error?.errorCode === "auth_required";
+  useEffect(() => {
+    if (!isAuthExpired) return;
+    void (async () => {
+      await createClient().auth.signOut();
+      router.replace("/login");
+    })();
+  }, [isAuthExpired, router]);
   // citation 칩 클릭 시 플레이어를 해당 초로 점프시킨다(명령형 ref 호출).
   const playerRef = useRef<YoutubePlayerHandle>(null);
   const handleSeek = useCallback((sec: number) => {
@@ -105,22 +120,31 @@ export default function VideoDetailPage() {
       {isLoading && <DetailSkeleton />}
 
       {!isLoading && error?.errorCode === "video_not_found" && (
-        <div className="flex flex-col items-center gap-3 py-16 text-center">
-          <p className="text-lg font-semibold">노트를 찾을 수 없어요</p>
-          <Link
-            href="/"
-            className="text-brand-red text-sm underline-offset-4 hover:underline"
-          >
-            홈으로 돌아가기
-          </Link>
-        </div>
+        <ErrorPage
+          icon={SearchX}
+          title="노트를 찾을 수 없어요"
+          description="이미 삭제되었거나 잘못된 주소예요."
+        >
+          <Button render={<Link href="/" />} variant="outline">
+            라이브러리로 돌아가기
+          </Button>
+        </ErrorPage>
       )}
 
-      {!isLoading && error && error.errorCode !== "video_not_found" && (
-        <p role="alert" className="text-destructive py-16 text-center text-sm">
-          {mapApiError(error).message}
-        </p>
-      )}
+      {!isLoading &&
+        error &&
+        error.errorCode !== "video_not_found" &&
+        !isAuthExpired && (
+          <ErrorPage
+            title="노트를 불러오지 못했어요"
+            description={mapApiError(error).message}
+          >
+            <Button onClick={() => refetch()}>다시 시도</Button>
+            <Button render={<Link href="/" />} variant="outline">
+              라이브러리로 돌아가기
+            </Button>
+          </ErrorPage>
+        )}
 
       {!isLoading && !error && video && (
         <div className="h-[calc(100dvh-6.5rem)]">

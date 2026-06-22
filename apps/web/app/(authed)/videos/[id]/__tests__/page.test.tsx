@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import VideoDetailPage from "@/app/(authed)/videos/[id]/page";
@@ -15,8 +15,17 @@ vi.mock("next/link", () => ({
   }) => <a href={href}>{children}</a>,
 }));
 
+const { routerReplaceMock, signOutMock } = vi.hoisted(() => ({
+  routerReplaceMock: vi.fn(),
+  signOutMock: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "abc" }),
+  useRouter: () => ({ replace: routerReplaceMock }),
+}));
+
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => ({ auth: { signOut: signOutMock } }),
 }));
 
 const { invalidateQueriesMock } = vi.hoisted(() => ({
@@ -398,28 +407,61 @@ describe("VideoDetailPage", () => {
     );
   });
 
-  it("404 → 노트 못 찾음 + 홈 링크", () => {
+  it("404 → 노트 못 찾음 + 라이브러리 링크(다시 시도 없음)", () => {
     useVideoDetailMock.mockReturnValue({
       video: null,
       isLoading: false,
       error: new ApiError(404, "video_not_found", "x", false, ""),
+      refetch: vi.fn(),
     });
     render(<VideoDetailPage />);
     expect(screen.getByText("노트를 찾을 수 없어요")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "홈으로 돌아가기" }),
+      screen.getByText("이미 삭제되었거나 잘못된 주소예요."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "라이브러리로 돌아가기" }),
     ).toHaveAttribute("href", "/");
+    expect(
+      screen.queryByRole("button", { name: "다시 시도" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("기타 에러 → 일반 안내", () => {
+  it("기타 에러 → 일반 안내 + '다시 시도' 클릭 시 refetch 호출", () => {
+    const refetchMock = vi.fn();
     useVideoDetailMock.mockReturnValue({
       video: null,
       isLoading: false,
       error: new ApiError(500, "internal_error", "x", false, ""),
+      refetch: refetchMock,
     });
     render(<VideoDetailPage />);
+    expect(screen.getByText("노트를 불러오지 못했어요")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "잠시 후 다시 시도해주세요.",
     );
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(refetchMock).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("link", { name: "라이브러리로 돌아가기" }),
+    ).toHaveAttribute("href", "/");
+  });
+
+  it("401 auth_required → signOut + /login 리다이렉트(에러 화면 미노출)", async () => {
+    signOutMock.mockResolvedValue(undefined);
+    useVideoDetailMock.mockReturnValue({
+      video: null,
+      isLoading: false,
+      error: new ApiError(401, "auth_required", "expired", false, ""),
+      refetch: vi.fn(),
+    });
+    render(<VideoDetailPage />);
+    await waitFor(() => {
+      expect(signOutMock).toHaveBeenCalledTimes(1);
+      expect(routerReplaceMock).toHaveBeenCalledWith("/login");
+    });
+    // 토큰 만료는 에러 화면 대신 리다이렉트만 — 노트 관련 안내 미노출.
+    expect(screen.queryByText("노트를 불러오지 못했어요")).not.toBeInTheDocument();
+    expect(screen.queryByText("노트를 찾을 수 없어요")).not.toBeInTheDocument();
   });
 });
