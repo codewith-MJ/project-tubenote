@@ -32,25 +32,23 @@ export async function parseApiError(res: Response): Promise<ApiError> {
     parsed = undefined;
   }
 
-  const detail =
-    parsed &&
-    typeof parsed === "object" &&
-    "detail" in parsed &&
-    typeof (parsed as { detail: unknown }).detail === "object" &&
-    (parsed as { detail: unknown }).detail !== null
-      ? (parsed as { detail: Record<string, unknown> }).detail
+  // 백엔드 표준 에러 봉투는 최상위 평탄 형태 {error_code, message, retryable}.
+  // 봉투가 없거나(빈 body·HTML) 키가 빠지면 보수적 폴백.
+  const body =
+    parsed && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)
       : undefined;
 
   const errorCode =
-    detail && typeof detail.error_code === "string"
-      ? detail.error_code
+    body && typeof body.error_code === "string"
+      ? body.error_code
       : UNKNOWN_ERROR_CODE;
   const message =
-    detail && typeof detail.message === "string"
-      ? detail.message
+    body && typeof body.message === "string"
+      ? body.message
       : `HTTP ${res.status}`;
   const retryable =
-    detail && typeof detail.retryable === "boolean" ? detail.retryable : false;
+    body && typeof body.retryable === "boolean" ? body.retryable : false;
 
   return new ApiError(res.status, errorCode, message, retryable, rawBody);
 }

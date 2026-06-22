@@ -4,6 +4,8 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+from ports.library_store import LibraryStatus
+
 
 class RegisterVideoRequest(BaseModel):
     url: str
@@ -23,6 +25,7 @@ class LibraryItemResponse(BaseModel):
     title: str
     indexed_at: datetime | None  # 미인덱싱 영상도 라이브러리에 보임
     added_at: datetime
+    status: LibraryStatus  # indexed_at + 최신 job 으로 도출(실패↔진행중 구분)
 
 
 class ChapterResponse(BaseModel):

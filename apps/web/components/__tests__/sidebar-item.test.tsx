@@ -33,19 +33,28 @@ function makeItem(overrides: Partial<LibraryItem> = {}): LibraryItem {
     title: "예시 제목",
     indexed_at: "2026-05-28T00:00:00Z",
     added_at: "2026-05-28T00:00:00Z",
+    status: "ready",
     ...overrides,
   };
 }
 
 describe("SidebarItem", () => {
-  it("indexed_at null이면 '준비 중' 뱃지 표시", () => {
-    render(<SidebarItem item={makeItem({ indexed_at: null })} isSelected={false} />);
+  it("status='indexing'이면 '준비 중' 뱃지 표시", () => {
+    render(<SidebarItem item={makeItem({ status: "indexing" })} isSelected={false} />);
     expect(screen.getByText("준비 중")).toBeInTheDocument();
+    expect(screen.queryByText("실패")).not.toBeInTheDocument();
   });
 
-  it("indexed_at 값이 있으면 뱃지 미표시", () => {
-    render(<SidebarItem item={makeItem()} isSelected={false} />);
+  it("status='failed'이면 '실패' 뱃지 표시", () => {
+    render(<SidebarItem item={makeItem({ status: "failed" })} isSelected={false} />);
+    expect(screen.getByText("실패")).toBeInTheDocument();
     expect(screen.queryByText("준비 중")).not.toBeInTheDocument();
+  });
+
+  it("status='ready'이면 뱃지 미표시", () => {
+    render(<SidebarItem item={makeItem({ status: "ready" })} isSelected={false} />);
+    expect(screen.queryByText("준비 중")).not.toBeInTheDocument();
+    expect(screen.queryByText("실패")).not.toBeInTheDocument();
   });
 
   it("isSelected=true면 aria-current='page'", () => {

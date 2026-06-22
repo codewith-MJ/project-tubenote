@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { messageForJobError } from "@/lib/api/error-messages";
 import {
   streamJobProgress,
   type JobErrorEvent,
@@ -24,6 +25,9 @@ export type JobProgressState = {
 
 type JobProgressOptions = {
   onCompleted: () => void;
+  // job 실패 시 호출(라이브러리 캐시 무효화 등). 무효화 책임은 호출측에 두어
+  // 훅이 queryClient 에 의존하지 않게 한다.
+  onFailed?: () => void;
 };
 
 function isActive(status: JobStatus | undefined): boolean {
@@ -34,7 +38,7 @@ function isActive(status: JobStatus | undefined): boolean {
 // completed → onCompleted(refetch) 호출 후 종료, error → 로컬 실패 상태.
 export function useJobProgress(
   job: JobInfo | null,
-  { onCompleted }: JobProgressOptions,
+  { onCompleted, onFailed }: JobProgressOptions,
 ): JobProgressState {
   const { session } = useSession();
   const accessToken = session?.access_token ?? null;
@@ -78,7 +82,9 @@ export function useJobProgress(
         onError: (event: JobErrorEvent) => {
           controller.abort();
           setFailed(true);
-          setErrorMessage(event.message);
+          // 백엔드 원문(영어 가능)이 아니라 error_code 로 한국어 안내를 도출한다.
+          setErrorMessage(messageForJobError(event.error_code));
+          onFailed?.();
         },
       },
       controller.signal,
@@ -93,7 +99,7 @@ export function useJobProgress(
     return () => {
       controller.abort();
     };
-  }, [shouldSubscribe, jobId, accessToken, onCompleted]);
+  }, [shouldSubscribe, jobId, accessToken, onCompleted, onFailed]);
 
   return { liveStage, failed, errorMessage };
 }

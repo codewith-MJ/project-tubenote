@@ -173,6 +173,8 @@ def test_domain_exception_envelopes(
 
 def test_video_not_found_envelope(token_factory: Callable[..., str]) -> None:
     app = create_app()
+    # 담긴 영상(contains=True)이지만 video_store 에 없는 경우의 404 봉투 검증.
+    app.dependency_overrides[get_library_store] = lambda: _FakeLibrary(contains=True)
     app.dependency_overrides[get_video_store] = lambda: _FakeVideoStore(None)
     app.dependency_overrides[get_chapter_store] = lambda: _FakeChapterStore()
     app.dependency_overrides[get_job_store] = lambda: _FakeDetailJobStore()

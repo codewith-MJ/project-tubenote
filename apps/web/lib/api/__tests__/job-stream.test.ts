@@ -181,11 +181,9 @@ describe("streamJobProgress", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
-          detail: {
-            error_code: "job_not_found",
-            message: "없음",
-            retryable: false,
-          },
+          error_code: "job_not_found",
+          message: "없음",
+          retryable: false,
         }),
         { status: 404, headers: { "Content-Type": "application/json" } },
       ),

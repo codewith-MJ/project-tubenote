@@ -137,7 +137,7 @@ overview는 Chapter당 summary 1개 → 후보 수가 적고 reranker 효과가 
   - 길이 제한 초과: `422 { error_code: "video_too_long", ... }`
 - `GET /jobs/{job_id}` → `{ status: pending|running|completed|failed, stage, stage_index, total_stages, error? }`. `stage_index`는 **1-based**. `total_stages = 7`. 초기 상태: `status=pending`일 때 `stage=NULL`, `stage_index=NULL`. Stage 1 진입 시 worker가 `stage="transcript_fetch"`, `stage_index=1`로 set. Stage 완료마다 `stage_index` 증가, 모든 Stage 완료 시 `status=completed, stage_index=7`.
 - `GET /videos/{video_id}` → `{ video_id, title, duration_sec, indexed_at, chapters: [{chapter_index, title, start_sec, end_sec}] }`
-- `GET /videos` (사용자 라이브러리, RLS 적용) → `[ { video_id, title, indexed_at, added_at } ]`
+- `GET /videos` (사용자 라이브러리, RLS 적용) → `[ { video_id, title, indexed_at, added_at, status } ]`. `status`는 `ready` | `indexing` | `failed` — 저장값이 아니라 `indexed_at` + 영상의 최신 IndexingJob status 에서 도출한다: `indexed_at` 있으면 `ready`, 없고 최신 job 이 `failed` 면 `failed`, 그 외(`pending`·`running`·job 없음)는 `indexing`.
 - `DELETE /videos/{video_id}/library` → `204` (사용자 라이브러리에서 제거 + 해당 사용자의 ask_history 삭제. 글로벌 영상·Chunk·타 사용자 기록은 유지.)
 - `POST /ask` body `{ video_id, query }` → SSE 스트림
 - 모든 엔드포인트 `Authorization: Bearer <supabase_jwt>` 필요

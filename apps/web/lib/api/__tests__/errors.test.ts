@@ -7,15 +7,13 @@ function makeResponse(status: number, body: string): Response {
 }
 
 describe("parseApiError", () => {
-  it("정상 envelope → status·errorCode·message·retryable 보존", async () => {
+  it("정상 envelope(평탄) → status·errorCode·message·retryable 보존", async () => {
     const res = makeResponse(
       400,
       JSON.stringify({
-        detail: {
-          error_code: "invalid_url",
-          message: "유효하지 않은 URL",
-          retryable: false,
-        },
+        error_code: "invalid_url",
+        message: "유효하지 않은 URL",
+        retryable: false,
       }),
     );
 
@@ -26,6 +24,22 @@ describe("parseApiError", () => {
     expect(err.errorCode).toBe("invalid_url");
     expect(err.message).toBe("유효하지 않은 URL");
     expect(err.retryable).toBe(false);
+  });
+
+  it("평탄 envelope → retryable=true 보존", async () => {
+    const res = makeResponse(
+      503,
+      JSON.stringify({
+        error_code: "internal_error",
+        message: "일시 오류",
+        retryable: true,
+      }),
+    );
+
+    const err = await parseApiError(res);
+
+    expect(err.errorCode).toBe("internal_error");
+    expect(err.retryable).toBe(true);
   });
 
   it("envelope 누락(빈 body) → errorCode 'unknown_error', retryable false", async () => {

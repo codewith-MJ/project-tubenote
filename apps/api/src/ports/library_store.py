@@ -6,7 +6,10 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Literal, Protocol
+
+# 라이브러리 항목의 사용자 노출 상태 SSOT. 포트·어댑터·API 스키마가 이 별칭을 공유한다.
+LibraryStatus = Literal["ready", "indexing", "failed"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,6 +18,7 @@ class LibraryItem:
     title: str
     indexed_at: datetime | None  # 아직 인덱싱 미완료(pending|running) 영상도 라이브러리엔 보임
     added_at: datetime
+    status: LibraryStatus  # indexed_at + 최신 job 으로 도출(실패↔진행중 구분)
 
 
 class LibraryStore(Protocol):

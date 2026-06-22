@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import VideoDetailPage from "@/app/(authed)/videos/[id]/page";
@@ -15,8 +15,17 @@ vi.mock("next/link", () => ({
   }) => <a href={href}>{children}</a>,
 }));
 
+const { routerReplaceMock, signOutMock } = vi.hoisted(() => ({
+  routerReplaceMock: vi.fn(),
+  signOutMock: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "abc" }),
+  useRouter: () => ({ replace: routerReplaceMock }),
+}));
+
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => ({ auth: { signOut: signOutMock } }),
 }));
 
 const { invalidateQueriesMock } = vi.hoisted(() => ({
@@ -296,7 +305,7 @@ describe("VideoDetailPage", () => {
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
   });
 
-  it("job 실패면 인라인 에러(alert) 노출", () => {
+  it("job 실패면 인라인 에러(alert) 노출 — error_code 한국어 매핑(영어 원문 비노출)", () => {
     useVideoDetailMock.mockReturnValue({
       video: {
         ...sample,
@@ -304,7 +313,9 @@ describe("VideoDetailPage", () => {
           status: "failed",
           error: {
             error_code: "no_transcript",
-            message: "자막을 찾지 못했어요.",
+            // 백엔드 영어 원문 — 새로고침 재방문 시 progress.errorMessage 가 null 이라
+            // 이 message 가 그대로 노출되던 회귀를 막는다. error_code 로 한국어 매핑.
+            message: "raw backend message",
             retryable: false,
           },
         }),
@@ -313,8 +324,55 @@ describe("VideoDetailPage", () => {
       error: null,
     });
     render(<VideoDetailPage />);
-    expect(screen.getByRole("alert")).toHaveTextContent("자막을 찾지 못했어요.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "이 영상에는 자막이 없어 노트를 만들 수 없어요. 음성 인식 지원은 준비 중이에요.",
+    );
+    expect(screen.queryByText("raw backend message")).not.toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("실패한 영상은 헤더 상태 칩이 '실패'(준비 중 아님)", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        job: job({
+          status: "failed",
+          error: { error_code: "no_transcript", message: "x", retryable: false },
+        }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByText("실패")).toBeInTheDocument();
+    expect(screen.queryByText("준비 중")).not.toBeInTheDocument();
+  });
+
+  it("진행 중 영상은 헤더 상태 칩이 '준비 중'", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: { ...sample, job: job({ status: "running" }) },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.getByText("준비 중")).toBeInTheDocument();
+    expect(screen.queryByText("실패")).not.toBeInTheDocument();
+  });
+
+  it("실패한 영상 진입 시 라이브러리 캐시를 무효화(사이드바 '실패' 반영)", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        job: job({
+          status: "failed",
+          error: { error_code: "no_transcript", message: "x", retryable: false },
+        }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(invalidateQueriesMock).toHaveBeenCalledWith({ queryKey: ["library"] });
   });
 
   it("completed인데 chapters 비면 목차 빈 안내 노출", () => {
@@ -343,13 +401,49 @@ describe("VideoDetailPage", () => {
     const opts = useJobProgressMock.mock.calls[0][1] as {
       onCompleted: () => void;
     };
-    opts.onCompleted();
+    // onCompleted 는 "준비 완료" state 도 켜므로 act 로 감싼다.
+    act(() => opts.onCompleted());
     expect(invalidateQueriesMock).toHaveBeenCalledWith({
       queryKey: ["video-detail", "abc"],
     });
     expect(invalidateQueriesMock).toHaveBeenCalledWith({
       queryKey: ["library"],
     });
+  });
+
+  it("완료된 영상 재방문 시 헤더 칩 없음(완료 표시는 막 끝났을 때만)", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        indexed_at: "2026-06-22T00:00:00Z",
+        job: job({ status: "completed" }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.queryByText("준비 완료")).not.toBeInTheDocument();
+    expect(screen.queryByText("준비 중")).not.toBeInTheDocument();
+    expect(screen.queryByText("실패")).not.toBeInTheDocument();
+  });
+
+  it("이번 세션에서 막 완료되면 '준비 완료' 칩 노출", () => {
+    useVideoDetailMock.mockReturnValue({
+      video: {
+        ...sample,
+        indexed_at: "2026-06-22T00:00:00Z",
+        job: job({ status: "completed" }),
+      },
+      isLoading: false,
+      error: null,
+    });
+    render(<VideoDetailPage />);
+    expect(screen.queryByText("준비 완료")).not.toBeInTheDocument();
+    const opts = useJobProgressMock.mock.calls[0][1] as {
+      onCompleted: () => void;
+    };
+    act(() => opts.onCompleted());
+    expect(screen.getByText("준비 완료")).toBeInTheDocument();
   });
 
   it("progress.failed 면 실시간 에러 메시지 노출 (job 진행 중이어도)", () => {
@@ -398,28 +492,61 @@ describe("VideoDetailPage", () => {
     );
   });
 
-  it("404 → 노트 못 찾음 + 홈 링크", () => {
+  it("404 → 노트 못 찾음 + 라이브러리 링크(다시 시도 없음)", () => {
     useVideoDetailMock.mockReturnValue({
       video: null,
       isLoading: false,
       error: new ApiError(404, "video_not_found", "x", false, ""),
+      refetch: vi.fn(),
     });
     render(<VideoDetailPage />);
     expect(screen.getByText("노트를 찾을 수 없어요")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "홈으로 돌아가기" }),
+      screen.getByText("이미 삭제되었거나 잘못된 주소예요."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "홈으로" }),
     ).toHaveAttribute("href", "/");
+    expect(
+      screen.queryByRole("button", { name: "다시 시도" }),
+    ).not.toBeInTheDocument();
   });
 
-  it("기타 에러 → 일반 안내", () => {
+  it("기타 에러 → 일반 안내 + '다시 시도' 클릭 시 refetch 호출", () => {
+    const refetchMock = vi.fn();
     useVideoDetailMock.mockReturnValue({
       video: null,
       isLoading: false,
       error: new ApiError(500, "internal_error", "x", false, ""),
+      refetch: refetchMock,
     });
     render(<VideoDetailPage />);
+    expect(screen.getByText("노트를 불러오지 못했어요")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "잠시 후 다시 시도해주세요.",
     );
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(refetchMock).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("link", { name: "홈으로" }),
+    ).toHaveAttribute("href", "/");
+  });
+
+  it("401 auth_required → signOut + /login 리다이렉트(에러 화면 미노출)", async () => {
+    signOutMock.mockResolvedValue(undefined);
+    useVideoDetailMock.mockReturnValue({
+      video: null,
+      isLoading: false,
+      error: new ApiError(401, "auth_required", "expired", false, ""),
+      refetch: vi.fn(),
+    });
+    render(<VideoDetailPage />);
+    await waitFor(() => {
+      expect(signOutMock).toHaveBeenCalledTimes(1);
+      expect(routerReplaceMock).toHaveBeenCalledWith("/login");
+    });
+    // 토큰 만료는 에러 화면 대신 리다이렉트만 — 노트 관련 안내 미노출.
+    expect(screen.queryByText("노트를 불러오지 못했어요")).not.toBeInTheDocument();
+    expect(screen.queryByText("노트를 찾을 수 없어요")).not.toBeInTheDocument();
   });
 });

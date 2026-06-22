@@ -59,6 +59,7 @@ function makeItem(overrides: Partial<LibraryItem> = {}): LibraryItem {
     title: "예시 영상",
     indexed_at: null,
     added_at: "2026-06-05",
+    status: "indexing",
     ...overrides,
   };
 }

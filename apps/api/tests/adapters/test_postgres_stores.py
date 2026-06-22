@@ -14,7 +14,7 @@ from sqlalchemy import Engine, text
 from adapters.postgres.ask_history_store import PostgresAskHistoryStore
 from adapters.postgres.chapter_store import PostgresChapterStore
 from adapters.postgres.job_store import PostgresJobStore
-from adapters.postgres.library_store import PostgresLibraryStore
+from adapters.postgres.library_store import PostgresLibraryStore, _derive_status
 from adapters.postgres.video_store import PostgresVideoStore
 from domain.models import Chapter
 from ports.ask_history_store import AskHistoryRecord
@@ -109,6 +109,7 @@ def test_library_list_returns_only_caller_rows_joined_with_video_meta(
     assert items[0].title == "내 영상"
     assert items[0].indexed_at is None  # 미인덱싱이어도 라이브러리엔 보임
     assert items[0].added_at is not None
+    assert items[0].status == "indexing"  # job 없음 → 보수적 indexing
 
 
 def test_library_list_orders_by_added_at_desc(
@@ -133,6 +134,99 @@ def test_library_list_orders_by_added_at_desc(
     items = library.list_for_user(user_id)
 
     assert [item.video_id for item in items] == ["vid_second_a", "vid_first_aa"]
+
+
+# --- LibraryStore status (인덱싱 상태 노출) ---------------------------------
+# status 도출은 두 층으로 나눈다: SQL 은 indexed_at·최신 job status 원시값만 조인하고,
+# ready/indexing/failed enum 매핑은 순수 함수 _derive_status 가 맡는다(DB 없이 단위 검증).
+
+
+def test_derive_status_ready_when_indexed() -> None:
+    # indexed_at 이 있으면 최신 job status 와 무관하게 ready (완료된 인덱스가 우선).
+    assert _derive_status(datetime.now(UTC), None) == "ready"
+    assert _derive_status(datetime.now(UTC), "failed") == "ready"
+
+
+def test_derive_status_failed_when_latest_job_failed() -> None:
+    assert _derive_status(None, "failed") == "failed"
+
+
+def test_derive_status_indexing_when_active_or_no_job() -> None:
+    assert _derive_status(None, "running") == "indexing"
+    assert _derive_status(None, "pending") == "indexing"
+    assert _derive_status(None, None) == "indexing"  # job 없음 → 보수적 indexing
+
+
+def test_library_list_status_ready_when_video_indexed(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    user_id = make_user()
+    videos = PostgresVideoStore(db_engine)
+    videos.create(VIDEO_ID, "제목", 600)
+    videos.mark_indexed(VIDEO_ID)
+    library = PostgresLibraryStore(db_engine)
+    library.add(user_id, VIDEO_ID)
+
+    items = library.list_for_user(user_id)
+
+    assert items[0].status == "ready"
+
+
+def test_library_list_status_indexing_when_job_running(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    jobs = PostgresJobStore(db_engine)
+    job = jobs.create(user_id, VIDEO_ID, TOTAL_STAGES)
+    jobs.start_stage(job.job_id, "transcript_fetch", 1)  # pending → running
+    library = PostgresLibraryStore(db_engine)
+    library.add(user_id, VIDEO_ID)
+
+    items = library.list_for_user(user_id)
+
+    assert items[0].status == "indexing"
+
+
+def test_library_list_status_failed_when_latest_job_failed(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    jobs = PostgresJobStore(db_engine)
+    job = jobs.create(user_id, VIDEO_ID, TOTAL_STAGES)
+    jobs.mark_failed(job.job_id, "no_transcript", "자막 없음", retryable=False)
+    library = PostgresLibraryStore(db_engine)
+    library.add(user_id, VIDEO_ID)
+
+    items = library.list_for_user(user_id)
+
+    assert items[0].status == "failed"
+
+
+def test_library_list_status_reflects_only_latest_job(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """과거 실패 후 재인덱싱(더 최근 running job) → 최신 job 기준으로 indexing."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(user_id, VIDEO_ID)
+    # 과거 failed + 더 최근 running 을 명시적 created_at 으로 삽입(now() 동시각 충돌 회피).
+    # failed 는 active 아님 → 부분 UNIQUE 인덱스(active 1개) 위반 없음.
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "insert into indexing_jobs (user_id, video_id, status, total_stages, created_at) "
+                "values (:uid, :vid, 'failed', :ts, now() - interval '1 hour'),"
+                "(:uid, :vid, 'running', :ts, now())"
+            ),
+            {"uid": user_id, "vid": VIDEO_ID, "ts": TOTAL_STAGES},
+        )
+
+    items = library.list_for_user(user_id)
+
+    assert items[0].status == "indexing"
 
 
 def test_library_contains_true_when_owned(db_engine: Engine, make_user: Callable[[], str]) -> None:

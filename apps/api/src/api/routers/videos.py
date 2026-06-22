@@ -79,10 +79,19 @@ def register_video(
 def get_video_detail(
     video_id: str,
     user: Annotated[dict[str, Any], Depends(get_current_user)],
+    library: Annotated[LibraryStore, Depends(get_library_store)],
     video_store: Annotated[VideoStore, Depends(get_video_store)],
     chapter_store: Annotated[ChapterStore, Depends(get_chapter_store)],
     job_store: Annotated[JobStore, Depends(get_job_store)],
 ) -> VideoDetailResponse:
+    # 소유권 우선(존재 노출 최소화) — 담지 않은 영상은 존재 여부와 무관히 404. videos 는 전역
+    # 공유 자원이라 video_store.get 만으론 다른 사용자의 영상 상세까지 보이므로, POST /ask 와
+    # 동일하게 라이브러리 게이트를 먼저 통과시킨다.
+    if not library.contains(user["sub"], video_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=error_body(ErrorCode.VIDEO_NOT_FOUND, "Video not found.", retryable=False),
+        )
     video = video_store.get(video_id)
     if video is None:
         raise HTTPException(
@@ -130,6 +139,7 @@ def list_library(
             title=item.title,
             indexed_at=item.indexed_at,
             added_at=item.added_at,
+            status=item.status,
         )
         for item in items
     ]

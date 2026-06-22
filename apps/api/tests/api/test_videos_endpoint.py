@@ -318,12 +318,17 @@ class FakeLibraryStore:
     """LibraryStore 테스트 더블 — list_for_user·remove 사용. add 는 본 라우터에서 미호출."""
 
     def __init__(
-        self, items_by_user: dict[str, list[LibraryItem]], remove_result: bool = True
+        self,
+        items_by_user: dict[str, list[LibraryItem]],
+        remove_result: bool = True,
+        contains_result: bool = True,
     ) -> None:
         self._items_by_user = items_by_user
         self._remove_result = remove_result
+        self._contains_result = contains_result
         self.calls: list[str] = []
         self.remove_calls: list[tuple[str, str]] = []
+        self.contains_calls: list[tuple[str, str]] = []
 
     def add(self, user_id: str, video_id: str) -> bool:  # pragma: no cover - 미사용
         raise NotImplementedError
@@ -335,6 +340,10 @@ class FakeLibraryStore:
     def remove(self, user_id: str, video_id: str) -> bool:
         self.remove_calls.append((user_id, video_id))
         return self._remove_result
+
+    def contains(self, user_id: str, video_id: str) -> bool:
+        self.contains_calls.append((user_id, video_id))
+        return self._contains_result
 
 
 def _build_get_client(library: FakeLibraryStore) -> TestClient:
@@ -352,11 +361,21 @@ def test_list_library_returns_caller_items_only(
         {
             "u1": [
                 LibraryItem(
-                    video_id="dQw4w9WgXcQ", title="제목", indexed_at=indexed, added_at=added
+                    video_id="dQw4w9WgXcQ",
+                    title="제목",
+                    indexed_at=indexed,
+                    added_at=added,
+                    status="ready",
                 )
             ],
             "u2": [
-                LibraryItem(video_id="OTHER_VIDEO", title="남", indexed_at=None, added_at=added)
+                LibraryItem(
+                    video_id="OTHER_VIDEO",
+                    title="남",
+                    indexed_at=None,
+                    added_at=added,
+                    status="indexing",
+                )
             ],
         }
     )
@@ -371,6 +390,7 @@ def test_list_library_returns_caller_items_only(
             "title": "제목",
             "indexed_at": "2026-05-28T10:05:00Z",
             "added_at": "2026-05-28T10:00:00Z",
+            "status": "ready",
         }
     ]
     assert library.calls == ["u1"]  # JWT sub 가 store 로 전달됨
@@ -398,6 +418,7 @@ def test_list_library_serializes_null_indexed_at(token_factory: Callable[..., st
                     title="대기중 영상",
                     indexed_at=None,
                     added_at=datetime(2026, 5, 28, 9, 0, tzinfo=UTC),
+                    status="indexing",
                 )
             ]
         }
@@ -511,11 +532,14 @@ def _build_detail_client(
     store: FakeVideoStore,
     chapter_store: FakeChapterStore | None = None,
     job_store: FakeJobStore | None = None,
+    library: FakeLibraryStore | None = None,
 ) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_video_store] = lambda: store
     app.dependency_overrides[get_chapter_store] = lambda: chapter_store or FakeChapterStore({})
     app.dependency_overrides[get_job_store] = lambda: job_store or FakeJobStore({})
+    # 상세 게이트(소유권)용. 기본은 담긴 것으로 간주(contains→True), "안 담은 영상" 케이스만 False.
+    app.dependency_overrides[get_library_store] = lambda: library or FakeLibraryStore({})
     return TestClient(app)
 
 
@@ -683,6 +707,29 @@ def test_get_video_detail_returns_404_when_missing(
 
     assert res.status_code == 404
     assert res.json()["error_code"] == "video_not_found"
+
+
+def test_get_video_detail_not_in_library_returns_404(
+    token_factory: Callable[..., str],
+) -> None:
+    """담지 않은 영상은 전역에 존재해도 404(존재 노출 최소화). 게이트가 video_store 보다 먼저라
+    video_store.get 도 호출되지 않는다 — 다른 사용자의 영상 상세 누출 차단."""
+    indexed = datetime(2026, 5, 28, 10, 5, tzinfo=UTC)
+    store = FakeVideoStore(
+        {
+            VIDEO_ID: Video(
+                video_id=VIDEO_ID, title="남의 영상", duration_sec=600, indexed_at=indexed
+            )
+        }
+    )
+    library = FakeLibraryStore({}, contains_result=False)
+    client = _build_detail_client(store, library=library)
+
+    res = client.get(f"/videos/{VIDEO_ID}", headers=_auth(token_factory()))
+
+    assert res.status_code == 404
+    assert res.json()["error_code"] == "video_not_found"
+    assert store.calls == []  # 게이트가 먼저 막아 영상 메타 조회 자체를 안 함
 
 
 def test_get_video_detail_requires_auth() -> None:

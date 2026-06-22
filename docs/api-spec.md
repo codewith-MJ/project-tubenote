@@ -18,6 +18,8 @@
 | `message` | string | 사람이 읽는 일반화 메시지. 내부 식별자·스택·토큰은 담지 않는다 |
 | `retryable` | boolean | 동일 요청 재시도로 해소될 수 있는지 |
 
+`message`는 API 계약상의 일반화 메시지다. 웹 클라이언트는 이 원문을 직접 표시하지 않고 `error_code`를 키로 자체 한국어 문구를 매핑해 노출한다(미지 코드는 일반 한국어 폴백). 매핑 구현: `apps/web/lib/api/error-messages.ts`. 따라서 본 문서가 적는 `message`/메시지 값은 계약값이며, 실제 화면 문구와 1:1 일치하지 않을 수 있다.
+
 REST 예시 (`400`):
 
 ```json
@@ -78,7 +80,7 @@ data: {"error_code": "no_grounding", "message": "No grounded answer could be pro
 - `GET /jobs/{job_id}` 응답의 `error` 필드 (`dict | null` — 실패 시 `{error_code, message, retryable}`)
 - `GET /jobs/{job_id}/stream`의 SSE `event: error` 프레임
 
-| error_code | retryable | 실패 Stage | 메시지(사용자 노출) |
+| error_code | retryable | 실패 Stage | 메시지(`message` 필드) |
 |---|---|---|---|
 | `no_transcript` | false | transcript_fetch | 자막이 없어 인덱싱할 수 없습니다. |
 | `private_video` | false | transcript_fetch | 비공개이거나 접근할 수 없는 영상입니다. |
