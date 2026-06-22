@@ -140,7 +140,11 @@ def create_app() -> FastAPI:
     init_tracing(settings)
     jwks_client = build_jwks_client(settings.SUPABASE_URL)
     # SQLAlchemy create_engine 은 lazy(즉시 연결 안 함). 실제 쿼리 시점에 연결.
-    engine = create_engine(settings.DATABASE_URL)
+    # pool_pre_ping: 풀에서 연결을 꺼낼 때마다 가벼운 SELECT 1 로 살아 있는지 확인하고,
+    # 죽었으면 투명하게 새 연결로 교체한다. Supabase 가 유휴 연결을 닫으면 풀에 남은 죽은
+    # 연결을 재사용해 "server closed the connection unexpectedly" 로 간헐 실패하던 것을 막는다.
+    # pool_recycle: 서버 타임아웃에 닿기 전(30분) 선제 폐기해 같은 문제를 한 겹 더 방지.
+    engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True, pool_recycle=1800)
     library_store = PostgresLibraryStore(engine)
     video_store = PostgresVideoStore(engine)
     job_store = PostgresJobStore(engine)
