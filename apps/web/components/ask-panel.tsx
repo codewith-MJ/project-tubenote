@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircleQuestion, Send } from "lucide-react";
+import { MessageCircleQuestion, RotateCw, Send, TriangleAlert } from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -363,17 +363,24 @@ function AssistantBody({
         ? () => onRetry(retryQuery)
         : null;
     return (
-      <div role="alert" className="text-destructive">
-        <p>{messageForErrorCode(code)}</p>
+      <div role="alert" className="text-muted-foreground flex flex-col gap-1">
+        <p className="flex items-start gap-1.5">
+          <TriangleAlert
+            className="text-destructive mt-0.5 size-3.5 shrink-0"
+            aria-hidden="true"
+          />
+          <span>{messageForErrorCode(code)}</span>
+        </p>
         {retryHandler && (
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="ghost"
             disabled={isStreaming}
             onClick={retryHandler}
-            className="mt-2"
+            className="text-muted-foreground hover:text-foreground -ml-1.5 self-start hover:bg-foreground/5"
           >
+            <RotateCw aria-hidden="true" />
             다시 시도
           </Button>
         )}
