@@ -285,6 +285,40 @@ describe("AskPanel", () => {
     expect(setSpy).not.toHaveBeenCalled();
   });
 
+  const errorAssistant = (errorCode: string): AskMessage => ({
+    id: "m1",
+    role: "assistant",
+    content: "",
+    citations: [],
+    errorCode,
+    status: "error",
+  });
+
+  it("retryable 에러 → '다시 시도' 버튼, 클릭 시 직전 질문으로 ask 재호출", async () => {
+    const user = userEvent.setup();
+    setupHook([userMsg("m0", "재시도할 질문"), errorAssistant("internal_error")]);
+    render(<AskPanel videoId="v1" ready onSeek={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(askMock).toHaveBeenCalledWith("재시도할 질문");
+  });
+
+  it("non-retryable 에러(no_grounding) → '다시 시도' 버튼 없음", () => {
+    setupHook([userMsg("m0", "근거 없는 질문"), errorAssistant("no_grounding")]);
+    render(<AskPanel videoId="v1" ready onSeek={vi.fn()} />);
+
+    expect(
+      screen.queryByRole("button", { name: "다시 시도" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("스트리밍 중에는 '다시 시도' 버튼 비활성(이중 제출 방지)", () => {
+    setupHook([userMsg("m0", "재시도할 질문"), errorAssistant("internal_error")], true);
+    render(<AskPanel videoId="v1" ready onSeek={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "다시 시도" })).toBeDisabled();
+  });
+
   describe("Ask 히스토리", () => {
     // 패널은 buildRenderEntries 에 new Date() 를 넘기므로 "오늘"을 고정해 날짜 라벨을 결정적으로 만든다.
     beforeEach(() => {

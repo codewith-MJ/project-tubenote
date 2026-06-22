@@ -23,7 +23,7 @@ import {
   type YoutubePlayerHandle,
 } from "@/components/youtube-player";
 import { Skeleton } from "@/components/ui/skeleton";
-import { mapApiError } from "@/lib/api/error-messages";
+import { mapApiError, messageForJobError } from "@/lib/api/error-messages";
 import type { VideoDetail } from "@/lib/api/videos";
 import { formatDuration } from "@/lib/format";
 import {
@@ -235,8 +235,10 @@ function ChapterSection({
       >
         <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <p>
+          {/* SSE 활성 중엔 progress.errorMessage(한국어), 재방문 시엔 재구독을 안 해
+              null 이므로 job.error.error_code 를 한국어로 매핑한다(영어 원문 비노출). */}
           {progress.errorMessage ??
-            job?.error?.message ??
+            (job?.error ? messageForJobError(job.error.error_code) : null) ??
             "영상 분석에 실패했어요. 잠시 후 다시 시도해주세요."}
         </p>
       </div>

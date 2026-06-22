@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ApiError } from "@/lib/api/errors";
 import {
+  isRetryableErrorCode,
   mapApiError,
   messageForErrorCode,
   messageForJobError,
@@ -127,5 +128,27 @@ describe("messageForJobError", () => {
 
   it("미지 코드 → 일반 fallback", () => {
     expect(messageForJobError("something_else")).toBe("잠시 후 다시 시도해주세요.");
+  });
+});
+
+describe("isRetryableErrorCode", () => {
+  it("no_grounding → 재시도 불가(질문을 바꿔야 함)", () => {
+    expect(isRetryableErrorCode("no_grounding")).toBe(false);
+  });
+
+  it("indexing_incomplete → 재시도 불가(분석 완료를 기다려야 함)", () => {
+    expect(isRetryableErrorCode("indexing_incomplete")).toBe(false);
+  });
+
+  it("internal_error → 재시도 가능(일시 오류)", () => {
+    expect(isRetryableErrorCode("internal_error")).toBe(true);
+  });
+
+  it("network_error → 재시도 가능", () => {
+    expect(isRetryableErrorCode("network_error")).toBe(true);
+  });
+
+  it("미지 코드 → 재시도 가능(보수적으로 일시 오류로 간주)", () => {
+    expect(isRetryableErrorCode("something_else")).toBe(true);
   });
 });

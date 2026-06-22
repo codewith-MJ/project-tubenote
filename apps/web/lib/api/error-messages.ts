@@ -45,6 +45,16 @@ export function messageForErrorCode(code: string): string {
   return ASK_ERROR_MESSAGES[code] ?? GENERIC_FALLBACK;
 }
 
+// Ask 실패가 "다시 시도"로 풀릴 수 있는지 판정. 비-재시도만 allowlist 로 둔다 —
+// no_grounding(질문을 바꿔야 함)·indexing_incomplete(분석 완료를 기다려야 함)는
+// 같은 질문을 재전송해도 결과가 같아 무의미. 그 외(internal_error/network_error/미지)는
+// 일시 오류로 보고 재시도 허용(GENERIC_FALLBACK "잠시 후 다시 시도해주세요"의 의미와 일치).
+const NON_RETRYABLE_ERROR_CODES = new Set(["no_grounding", "indexing_incomplete"]);
+
+export function isRetryableErrorCode(code: string): boolean {
+  return !NON_RETRYABLE_ERROR_CODES.has(code);
+}
+
 // 인덱싱 job 실패 코드 → 한국어 안내(과거형). 진행형 STAGE_LABELS(stage-labels.ts)
 // 와 같은 어휘(목차/내용 분석/저장)를 쓰되, 실패는 별도 표로 둔다(맥락이 다름).
 // 코드 출처: apps/api indexing_pipeline 의 ERROR_* 상수.

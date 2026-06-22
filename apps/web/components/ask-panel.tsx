@@ -15,7 +15,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Citation } from "@/lib/api/ask-stream";
-import { messageForErrorCode } from "@/lib/api/error-messages";
+import {
+  isRetryableErrorCode,
+  messageForErrorCode,
+} from "@/lib/api/error-messages";
 import {
   buildRenderEntries,
   type RenderEntry,
@@ -204,7 +207,7 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
               {ready ? READY_HINT : NOT_READY_HINT}
             </p>
           ) : (
-            renderEntries(entries, onSeek)
+            renderEntries(entries, onSeek, ask, isStreaming)
           )}
         </div>
       </div>
@@ -240,9 +243,14 @@ export function AskPanel({ videoId, ready, onSeek }: AskPanelProps) {
 function renderEntries(
   entries: RenderEntry[],
   onSeek: (sec: number) => void,
+  onRetry: (query: string) => void,
+  isStreaming: boolean,
 ): ReactNode[] {
   const nodes: ReactNode[] = [];
   let prevDateKey: string | null = null;
+  // 에러 말풍선의 본문은 비어 있으므로, 재시도는 직전 user 메시지의 content 로 재질문한다.
+  // separator 엔트리는 건너뛰고 user 메시지에서만 갱신한다.
+  let lastUserContent: string | undefined;
   for (const entry of entries) {
     if (entry.dateKey !== prevDateKey) {
       nodes.push(
@@ -250,11 +258,17 @@ function renderEntries(
       );
       prevDateKey = entry.dateKey;
     }
+    if (entry.message.role === "user") {
+      lastUserContent = entry.message.content;
+    }
     nodes.push(
       <MessageItem
         key={entry.message.id}
         message={entry.message}
         onSeek={onSeek}
+        onRetry={onRetry}
+        retryQuery={lastUserContent}
+        isStreaming={isStreaming}
       />,
     );
   }
@@ -292,9 +306,15 @@ function HistorySkeleton() {
 function MessageItem({
   message,
   onSeek,
+  onRetry,
+  retryQuery,
+  isStreaming,
 }: {
   message: AskMessage;
   onSeek: (sec: number) => void;
+  onRetry: (query: string) => void;
+  retryQuery: string | undefined;
+  isStreaming: boolean;
 }) {
   if (message.role === "user") {
     return (
@@ -309,7 +329,13 @@ function MessageItem({
   return (
     <div className="flex justify-start">
       <div className="bg-muted text-foreground after:border-r-muted relative max-w-[85%] rounded-lg px-3 py-2 text-sm after:absolute after:bottom-2 after:-left-1.5 after:h-0 after:w-0 after:border-y-[6px] after:border-r-[7px] after:border-y-transparent after:content-['']">
-        <AssistantBody message={message} onSeek={onSeek} />
+        <AssistantBody
+          message={message}
+          onSeek={onSeek}
+          onRetry={onRetry}
+          retryQuery={retryQuery}
+          isStreaming={isStreaming}
+        />
       </div>
     </div>
   );
@@ -318,15 +344,40 @@ function MessageItem({
 function AssistantBody({
   message,
   onSeek,
+  onRetry,
+  retryQuery,
+  isStreaming,
 }: {
   message: Extract<AskMessage, { role: "assistant" }>;
   onSeek: (sec: number) => void;
+  onRetry: (query: string) => void;
+  retryQuery: string | undefined;
+  isStreaming: boolean;
 }) {
   if (message.status === "error") {
+    const code = message.errorCode ?? "internal_error";
+    // 재시도 가능 + 재질문할 직전 user content 가 있을 때만 버튼 노출. 스트림 진행 중엔
+    // 비활성(이중 제출 방지). retryQuery !== undefined 가 string 으로 좁혀 준다.
+    const retryHandler =
+      isRetryableErrorCode(code) && retryQuery !== undefined
+        ? () => onRetry(retryQuery)
+        : null;
     return (
-      <p role="alert" className="text-destructive">
-        {messageForErrorCode(message.errorCode ?? "internal_error")}
-      </p>
+      <div role="alert" className="text-destructive">
+        <p>{messageForErrorCode(code)}</p>
+        {retryHandler && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isStreaming}
+            onClick={retryHandler}
+            className="mt-2"
+          >
+            다시 시도
+          </Button>
+        )}
+      </div>
     );
   }
 

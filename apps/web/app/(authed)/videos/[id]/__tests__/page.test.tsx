@@ -305,7 +305,7 @@ describe("VideoDetailPage", () => {
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
   });
 
-  it("job 실패면 인라인 에러(alert) 노출", () => {
+  it("job 실패면 인라인 에러(alert) 노출 — error_code 한국어 매핑(영어 원문 비노출)", () => {
     useVideoDetailMock.mockReturnValue({
       video: {
         ...sample,
@@ -313,7 +313,9 @@ describe("VideoDetailPage", () => {
           status: "failed",
           error: {
             error_code: "no_transcript",
-            message: "자막을 찾지 못했어요.",
+            // 백엔드 영어 원문 — 새로고침 재방문 시 progress.errorMessage 가 null 이라
+            // 이 message 가 그대로 노출되던 회귀를 막는다. error_code 로 한국어 매핑.
+            message: "raw backend message",
             retryable: false,
           },
         }),
@@ -322,7 +324,10 @@ describe("VideoDetailPage", () => {
       error: null,
     });
     render(<VideoDetailPage />);
-    expect(screen.getByRole("alert")).toHaveTextContent("자막을 찾지 못했어요.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "이 영상에는 자막이 없어 담을 수 없어요. 음성 인식 지원은 준비 중이에요.",
+    );
+    expect(screen.queryByText("raw backend message")).not.toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
