@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CheckCircle2, Loader2, SearchX } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -138,39 +138,67 @@ export default function VideoDetailPage() {
     }
   }, [liveStageIndex, hasChapters, queryClient, videoId]);
 
+  // 콘텐츠/데이터 에러는 헤더·사이드바가 살아 있는 셸 안에서 보여 준다(다른 노트·홈으로
+  // 바로 이동할 수 있게). 셸을 비우는 전체화면은 루트 error/404 의 몫이다.
+  if (isLoading) {
+    return (
+      <section className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
+        <DetailSkeleton />
+      </section>
+    );
+  }
+
+  if (error?.errorCode === "video_not_found") {
+    return (
+      <ErrorPage
+        title="노트를 찾을 수 없어요"
+        description="이미 삭제되었거나 잘못된 주소예요."
+      >
+        <Button
+          size="lg"
+          variant="outline"
+          className="h-11 w-full"
+          render={<Link href="/" />}
+        >
+          홈으로
+        </Button>
+      </ErrorPage>
+    );
+  }
+
+  // 토큰 만료는 위 effect 가 로그인으로 보내는 중 — 깜빡이는 에러 화면 대신 비워 둔다.
+  if (isAuthExpired) {
+    return null;
+  }
+
+  if (error) {
+    return (
+      <ErrorPage
+        title="노트를 불러오지 못했어요"
+        description={mapApiError(error).message}
+      >
+        <Button size="lg" className="h-11 w-full" onClick={() => refetch()}>
+          다시 시도
+        </Button>
+        <Button
+          size="lg"
+          variant="outline"
+          className="h-11 w-full"
+          render={<Link href="/" />}
+        >
+          홈으로
+        </Button>
+      </ErrorPage>
+    );
+  }
+
+  if (!video) {
+    return null;
+  }
+
   return (
     <section className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
-      {isLoading && <DetailSkeleton />}
-
-      {!isLoading && error?.errorCode === "video_not_found" && (
-        <ErrorPage
-          icon={SearchX}
-          title="노트를 찾을 수 없어요"
-          description="이미 삭제되었거나 잘못된 주소예요."
-        >
-          <Button render={<Link href="/" />} variant="outline">
-            홈으로
-          </Button>
-        </ErrorPage>
-      )}
-
-      {!isLoading &&
-        error &&
-        error.errorCode !== "video_not_found" &&
-        !isAuthExpired && (
-          <ErrorPage
-            title="노트를 불러오지 못했어요"
-            description={mapApiError(error).message}
-          >
-            <Button onClick={() => refetch()}>다시 시도</Button>
-            <Button render={<Link href="/" />} variant="outline">
-              홈으로
-            </Button>
-          </ErrorPage>
-        )}
-
-      {!isLoading && !error && video && (
-        <div className="h-[calc(100dvh-6.5rem)]">
+      <div className="h-[calc(100dvh-6.5rem)]">
           <ResizablePanelGroup
             // 넓은 화면은 좌우, 좁은 화면은 위아래로 분할. 경계는 드래그로 조절되고
             // 바뀐 비율은 handleLayoutChanged 가 localStorage 에 저장한다.
@@ -229,7 +257,6 @@ export default function VideoDetailPage() {
             </ResizablePanel>
           </ResizablePanelGroup>
         </div>
-      )}
     </section>
   );
 }

@@ -1,5 +1,4 @@
 import { render, screen } from "@testing-library/react";
-import { SearchX } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
 import { ErrorPage } from "@/components/error-page";
@@ -40,14 +39,8 @@ describe("ErrorPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("기본 아이콘은 AlertCircle(circle-alert) 이다", () => {
+  it("마스코트 일러스트(svg)를 렌더한다", () => {
     const { container } = render(<ErrorPage title="제목" />);
-    expect(container.querySelector(".lucide-circle-alert")).not.toBeNull();
-  });
-
-  it("icon 을 주입하면 그 아이콘을 렌더한다", () => {
-    const { container } = render(<ErrorPage icon={SearchX} title="제목" />);
-    expect(container.querySelector(".lucide-search-x")).not.toBeNull();
-    expect(container.querySelector(".lucide-circle-alert")).toBeNull();
+    expect(container.querySelector("svg")).not.toBeNull();
   });
 });
