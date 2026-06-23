@@ -40,7 +40,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: { success: vi.fn(() => "toast-id"), dismiss: vi.fn() },
+  toast: { custom: vi.fn(() => "toast-id"), dismiss: vi.fn() },
 }));
 
 type Captured = { handlers: JobStreamHandlers; signal?: AbortSignal };
@@ -174,7 +174,7 @@ describe("JobWatcherProvider", () => {
         ?.handlers.onCompleted({ job_id: "job-1", indexed_at: null }),
     );
 
-    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.custom).toHaveBeenCalledTimes(1);
   });
 
   it("completed + 그 영상 상세를 보고 있으면 토스트 생략(무효화는 그대로)", () => {
@@ -191,7 +191,7 @@ describe("JobWatcherProvider", () => {
         ?.handlers.onCompleted({ job_id: "job-1", indexed_at: null }),
     );
 
-    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.custom).not.toHaveBeenCalled();
     // 부수효과는 화면과 무관하게 동작.
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: LIBRARY_QUERY_KEY });
     expect(result.current.justCompletedIds.has("v1")).toBe(true);
@@ -209,14 +209,35 @@ describe("JobWatcherProvider", () => {
         ?.handlers.onCompleted({ job_id: "job-1", indexed_at: null }),
     );
 
-    // toast.success 에 넘긴 클릭 가능한 콘텐츠를 렌더해 클릭.
-    const content = (toast.success as ReturnType<typeof vi.fn>).mock
-      .calls[0][0] as ReactNode;
-    const { getByRole } = render(<>{content}</>);
-    fireEvent.click(getByRole("button"));
+    // toast.custom 의 (id)=>JSX 렌더 콜백을 그 토스트 id 로 렌더해 보기 버튼 클릭.
+    const render0 = (toast.custom as ReturnType<typeof vi.fn>).mock
+      .calls[0][0] as (id: string) => ReactNode;
+    const { getByRole } = render(<>{render0("toast-id")}</>);
+    fireEvent.click(getByRole("button", { name: /노트가 준비됐어요/ }));
 
     expect(pushMock).toHaveBeenCalledWith("/videos/v1");
     expect(toast.dismiss).toHaveBeenCalledWith("toast-id");
+  });
+
+  it("완료 토스트 X(닫기) 클릭 → 닫기만, 이동 없음", () => {
+    currentPathname = "/";
+    currentItems = [makeItem({ video_id: "v1", job_id: "job-1" })];
+    const captured = mockOpenStreams();
+    renderWatcher(makeClient());
+
+    act(() =>
+      captured
+        .get("job-1")
+        ?.handlers.onCompleted({ job_id: "job-1", indexed_at: null }),
+    );
+
+    const render0 = (toast.custom as ReturnType<typeof vi.fn>).mock
+      .calls[0][0] as (id: string) => ReactNode;
+    const { getByRole } = render(<>{render0("toast-id")}</>);
+    fireEvent.click(getByRole("button", { name: "닫기" }));
+
+    expect(toast.dismiss).toHaveBeenCalledWith("toast-id");
+    expect(pushMock).not.toHaveBeenCalled();
   });
 
   it("실패(error) 수신 시엔 토스트 없음", () => {
@@ -233,7 +254,7 @@ describe("JobWatcherProvider", () => {
       }),
     );
 
-    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.custom).not.toHaveBeenCalled();
   });
 
   it("완료 후 목록이 stale(여전히 indexing) 이어도 같은 job 재구독 안 함", () => {

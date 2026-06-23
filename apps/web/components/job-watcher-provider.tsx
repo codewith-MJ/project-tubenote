@@ -3,8 +3,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 
+import { showReadyToast } from "@/components/status-toast";
 import { streamJobProgress } from "@/lib/api/job-stream";
 import { useLibraryContext } from "@/lib/hooks/library-context";
 import { LIBRARY_QUERY_KEY } from "@/lib/hooks/use-library";
@@ -112,23 +112,11 @@ export function JobWatcherProvider({ children }: { children: React.ReactNode }) 
     };
 
     const notifyCompleted = (videoId: string): void => {
-      const id = toast.success(
-        <button
-          type="button"
-          onClick={() => {
-            router.push(`/videos/${videoId}`);
-            toast.dismiss(id);
-          }}
-          className="flex w-full flex-col gap-1 text-left"
-        >
-          <p className="text-sm font-semibold leading-tight">
-            노트가 준비됐어요
-          </p>
-          <p className="text-muted-foreground text-xs leading-relaxed">
-            영상 내용을 지금 바로 물어볼 수 있어요.
-          </p>
-        </button>,
-      );
+      showReadyToast({
+        title: "노트가 준비됐어요",
+        description: "영상 내용을 지금 바로 물어볼 수 있어요.",
+        onView: () => router.push(`/videos/${videoId}`),
+      });
     };
 
     // 우리 abort 도 터미널 이벤트도 아닌 종료(연결 끊김). 토스트 없이 목록만
