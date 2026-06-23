@@ -1,7 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 import { streamJobProgress } from "@/lib/api/job-stream";
 import { useLibraryContext } from "@/lib/hooks/library-context";
@@ -20,6 +22,12 @@ type JobWatcherValue = {
 
 const JobWatcherContext = createContext<JobWatcherValue | null>(null);
 
+// 현재 경로가 영상 상세(`/videos/{id}`)면 그 video_id, 아니면 null. (app-sidebar 와 동일 패턴)
+function currentPathVideoId(pathname: string | null): string | null {
+  if (pathname === null || !pathname.startsWith("/videos/")) return null;
+  return pathname.split("/")[2] ?? null;
+}
+
 type Subscription = { controller: AbortController; jobId: string };
 
 // 진행 중 항목을 앱 전역에서 구독해, 완료/실패 순간 어느 화면에 있든 목록 캐시를
@@ -31,6 +39,16 @@ export function JobWatcherProvider({ children }: { children: React.ReactNode }) 
   const accessToken = session?.access_token ?? null;
   const { items } = useLibraryContext();
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const pathname = usePathname();
+  // 완료 콜백은 deps 가 [items, accessToken, queryClient, router] 인 effect 안의 클로저라,
+  // 화면만 이동(pathname 변경)했을 때는 재실행되지 않는다. 그래서 pathname 은 그 deps 에서
+  // 빼고 별도 effect 로 ref 에 동기화해 두었다가, 완료 시점에 최신 경로를 읽어 "지금 보고
+  // 있는 영상이면 토스트 생략"을 정확히 판정한다.
+  const pathnameRef = useRef<string | null>(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
 
   const [justCompletedIds, setJustCompletedIds] = useState<Set<string>>(
     () => new Set(),
@@ -54,6 +72,9 @@ export function JobWatcherProvider({ children }: { children: React.ReactNode }) 
       for (const sub of subs.values()) sub.controller.abort();
       subs.clear();
       terminalJobsRef.current.clear();
+      // 인증(외부 시스템)이 사라진 데 맞춰 세션 상태를 비우는 정당한 동기화라 effect 안의
+      // setState 가 맞다. 이미 비어 있으면 같은 참조를 돌려 재렌더도 막는다.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setJustCompletedIds((prev) => (prev.size === 0 ? prev : new Set()));
       return;
     }
@@ -81,8 +102,33 @@ export function JobWatcherProvider({ children }: { children: React.ReactNode }) 
           next.add(videoId);
           return next;
         });
+        // 지금 그 영상 상세를 보고 있으면 토스트 생략 — 상세 페이지가 자체 "준비 완료"
+        // 칩을 띄우므로 중복. 현재 경로는 ref 로 최신값을 읽는다(위 동기화 참고).
+        if (currentPathVideoId(pathnameRef.current) !== videoId) {
+          notifyCompleted(videoId);
+        }
       }
       // 실패는 토스트도 배지도 없음 — 무효화로 사이드바 status 가 failed 로 바뀌는 것까지만.
+    };
+
+    const notifyCompleted = (videoId: string): void => {
+      const id = toast.success(
+        <button
+          type="button"
+          onClick={() => {
+            router.push(`/videos/${videoId}`);
+            toast.dismiss(id);
+          }}
+          className="flex w-full flex-col gap-1 text-left"
+        >
+          <p className="text-sm font-semibold leading-tight">
+            노트가 준비됐어요
+          </p>
+          <p className="text-muted-foreground text-xs leading-relaxed">
+            영상 내용을 지금 바로 물어볼 수 있어요.
+          </p>
+        </button>,
+      );
     };
 
     // 우리 abort 도 터미널 이벤트도 아닌 종료(연결 끊김). 토스트 없이 목록만
@@ -147,7 +193,7 @@ export function JobWatcherProvider({ children }: { children: React.ReactNode }) 
       if (terminalJobsRef.current.has(jobId)) continue; // 이미 끝난 job 재구독 방지
       subscribe(item.video_id, jobId);
     }
-  }, [items, accessToken, queryClient]);
+  }, [items, accessToken, queryClient, router]);
 
   // 언마운트 시에만 전체 구독 정리.
   useEffect(() => {

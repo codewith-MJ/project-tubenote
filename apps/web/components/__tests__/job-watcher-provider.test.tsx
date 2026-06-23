@@ -1,7 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  waitFor,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 
 import {
   JobWatcherProvider,
@@ -22,6 +29,18 @@ vi.mock("@/lib/hooks/use-session", () => ({
 let currentItems: LibraryItem[] = [];
 vi.mock("@/lib/hooks/library-context", () => ({
   useLibraryContext: () => ({ items: currentItems }),
+}));
+
+// 현재 경로도 가변 변수로 주입해, 시나리오별로 "보고 있는 영상"을 흉내낸다.
+let currentPathname = "/";
+const pushMock = vi.fn();
+vi.mock("next/navigation", () => ({
+  usePathname: () => currentPathname,
+  useRouter: () => ({ push: pushMock }),
+}));
+
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(() => "toast-id"), dismiss: vi.fn() },
 }));
 
 type Captured = { handlers: JobStreamHandlers; signal?: AbortSignal };
@@ -67,6 +86,7 @@ function makeClient(): QueryClient {
 
 beforeEach(() => {
   currentItems = [];
+  currentPathname = "/";
   useSessionMock.mockReturnValue({
     session: { access_token: "tok", user: { id: "user-a" } },
     user: { id: "user-a" },
@@ -140,6 +160,80 @@ describe("JobWatcherProvider", () => {
       queryKey: videoDetailQueryKey("v1"),
     });
     expect(result.current.justCompletedIds.has("v1")).toBe(true);
+  });
+
+  it("completed + 다른 화면에 있으면 완료 토스트 호출", () => {
+    currentPathname = "/"; // 홈
+    currentItems = [makeItem({ video_id: "v1", job_id: "job-1" })];
+    const captured = mockOpenStreams();
+    renderWatcher(makeClient());
+
+    act(() =>
+      captured
+        .get("job-1")
+        ?.handlers.onCompleted({ job_id: "job-1", indexed_at: null }),
+    );
+
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it("completed + 그 영상 상세를 보고 있으면 토스트 생략(무효화는 그대로)", () => {
+    currentPathname = "/videos/v1";
+    currentItems = [makeItem({ video_id: "v1", job_id: "job-1" })];
+    const captured = mockOpenStreams();
+    const client = makeClient();
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderWatcher(client);
+
+    act(() =>
+      captured
+        .get("job-1")
+        ?.handlers.onCompleted({ job_id: "job-1", indexed_at: null }),
+    );
+
+    expect(toast.success).not.toHaveBeenCalled();
+    // 부수효과는 화면과 무관하게 동작.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: LIBRARY_QUERY_KEY });
+    expect(result.current.justCompletedIds.has("v1")).toBe(true);
+  });
+
+  it("완료 토스트 클릭 → 해당 상세로 이동 + 토스트 닫기", () => {
+    currentPathname = "/";
+    currentItems = [makeItem({ video_id: "v1", job_id: "job-1" })];
+    const captured = mockOpenStreams();
+    renderWatcher(makeClient());
+
+    act(() =>
+      captured
+        .get("job-1")
+        ?.handlers.onCompleted({ job_id: "job-1", indexed_at: null }),
+    );
+
+    // toast.success 에 넘긴 클릭 가능한 콘텐츠를 렌더해 클릭.
+    const content = (toast.success as ReturnType<typeof vi.fn>).mock
+      .calls[0][0] as ReactNode;
+    const { getByRole } = render(<>{content}</>);
+    fireEvent.click(getByRole("button"));
+
+    expect(pushMock).toHaveBeenCalledWith("/videos/v1");
+    expect(toast.dismiss).toHaveBeenCalledWith("toast-id");
+  });
+
+  it("실패(error) 수신 시엔 토스트 없음", () => {
+    currentPathname = "/";
+    currentItems = [makeItem({ video_id: "v1", job_id: "job-1" })];
+    const captured = mockOpenStreams();
+    renderWatcher(makeClient());
+
+    act(() =>
+      captured.get("job-1")?.handlers.onError({
+        error_code: "no_transcript",
+        message: "RAW",
+        retryable: false,
+      }),
+    );
+
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("완료 후 목록이 stale(여전히 indexing) 이어도 같은 job 재구독 안 함", () => {
