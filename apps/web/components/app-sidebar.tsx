@@ -97,7 +97,9 @@ function SidebarContent({
       <header className="border-sidebar-border flex items-center justify-between border-b px-4 py-3">
         <h2 className="text-sm font-semibold">내 튜브노트</h2>
         {!isLoading && !hasError && (
-          <span className="text-muted-foreground text-xs">{items.length}</span>
+          <span className="text-muted-foreground bg-accent rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums">
+            {items.length}
+          </span>
         )}
       </header>
       <div className="p-2">
@@ -105,10 +107,10 @@ function SidebarContent({
           href="/"
           className={cn(
             buttonVariants({ variant: "outline" }),
-            "border-muted-foreground/40 text-foreground hover:border-primary hover:text-primary hover:bg-primary/5 h-10 w-full",
+            "border-muted-foreground/30 text-foreground hover:border-brand-red hover:text-brand-red hover:bg-brand-red/5 h-10 w-full font-medium",
           )}
         >
-          <Plus aria-hidden="true" />
+          <Plus className="text-brand-red" aria-hidden="true" />
           새 노트 만들기
         </Link>
       </div>

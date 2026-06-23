@@ -18,6 +18,12 @@ type SidebarItemProps = {
   justCompleted?: boolean;
 };
 
+// 선택 항목 강조: 흰 카드(bg-background) + 미세 그림자 + 왼쪽 브랜드 레드 탭. 사이드바 배경
+// 위로 살짝 떠 보인다. 카드 테두리(1px)와 레드 좌측 바(3px) 만큼 base 의 pl-3(12px) 를
+// pl-[10px] 로 줄여 텍스트 좌측 정렬을 유지한다.
+const SELECTION_CLASS =
+  "bg-background text-sidebar-accent-foreground font-semibold border border-sidebar-border border-l-[3px] border-l-brand-red shadow-sm pl-[10px]";
+
 export function SidebarItem({
   item,
   isSelected,
@@ -34,12 +40,12 @@ export function SidebarItem({
         aria-current={isSelected ? "page" : undefined}
         className={cn(
           "relative block rounded-md py-2 pr-9 pl-3 text-sm transition-colors",
-          "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-          isSelected &&
-            "bg-sidebar-accent text-sidebar-accent-foreground border-l-2 border-primary pl-[10px]",
+          !isSelected &&
+            "hover:bg-foreground/[0.07] hover:text-sidebar-accent-foreground",
+          isSelected && SELECTION_CLASS,
         )}
       >
-        <p className="line-clamp-2 leading-snug">{item.title}</p>
+        <p className="line-clamp-2 leading-normal">{item.title}</p>
         <StatusBadge status={item.status} justCompleted={justCompleted} />
       </Link>
 
@@ -79,7 +85,7 @@ function StatusBadge({
     return (
       <Badge
         variant="outline"
-        className="mt-1 gap-1 border-amber-300 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-400"
+        className="mt-2 gap-1 border-amber-300 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-700/40 dark:bg-amber-950/40 dark:text-amber-400"
       >
         <Loader2 className="size-2.5 animate-spin" aria-hidden="true" />
         준비 중
@@ -89,7 +95,7 @@ function StatusBadge({
 
   if (status === "failed") {
     return (
-      <Badge variant="destructive" className="mt-1 gap-1 text-[10px]">
+      <Badge variant="destructive" className="mt-2 gap-1 text-[10px]">
         <AlertCircle className="size-2.5" aria-hidden="true" />
         실패
       </Badge>
@@ -100,7 +106,7 @@ function StatusBadge({
     return (
       <Badge
         variant="outline"
-        className="mt-1 gap-1 border-green-300 bg-green-50 text-[10px] text-green-700 dark:border-green-700/40 dark:bg-green-950/40 dark:text-green-400"
+        className="mt-2 gap-1 border-green-300 bg-green-50 text-[10px] text-green-700 dark:border-green-700/40 dark:bg-green-950/40 dark:text-green-400"
       >
         <CheckCircle2 className="size-2.5" aria-hidden="true" />
         준비 완료
