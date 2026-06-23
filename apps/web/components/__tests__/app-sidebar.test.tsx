@@ -42,6 +42,12 @@ vi.mock("@/lib/hooks/use-sidebar-state", () => ({
   useSidebarState: () => useSidebarStateMock(),
 }));
 
+// 배지 표시 로직 자체는 sidebar-item.test 가 검증하므로, 여기선 빈 집합으로 두어
+// AppSidebar 가 useJobWatcher 를 호출해도 기존 케이스가 깨지지 않게만 한다.
+vi.mock("@/components/job-watcher-provider", () => ({
+  useJobWatcher: () => ({ justCompletedIds: new Set<string>() }),
+}));
+
 function setLib(
   items: LibraryItem[],
   isLoading: boolean,

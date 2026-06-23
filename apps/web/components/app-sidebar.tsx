@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 
+import { useJobWatcher } from "@/components/job-watcher-provider";
 import { SidebarItem } from "@/components/sidebar-item";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryItem } from "@/lib/api/videos";
@@ -14,6 +15,7 @@ const SIDEBAR_WIDTH_PX = 256;
 export function AppSidebar() {
   const { isOpen, isMobile, close } = useSidebarState();
   const { items, isLoading, error } = useLibraryContext();
+  const { justCompletedIds } = useJobWatcher();
   const pathname = usePathname();
 
   const selectedVideoId = pathname?.startsWith("/videos/")
@@ -44,6 +46,7 @@ export function AppSidebar() {
             isLoading={isLoading}
             hasError={Boolean(error)}
             selectedVideoId={selectedVideoId}
+            justCompletedIds={justCompletedIds}
           />
         </aside>
       </>
@@ -64,6 +67,7 @@ export function AppSidebar() {
           isLoading={isLoading}
           hasError={Boolean(error)}
           selectedVideoId={selectedVideoId}
+          justCompletedIds={justCompletedIds}
         />
       )}
     </aside>
@@ -75,6 +79,7 @@ type SidebarContentProps = {
   isLoading: boolean;
   hasError: boolean;
   selectedVideoId: string | undefined;
+  justCompletedIds: Set<string>;
 };
 
 function SidebarContent({
@@ -82,6 +87,7 @@ function SidebarContent({
   isLoading,
   hasError,
   selectedVideoId,
+  justCompletedIds,
 }: SidebarContentProps) {
   return (
     <div className="flex h-full w-64 flex-col">
@@ -116,6 +122,7 @@ function SidebarContent({
                 <SidebarItem
                   item={item}
                   isSelected={selectedVideoId === item.video_id}
+                  justCompleted={justCompletedIds.has(item.video_id)}
                 />
               </li>
             ))}
