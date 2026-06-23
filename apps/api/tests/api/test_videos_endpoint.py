@@ -391,9 +391,37 @@ def test_list_library_returns_caller_items_only(
             "indexed_at": "2026-05-28T10:05:00Z",
             "added_at": "2026-05-28T10:00:00Z",
             "status": "ready",
+            "job_id": None,
         }
     ]
     assert library.calls == ["u1"]  # JWT sub 가 store 로 전달됨
+
+
+def test_list_library_exposes_job_id_for_indexing_item(
+    token_factory: Callable[..., str],
+) -> None:
+    """진행 중 항목의 job_id 가 응답에 실린다(프론트 전역 SSE 구독 대상)."""
+    added = datetime(2026, 5, 28, 10, 0, tzinfo=UTC)
+    library = FakeLibraryStore(
+        {
+            "u1": [
+                LibraryItem(
+                    video_id="dQw4w9WgXcQ",
+                    title="제목",
+                    indexed_at=None,
+                    added_at=added,
+                    status="indexing",
+                    job_id="job-42",
+                )
+            ]
+        }
+    )
+    client = _build_get_client(library)
+
+    res = client.get("/videos", headers=_auth(token_factory(sub="u1")))
+
+    assert res.status_code == 200
+    assert res.json()[0]["job_id"] == "job-42"
 
 
 def test_list_library_returns_empty_array_for_user_without_videos(

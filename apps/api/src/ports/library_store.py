@@ -19,6 +19,8 @@ class LibraryItem:
     indexed_at: datetime | None  # 아직 인덱싱 미완료(pending|running) 영상도 라이브러리엔 보임
     added_at: datetime
     status: LibraryStatus  # indexed_at + 최신 job 으로 도출(실패↔진행중 구분)
+    # 최신 job 의 id(job 없으면 None). 프론트 전역 SSE 구독은 status="indexing" 일 때만 사용한다.
+    job_id: str | None = None
 
 
 class LibraryStore(Protocol):

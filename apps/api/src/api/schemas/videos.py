@@ -26,6 +26,8 @@ class LibraryItemResponse(BaseModel):
     indexed_at: datetime | None  # 미인덱싱 영상도 라이브러리에 보임
     added_at: datetime
     status: LibraryStatus  # indexed_at + 최신 job 으로 도출(실패↔진행중 구분)
+    # 최신 job id. 진행 중 항목의 전역 SSE 구독에 쓰인다(job 없으면 null)
+    job_id: str | None = None
 
 
 class ChapterResponse(BaseModel):

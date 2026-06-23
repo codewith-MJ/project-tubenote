@@ -204,6 +204,34 @@ def test_library_list_status_failed_when_latest_job_failed(
     assert items[0].status == "failed"
 
 
+def test_library_list_exposes_latest_job_id_when_job_exists(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """진행 중 항목은 최신 job 의 id 를 함께 노출한다(프론트 전역 SSE 구독에 사용)."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    job = PostgresJobStore(db_engine).create(user_id, VIDEO_ID, TOTAL_STAGES)
+    library = PostgresLibraryStore(db_engine)
+    library.add(user_id, VIDEO_ID)
+
+    items = library.list_for_user(user_id)
+
+    assert items[0].job_id == job.job_id
+
+
+def test_library_list_job_id_none_when_no_job(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    library = PostgresLibraryStore(db_engine)
+    library.add(user_id, VIDEO_ID)
+
+    items = library.list_for_user(user_id)
+
+    assert items[0].job_id is None
+
+
 def test_library_list_status_reflects_only_latest_job(
     db_engine: Engine, make_user: Callable[[], str]
 ) -> None:

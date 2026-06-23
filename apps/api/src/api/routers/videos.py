@@ -140,6 +140,7 @@ def list_library(
             indexed_at=item.indexed_at,
             added_at=item.added_at,
             status=item.status,
+            job_id=item.job_id,
         )
         for item in items
     ]

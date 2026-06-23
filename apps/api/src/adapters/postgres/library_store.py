@@ -69,11 +69,11 @@ class PostgresLibraryStore:
             rows = conn.execute(
                 text(
                     "select v.video_id, v.title, v.indexed_at, uv.added_at, "
-                    "       j.status as latest_job_status "
+                    "       j.status as latest_job_status, j.job_id as latest_job_id "
                     "from users_videos uv "
                     "join videos v on v.video_id = uv.video_id "
                     "left join lateral ("
-                    "    select status from indexing_jobs ij "
+                    "    select status, job_id from indexing_jobs ij "
                     "    where ij.video_id = v.video_id "
                     "    order by ij.created_at desc limit 1"
                     ") j on true "
@@ -89,6 +89,8 @@ class PostgresLibraryStore:
                 indexed_at=row.indexed_at,
                 added_at=row.added_at,
                 status=_derive_status(row.indexed_at, row.latest_job_status),
+                # DB uuid → 포트 계약(str). job 없으면 None.
+                job_id=str(row.latest_job_id) if row.latest_job_id is not None else None,
             )
             for row in rows
         ]
