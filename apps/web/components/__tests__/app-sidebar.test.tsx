@@ -77,6 +77,19 @@ afterEach(() => {
 });
 
 describe("AppSidebar", () => {
+  it("헤더에 새 노트 버튼(홈 링크) 노출", () => {
+    setLib([], false);
+    render(<AppSidebar />);
+    const link = screen.getByRole("link", { name: "새 노트 만들기" });
+    expect(link).toHaveAttribute("href", "/");
+  });
+
+  it("로딩 중이어도 새 노트 버튼은 노출", () => {
+    setLib([], true);
+    render(<AppSidebar />);
+    expect(screen.getByRole("link", { name: "새 노트 만들기" })).toBeInTheDocument();
+  });
+
   it("로딩 중이면 스켈레톤 노출", () => {
     setLib([], true);
     render(<AppSidebar />);

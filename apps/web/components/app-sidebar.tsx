@@ -1,9 +1,12 @@
 "use client";
 
+import { Plus } from "lucide-react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useJobWatcher } from "@/components/job-watcher-provider";
 import { SidebarItem } from "@/components/sidebar-item";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryItem } from "@/lib/api/videos";
 import { useLibraryContext } from "@/lib/hooks/library-context";
@@ -97,6 +100,18 @@ function SidebarContent({
           <span className="text-muted-foreground text-xs">{items.length}</span>
         )}
       </header>
+      <div className="p-2">
+        <Link
+          href="/"
+          className={cn(
+            buttonVariants({ variant: "outline" }),
+            "border-muted-foreground/40 text-foreground hover:border-primary hover:text-primary hover:bg-primary/5 h-10 w-full",
+          )}
+        >
+          <Plus aria-hidden="true" />
+          새 노트 만들기
+        </Link>
+      </div>
       <div className="flex-1 overflow-y-auto p-2">
         {isLoading && (
           <div className="space-y-2" aria-label="로딩 중">
