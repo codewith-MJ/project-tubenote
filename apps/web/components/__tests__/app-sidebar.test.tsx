@@ -92,6 +92,7 @@ describe("AppSidebar", () => {
           indexed_at: null,
           added_at: "2026-05-28",
           status: "indexing",
+          job_id: null,
         },
         {
           video_id: "b",
@@ -99,6 +100,7 @@ describe("AppSidebar", () => {
           indexed_at: "2026-05-28",
           added_at: "2026-05-28",
           status: "ready",
+          job_id: null,
         },
       ],
       false,
@@ -125,6 +127,7 @@ describe("AppSidebar", () => {
           indexed_at: "2026-05-28",
           added_at: "2026-05-28",
           status: "ready",
+          job_id: null,
         },
         {
           video_id: "b",
@@ -132,6 +135,7 @@ describe("AppSidebar", () => {
           indexed_at: "2026-05-28",
           added_at: "2026-05-28",
           status: "ready",
+          job_id: null,
         },
       ],
       false,

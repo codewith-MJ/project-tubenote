@@ -31,6 +31,7 @@ const sample: videosApi.LibraryItem[] = [
     indexed_at: null,
     added_at: "2026-06-05",
     status: "indexing",
+    job_id: null,
   },
 ];
 
@@ -104,6 +105,7 @@ describe("useLibrary", () => {
         indexed_at: null,
         added_at: "2026-06-06",
         status: "indexing",
+        job_id: null,
       },
     ];
     const spy = vi

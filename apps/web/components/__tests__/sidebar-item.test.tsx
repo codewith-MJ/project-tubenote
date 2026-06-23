@@ -34,6 +34,7 @@ function makeItem(overrides: Partial<LibraryItem> = {}): LibraryItem {
     indexed_at: "2026-05-28T00:00:00Z",
     added_at: "2026-05-28T00:00:00Z",
     status: "ready",
+    job_id: null,
     ...overrides,
   };
 }
