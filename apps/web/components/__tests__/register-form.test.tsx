@@ -10,19 +10,25 @@ const {
   refetchMock,
   useSessionMock,
   routerReplaceMock,
+  routerPushMock,
   signOutMock,
   toastSuccessMock,
   toastInfoMock,
   toastErrorMock,
+  toastDismissMock,
+  toastCustomMock,
 } = vi.hoisted(() => ({
   registerVideoMock: vi.fn(),
   refetchMock: vi.fn(),
   useSessionMock: vi.fn(),
   routerReplaceMock: vi.fn(),
+  routerPushMock: vi.fn(),
   signOutMock: vi.fn(),
   toastSuccessMock: vi.fn(),
   toastInfoMock: vi.fn(),
   toastErrorMock: vi.fn(),
+  toastDismissMock: vi.fn(),
+  toastCustomMock: vi.fn(),
 }));
 
 vi.mock("@/lib/api/videos", () => ({
@@ -47,7 +53,7 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: routerReplaceMock }),
+  useRouter: () => ({ replace: routerReplaceMock, push: routerPushMock }),
 }));
 
 vi.mock("sonner", () => ({
@@ -55,6 +61,8 @@ vi.mock("sonner", () => ({
     success: toastSuccessMock,
     info: toastInfoMock,
     error: toastErrorMock,
+    dismiss: toastDismissMock,
+    custom: toastCustomMock,
   },
 }));
 
@@ -87,18 +95,16 @@ describe("RegisterForm", () => {
     await user.click(screen.getByRole("button", { name: "노트 만들기" }));
 
     await waitFor(() => {
-      expect(toastSuccessMock).toHaveBeenCalledTimes(1);
+      expect(toastCustomMock).toHaveBeenCalledTimes(1);
     });
-    const [body, options] = toastSuccessMock.mock.calls[0] as [
-      React.ReactElement,
-      { duration?: number } | undefined,
-    ];
-    const { container } = render(body);
+    const render0 = toastCustomMock.mock.calls[0][0] as (
+      id: string,
+    ) => React.ReactElement;
+    const { container } = render(render0("tid"));
     expect(within(container).getByText("영상을 분석하고 있어요")).toBeInTheDocument();
     expect(
       within(container).getByText("노트가 준비되면 사용 가능해요."),
     ).toBeInTheDocument();
-    expect(options?.duration).not.toBe(Infinity);
     expect(refetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("유튜브 URL")).toHaveValue("");
   });
@@ -112,22 +118,20 @@ describe("RegisterForm", () => {
     await user.click(screen.getByRole("button", { name: "노트 만들기" }));
 
     await waitFor(() => {
-      expect(toastSuccessMock).toHaveBeenCalledTimes(1);
+      expect(toastCustomMock).toHaveBeenCalledTimes(1);
     });
-    const [body, options] = toastSuccessMock.mock.calls[0] as [
-      React.ReactElement,
-      { duration?: number } | undefined,
-    ];
-    const { container } = render(body);
+    const render0 = toastCustomMock.mock.calls[0][0] as (
+      id: string,
+    ) => React.ReactElement;
+    const { container } = render(render0("tid"));
     expect(within(container).getByText("영상을 분석하고 있어요")).toBeInTheDocument();
-    expect(options?.duration).not.toBe(Infinity);
     expect(refetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("200 + newly_added=true → '노트가 바로 준비됐어요' success 토스트 + refetch", async () => {
+  it("200 + newly_added=true → '노트가 바로 준비됐어요' 클릭 토스트 + 클릭 시 상세 이동", async () => {
     registerVideoMock.mockResolvedValue({
       status: 200,
-      body: { newly_added: true },
+      body: { newly_added: true, video_id: "vid-1" },
     });
     const user = userEvent.setup();
     render(<RegisterForm />);
@@ -136,21 +140,30 @@ describe("RegisterForm", () => {
     await user.click(screen.getByRole("button", { name: "노트 만들기" }));
 
     await waitFor(() => {
-      expect(toastSuccessMock).toHaveBeenCalledWith(
-        "노트가 바로 준비됐어요",
-        expect.objectContaining({
-          description: "영상 내용을 지금 바로 물어볼 수 있어요.",
-        }),
-      );
+      expect(toastCustomMock).toHaveBeenCalledTimes(1);
     });
-    expect(toastInfoMock).not.toHaveBeenCalled();
     expect(refetchMock).toHaveBeenCalledTimes(1);
+
+    // toast.custom 은 (id)=>JSX 렌더 콜백을 받는다. 그 콜백을 렌더해 클릭하면 상세로 이동.
+    const render0 = toastCustomMock.mock.calls[0][0] as (
+      id: string,
+    ) => React.ReactElement;
+    const { container } = render(render0("tid"));
+    expect(
+      within(container).getByText("노트가 바로 준비됐어요"),
+    ).toBeInTheDocument();
+    // 토스트엔 보기(이동)·닫기(X) 두 버튼이 있다. 본문(보기) 버튼을 클릭하면 상세로 이동.
+    await user.click(
+      within(container).getByRole("button", { name: /노트가 바로 준비됐어요/ }),
+    );
+    expect(routerPushMock).toHaveBeenCalledWith("/videos/vid-1");
+    expect(toastDismissMock).toHaveBeenCalledWith("tid");
   });
 
-  it("200 + newly_added=false → '이미 노트에 있는 영상이에요' info 토스트 + refetch", async () => {
+  it("200 + newly_added=false → '이미 노트에 있는 영상이에요' 클릭 토스트 + 클릭 시 상세 이동", async () => {
     registerVideoMock.mockResolvedValue({
       status: 200,
-      body: { newly_added: false },
+      body: { newly_added: false, video_id: "vid-2" },
     });
     const user = userEvent.setup();
     render(<RegisterForm />);
@@ -159,15 +172,23 @@ describe("RegisterForm", () => {
     await user.click(screen.getByRole("button", { name: "노트 만들기" }));
 
     await waitFor(() => {
-      expect(toastInfoMock).toHaveBeenCalledWith(
-        "이미 노트에 있는 영상이에요",
-        expect.objectContaining({
-          description: "노트에서 바로 이어서 질문할 수 있어요.",
-        }),
-      );
+      expect(toastCustomMock).toHaveBeenCalledTimes(1);
     });
-    expect(toastSuccessMock).not.toHaveBeenCalled();
     expect(refetchMock).toHaveBeenCalledTimes(1);
+
+    const render0 = toastCustomMock.mock.calls[0][0] as (
+      id: string,
+    ) => React.ReactElement;
+    const { container } = render(render0("tid"));
+    expect(
+      within(container).getByText("이미 노트에 있는 영상이에요"),
+    ).toBeInTheDocument();
+    await user.click(
+      within(container).getByRole("button", {
+        name: /이미 노트에 있는 영상이에요/,
+      }),
+    );
+    expect(routerPushMock).toHaveBeenCalledWith("/videos/vid-2");
   });
 
   it("400 invalid_url → 인라인 에러 노출 + URL 유지 + refetch 미호출", async () => {

@@ -3,8 +3,8 @@
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 
+import { showProgressToast, showReadyToast } from "@/components/status-toast";
 import { Button } from "@/components/ui/button";
 import { mapApiError } from "@/lib/api/error-messages";
 import { registerVideo } from "@/lib/api/videos";
@@ -37,24 +37,22 @@ export function RegisterForm() {
     try {
       const result = await registerVideo(token, url);
       if (result.status === 200 && result.body.newly_added) {
-        toast.success("노트가 바로 준비됐어요", {
+        showReadyToast({
+          title: "노트가 바로 준비됐어요",
           description: "영상 내용을 지금 바로 물어볼 수 있어요.",
+          onView: () => router.push(`/videos/${result.body.video_id}`),
         });
       } else if (result.status === 200) {
-        toast.info("이미 노트에 있는 영상이에요", {
+        showReadyToast({
+          title: "이미 노트에 있는 영상이에요",
           description: "노트에서 바로 이어서 질문할 수 있어요.",
+          onView: () => router.push(`/videos/${result.body.video_id}`),
         });
       } else {
-        toast.success(
-          <div className="flex flex-col gap-1">
-            <p className="text-sm font-semibold leading-tight">
-              영상을 분석하고 있어요
-            </p>
-            <p className="text-muted-foreground text-xs leading-relaxed">
-              노트가 준비되면 사용 가능해요.
-            </p>
-          </div>,
-        );
+        showProgressToast({
+          title: "영상을 분석하고 있어요",
+          description: "노트가 준비되면 사용 가능해요.",
+        });
       }
       setUrl("");
       await refetch();

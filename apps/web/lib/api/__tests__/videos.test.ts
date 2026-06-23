@@ -150,6 +150,7 @@ describe("listLibrary", () => {
         indexed_at: null,
         added_at: "2026-05-28T00:00:00Z",
         status: "indexing",
+        job_id: "job-v1",
       },
       {
         video_id: "v2",
@@ -157,6 +158,7 @@ describe("listLibrary", () => {
         indexed_at: "2026-05-27T10:00:00Z",
         added_at: "2026-05-27T09:00:00Z",
         status: "ready",
+        job_id: null,
       },
     ];
     const fetchSpy = vi

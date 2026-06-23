@@ -42,6 +42,12 @@ vi.mock("@/lib/hooks/use-sidebar-state", () => ({
   useSidebarState: () => useSidebarStateMock(),
 }));
 
+// 배지 표시 로직 자체는 sidebar-item.test 가 검증하므로, 여기선 빈 집합으로 두어
+// AppSidebar 가 useJobWatcher 를 호출해도 기존 케이스가 깨지지 않게만 한다.
+vi.mock("@/components/job-watcher-provider", () => ({
+  useJobWatcher: () => ({ justCompletedIds: new Set<string>() }),
+}));
+
 function setLib(
   items: LibraryItem[],
   isLoading: boolean,
@@ -71,6 +77,19 @@ afterEach(() => {
 });
 
 describe("AppSidebar", () => {
+  it("헤더에 새 노트 버튼(홈 링크) 노출", () => {
+    setLib([], false);
+    render(<AppSidebar />);
+    const link = screen.getByRole("link", { name: "새 노트 만들기" });
+    expect(link).toHaveAttribute("href", "/");
+  });
+
+  it("로딩 중이어도 새 노트 버튼은 노출", () => {
+    setLib([], true);
+    render(<AppSidebar />);
+    expect(screen.getByRole("link", { name: "새 노트 만들기" })).toBeInTheDocument();
+  });
+
   it("로딩 중이면 스켈레톤 노출", () => {
     setLib([], true);
     render(<AppSidebar />);
@@ -92,6 +111,7 @@ describe("AppSidebar", () => {
           indexed_at: null,
           added_at: "2026-05-28",
           status: "indexing",
+          job_id: null,
         },
         {
           video_id: "b",
@@ -99,6 +119,7 @@ describe("AppSidebar", () => {
           indexed_at: "2026-05-28",
           added_at: "2026-05-28",
           status: "ready",
+          job_id: null,
         },
       ],
       false,
@@ -125,6 +146,7 @@ describe("AppSidebar", () => {
           indexed_at: "2026-05-28",
           added_at: "2026-05-28",
           status: "ready",
+          job_id: null,
         },
         {
           video_id: "b",
@@ -132,6 +154,7 @@ describe("AppSidebar", () => {
           indexed_at: "2026-05-28",
           added_at: "2026-05-28",
           status: "ready",
+          job_id: null,
         },
       ],
       false,

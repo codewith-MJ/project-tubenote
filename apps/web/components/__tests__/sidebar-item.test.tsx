@@ -34,6 +34,7 @@ function makeItem(overrides: Partial<LibraryItem> = {}): LibraryItem {
     indexed_at: "2026-05-28T00:00:00Z",
     added_at: "2026-05-28T00:00:00Z",
     status: "ready",
+    job_id: null,
     ...overrides,
   };
 }
@@ -55,6 +56,40 @@ describe("SidebarItem", () => {
     render(<SidebarItem item={makeItem({ status: "ready" })} isSelected={false} />);
     expect(screen.queryByText("준비 중")).not.toBeInTheDocument();
     expect(screen.queryByText("실패")).not.toBeInTheDocument();
+  });
+
+  it("justCompleted + ready면 '준비 완료' 뱃지 표시", () => {
+    render(
+      <SidebarItem
+        item={makeItem({ status: "ready" })}
+        isSelected={false}
+        justCompleted
+      />,
+    );
+    expect(screen.getByText("준비 완료")).toBeInTheDocument();
+  });
+
+  it("justCompleted 아님 + ready면 뱃지 미표시", () => {
+    render(
+      <SidebarItem
+        item={makeItem({ status: "ready" })}
+        isSelected={false}
+        justCompleted={false}
+      />,
+    );
+    expect(screen.queryByText("준비 완료")).not.toBeInTheDocument();
+  });
+
+  it("justCompleted라도 status='indexing'이면 '준비 중'만, '준비 완료' 미표시", () => {
+    render(
+      <SidebarItem
+        item={makeItem({ status: "indexing" })}
+        isSelected={false}
+        justCompleted
+      />,
+    );
+    expect(screen.getByText("준비 중")).toBeInTheDocument();
+    expect(screen.queryByText("준비 완료")).not.toBeInTheDocument();
   });
 
   it("isSelected=true면 aria-current='page'", () => {

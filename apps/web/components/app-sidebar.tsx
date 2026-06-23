@@ -1,8 +1,12 @@
 "use client";
 
+import { Plus } from "lucide-react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { useJobWatcher } from "@/components/job-watcher-provider";
 import { SidebarItem } from "@/components/sidebar-item";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryItem } from "@/lib/api/videos";
 import { useLibraryContext } from "@/lib/hooks/library-context";
@@ -14,6 +18,7 @@ const SIDEBAR_WIDTH_PX = 256;
 export function AppSidebar() {
   const { isOpen, isMobile, close } = useSidebarState();
   const { items, isLoading, error } = useLibraryContext();
+  const { justCompletedIds } = useJobWatcher();
   const pathname = usePathname();
 
   const selectedVideoId = pathname?.startsWith("/videos/")
@@ -44,6 +49,7 @@ export function AppSidebar() {
             isLoading={isLoading}
             hasError={Boolean(error)}
             selectedVideoId={selectedVideoId}
+            justCompletedIds={justCompletedIds}
           />
         </aside>
       </>
@@ -64,6 +70,7 @@ export function AppSidebar() {
           isLoading={isLoading}
           hasError={Boolean(error)}
           selectedVideoId={selectedVideoId}
+          justCompletedIds={justCompletedIds}
         />
       )}
     </aside>
@@ -75,6 +82,7 @@ type SidebarContentProps = {
   isLoading: boolean;
   hasError: boolean;
   selectedVideoId: string | undefined;
+  justCompletedIds: Set<string>;
 };
 
 function SidebarContent({
@@ -82,15 +90,30 @@ function SidebarContent({
   isLoading,
   hasError,
   selectedVideoId,
+  justCompletedIds,
 }: SidebarContentProps) {
   return (
     <div className="flex h-full w-64 flex-col">
       <header className="border-sidebar-border flex items-center justify-between border-b px-4 py-3">
         <h2 className="text-sm font-semibold">내 튜브노트</h2>
         {!isLoading && !hasError && (
-          <span className="text-muted-foreground text-xs">{items.length}</span>
+          <span className="text-muted-foreground bg-accent rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums">
+            {items.length}
+          </span>
         )}
       </header>
+      <div className="p-2">
+        <Link
+          href="/"
+          className={cn(
+            buttonVariants({ variant: "outline" }),
+            "border-muted-foreground/30 text-foreground hover:border-brand-red hover:text-brand-red hover:bg-brand-red/5 h-10 w-full font-medium",
+          )}
+        >
+          <Plus className="text-brand-red" aria-hidden="true" />
+          새 노트 만들기
+        </Link>
+      </div>
       <div className="flex-1 overflow-y-auto p-2">
         {isLoading && (
           <div className="space-y-2" aria-label="로딩 중">
@@ -116,6 +139,7 @@ function SidebarContent({
                 <SidebarItem
                   item={item}
                   isSelected={selectedVideoId === item.video_id}
+                  justCompleted={justCompletedIds.has(item.video_id)}
                 />
               </li>
             ))}

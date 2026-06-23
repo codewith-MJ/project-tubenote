@@ -19,6 +19,9 @@ export type LibraryItem = {
   // 인덱싱 결과 상태. ready=완료, indexing=진행/대기 중, failed=실패.
   // 백엔드가 최신 job 상태로 도출해 내려준다(GET /videos).
   status: "ready" | "indexing" | "failed";
+  // 진행 중(indexing) 항목의 최신 job id. 전역 JobWatcher 가 완료를 듣기 위해
+  // /jobs/{job_id}/stream 을 구독하는 데 쓴다. ready/job 없으면 null.
+  job_id: string | null;
 };
 
 export type Chapter = {
