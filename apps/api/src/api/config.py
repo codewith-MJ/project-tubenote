@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # Qdrant 벡터 DB(docker). 단일 collection + payload source 로 구분(ADR 0003).
     QDRANT_URL: str = "http://localhost:6333"
     QDRANT_COLLECTION: str = "chunks"
+    # Qdrant Cloud 인증 키(ADR 0014). 로컬 docker 는 빈 값 → 배선에서 None 으로 떨궈 키 없이 연결.
+    QDRANT_API_KEY: str = ""
     # 재정렬(factual Route Retrieve→Rerank). 인프로세스 실행(ADR 0001). 코드 수정 없이
     # 교체·비교가 가능하도록 설정값으로 노출. bge-reranker-v2-m3 = 다국어 cross-encoder.
     RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3"

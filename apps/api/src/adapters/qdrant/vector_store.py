@@ -64,8 +64,10 @@ class QdrantVectorStore:
         *,
         collection: str = _DEFAULT_COLLECTION,
         dim: int = _DEFAULT_DIM,
+        api_key: str | None = None,
     ) -> "QdrantVectorStore":
-        return cls(client=QdrantClient(url=url), collection=collection, dim=dim)
+        # api_key 는 Qdrant Cloud 인증용. 로컬 docker 는 키가 없으므로 None(QdrantClient 기본값과 동일).
+        return cls(client=QdrantClient(url=url, api_key=api_key), collection=collection, dim=dim)
 
     @property
     def collection(self) -> str:

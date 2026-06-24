@@ -157,7 +157,10 @@ def create_app() -> FastAPI:
         settings.OLLAMA_URL, model=settings.EMBEDDING_MODEL, dim=settings.EMBEDDING_DIM
     )
     vector_store = QdrantVectorStore.from_url(
-        settings.QDRANT_URL, collection=settings.QDRANT_COLLECTION, dim=settings.EMBEDDING_DIM
+        settings.QDRANT_URL,
+        collection=settings.QDRANT_COLLECTION,
+        dim=settings.EMBEDDING_DIM,
+        api_key=settings.QDRANT_API_KEY or None,
     )
     # BM25 는 영상별 in-memory 인덱스 1개를 프로세스 생애 동안 공유한다(인덱싱이 채우고
     # retrieve 가 읽음). lazy rebuild 배선은 retrieve 단위에서.

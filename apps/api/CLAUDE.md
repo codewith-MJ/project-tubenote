@@ -29,6 +29,7 @@
 | `TEST_DATABASE_URL` | 통합 테스트 전용 DB (미지정 시 로컬 `127.0.0.1:54322`). §4.3 참조 | Phase 1 |
 | `REDIS_URL` / `QDRANT_URL` | 로컬 인프라 (`docker-compose.yml`) | Phase 1~ |
 | `QDRANT_COLLECTION` | 단일 벡터 collection 이름 (기본 `chunks`, ADR 0003) | Phase 1 |
+| `QDRANT_API_KEY` | Qdrant Cloud 인증 키 (로컬 docker 는 비움, 클라우드 연결 시 주입, ADR 0014) | Phase 1 |
 | `OLLAMA_URL` | 임베딩 런타임 (`docker-compose.yml`, 기본 `http://localhost:11434`) | Phase 1 |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | 임베딩 모델·차원 (기본 `bge-m3` / `1024`, 교체·비교용) | Phase 1 |
 | `RERANKER_MODEL` | 재정렬 모델 (기본 `BAAI/bge-reranker-v2-m3`, 인프로세스 실행, ADR 0001) | Phase 1 |
