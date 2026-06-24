@@ -49,6 +49,13 @@ class Settings(BaseSettings):
     RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3"
     # 실행 디바이스. auto = mac(MPS)·배포(CPU) 자동 선택. MPS 문제 시 "cpu" 강제. 해석은 어댑터.
     RERANKER_DEVICE: str = "auto"
+    # 재정렬 런타임 선택(ADR 0014): "sentence_transformers"(로컬 dev 기본, 인프로세스) |
+    # "cohere"(배포 호스팅 추론). 배포는 무거운 로컬 cross-encoder 대신 Cohere Rerank 로 보낸다.
+    RERANKER_RUNTIME: str = "sentence_transformers"
+    # Cohere Rerank(배포 재정렬). 빈 값이면 호출 시점에 명시적으로 실패(사일런트 아님).
+    COHERE_API_KEY: str = ""
+    # Cohere 재정렬 모델 id. 코드 수정 없이 교체·비교가 가능하도록 설정값으로 노출.
+    COHERE_RERANK_MODEL: str = "rerank-v3.5"
     # LangSmith 트레이싱(ADR 0013). 기본 빈 값 = 꺼짐(키 없는 로컬·테스트는 무영향). 실제 활성화는
     # init_tracing 이 이 값을 os.environ 으로 옮겨야 동작한다(LangSmith SDK 는 os.environ 을 읽음).
     LANGSMITH_TRACING: str = ""

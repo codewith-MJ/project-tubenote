@@ -30,10 +30,16 @@
 | `REDIS_URL` / `QDRANT_URL` | 로컬 인프라 (`docker-compose.yml`) | Phase 1~ |
 | `QDRANT_COLLECTION` | 단일 벡터 collection 이름 (기본 `chunks`, ADR 0003) | Phase 1 |
 | `QDRANT_API_KEY` | Qdrant Cloud 인증 키 (로컬 docker 는 비움, 클라우드 연결 시 주입, ADR 0014) | Phase 1 |
-| `OLLAMA_URL` | 임베딩 런타임 (`docker-compose.yml`, 기본 `http://localhost:11434`) | Phase 1 |
+| `EMBEDDING_RUNTIME` | 임베딩 런타임 선택 (`ollama` 로컬 기본 \| `huggingface` 배포 호스팅, ADR 0014) | Phase 1 |
+| `OLLAMA_URL` | 로컬 임베딩 런타임 (`docker-compose.yml`, 기본 `http://localhost:11434`) | Phase 1 |
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | 임베딩 모델·차원 (기본 `bge-m3` / `1024`, 교체·비교용) | Phase 1 |
-| `RERANKER_MODEL` | 재정렬 모델 (기본 `BAAI/bge-reranker-v2-m3`, 인프로세스 실행, ADR 0001) | Phase 1 |
-| `RERANKER_DEVICE` | 재정렬 실행 디바이스 (기본 `auto` = mac MPS·배포 CPU 자동, 문제 시 `cpu`) | Phase 1 |
+| `HF_API_KEY` | Hugging Face Inference 인증 키 (`EMBEDDING_RUNTIME=huggingface` 일 때, 로컬은 비움) | Phase 1 |
+| `HF_EMBEDDING_MODEL` | HF 임베딩 모델 id (기본 `BAAI/bge-m3`, repo 형식) | Phase 1 |
+| `RERANKER_RUNTIME` | 재정렬 런타임 선택 (`sentence_transformers` 로컬 기본 \| `cohere` 배포 호스팅, ADR 0014) | Phase 1 |
+| `RERANKER_MODEL` | 로컬 재정렬 모델 (기본 `BAAI/bge-reranker-v2-m3`, 인프로세스 실행, ADR 0001) | Phase 1 |
+| `RERANKER_DEVICE` | 로컬 재정렬 실행 디바이스 (기본 `auto` = mac MPS·배포 CPU 자동, 문제 시 `cpu`) | Phase 1 |
+| `COHERE_API_KEY` | Cohere Rerank 인증 키 (`RERANKER_RUNTIME=cohere` 일 때, 로컬은 비움) | Phase 1 |
+| `COHERE_RERANK_MODEL` | Cohere 재정렬 모델 id (기본 `rerank-v3.5`, 교체·비교용) | Phase 1 |
 | `LANGSMITH_TRACING` | 트레이싱 스위치(`true`/`1`/`yes`/`on`=on, 빈 값=off). `init_tracing` 이 os.environ 으로 반영 | Phase 1 |
 | `LANGSMITH_API_KEY` | LangSmith API 키(비어 있으면 스위치 켜도 off + 경고) | Phase 1 |
 | `LANGSMITH_PROJECT` | trace 가 쌓일 프로젝트 이름(기본 `tubenote`) | Phase 1 |
