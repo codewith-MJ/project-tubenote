@@ -6,6 +6,7 @@ from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy import Engine, create_engine
 
 from adapters.bm25.sparse_index import Bm25SparseIndex
+from adapters.huggingface.embedder import HuggingFaceEmbedder
 from adapters.ollama.embedder import OllamaEmbedder
 from adapters.openai.llm_client import OpenAILLMClient
 from adapters.postgres.ask_history_store import PostgresAskHistoryStore
@@ -37,6 +38,22 @@ from ports.sparse_index import SparseIndex
 from ports.transcript_source import TranscriptSource
 from ports.vector_store import VectorStore
 from ports.video_store import VideoStore
+
+
+def _make_embedder(settings: Settings) -> Embedder:
+    """EMBEDDING_RUNTIME 에 따라 임베더 어댑터를 선택한다(ADR 0014). 로컬 dev=ollama,
+    배포=huggingface(호스팅 추론으로 무거운 로컬 모델을 박스에서 분리). 알 수 없는 값은
+    사일런트 폴백 없이 명시적으로 실패한다(루트 절대 규칙)."""
+    runtime = settings.EMBEDDING_RUNTIME
+    if runtime == "ollama":
+        return OllamaEmbedder.from_url(
+            settings.OLLAMA_URL, model=settings.EMBEDDING_MODEL, dim=settings.EMBEDDING_DIM
+        )
+    if runtime == "huggingface":
+        return HuggingFaceEmbedder.from_token(
+            settings.HF_API_KEY, model=settings.HF_EMBEDDING_MODEL, dim=settings.EMBEDDING_DIM
+        )
+    raise ValueError(f"알 수 없는 EMBEDDING_RUNTIME: {runtime!r} (ollama|huggingface)")
 
 
 def _make_bm25_rebuild(vector_store: VectorStore) -> Callable[[str], list[tuple[str, str]]]:
@@ -152,10 +169,8 @@ def create_app() -> FastAPI:
     ask_history_store = PostgresAskHistoryStore(engine)
     progress_broker = InMemoryProgressBroker()
     transcript_source = YtDlpTranscriptSource()  # 메타·자막 fetch 를 register·worker 가 공유
-    # 임베딩·벡터·희소 인덱스 어댑터(클라이언트는 URL 만으로 생성 — 호출 시점에 연결).
-    embedder = OllamaEmbedder.from_url(
-        settings.OLLAMA_URL, model=settings.EMBEDDING_MODEL, dim=settings.EMBEDDING_DIM
-    )
+    # 임베딩·벡터·희소 인덱스 어댑터(클라이언트는 URL/토큰 만으로 생성 — 호출 시점에 연결).
+    embedder = _make_embedder(settings)
     vector_store = QdrantVectorStore.from_url(
         settings.QDRANT_URL,
         collection=settings.QDRANT_COLLECTION,

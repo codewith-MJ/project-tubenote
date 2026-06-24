@@ -31,6 +31,14 @@ class Settings(BaseSettings):
     OLLAMA_URL: str = "http://localhost:11434"
     EMBEDDING_MODEL: str = "bge-m3"
     EMBEDDING_DIM: int = 1024
+    # 임베딩 런타임 선택(ADR 0014): "ollama"(로컬 dev 기본) | "huggingface"(배포 호스팅 추론).
+    # 배포는 무거운 로컬 모델 대신 HF Inference API 로 임베딩을 보내 박스를 얇게 유지한다.
+    EMBEDDING_RUNTIME: str = "ollama"
+    # Hugging Face Inference API(배포 임베딩). 빈 값이면 호출 시점에 명시적으로 실패(사일런트 아님).
+    HF_API_KEY: str = ""
+    # HF 모델 id 는 repo 형식(BAAI/bge-m3) — Ollama 의 "bge-m3" 와 표기가 달라 별도 노출.
+    # 차원은 EMBEDDING_DIM(1024) 공유.
+    HF_EMBEDDING_MODEL: str = "BAAI/bge-m3"
     # Qdrant 벡터 DB(docker). 단일 collection + payload source 로 구분(ADR 0003).
     QDRANT_URL: str = "http://localhost:6333"
     QDRANT_COLLECTION: str = "chunks"
