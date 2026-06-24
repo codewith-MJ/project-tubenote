@@ -8,7 +8,6 @@ from sqlalchemy import Engine, create_engine
 from adapters.bm25.sparse_index import Bm25SparseIndex
 from adapters.cohere.reranker import CohereReranker
 from adapters.huggingface.embedder import HuggingFaceEmbedder
-from adapters.ollama.embedder import OllamaEmbedder
 from adapters.openai.llm_client import OpenAILLMClient
 from adapters.postgres.ask_history_store import PostgresAskHistoryStore
 from adapters.postgres.chapter_store import PostgresChapterStore
@@ -17,7 +16,6 @@ from adapters.postgres.library_store import PostgresLibraryStore
 from adapters.postgres.video_store import PostgresVideoStore
 from adapters.progress.broker import InMemoryProgressBroker
 from adapters.qdrant.vector_store import QdrantVectorStore
-from adapters.sentence_transformers.reranker import SentenceTransformersReranker
 from adapters.ytdlp.transcript_source import YtDlpTranscriptSource
 from api.auth.jwt_verifier import build_jwks_client
 from api.auth.middleware import AuthGateMiddleware
@@ -48,6 +46,10 @@ def _make_embedder(settings: Settings) -> Embedder:
     사일런트 폴백 없이 명시적으로 실패한다(루트 절대 규칙)."""
     runtime = settings.EMBEDDING_RUNTIME
     if runtime == "ollama":
+        # ollama 는 optional 그룹 local 에만 있다(배포는 미설치). 최상위가 아닌 분기 내부에서
+        # import 해, huggingface 런타임으로 띄우는 얇은 배포 박스가 ollama 부재로 죽지 않게 한다.
+        from adapters.ollama.embedder import OllamaEmbedder
+
         return OllamaEmbedder.from_url(
             settings.OLLAMA_URL, model=settings.EMBEDDING_MODEL, dim=settings.EMBEDDING_DIM
         )
@@ -64,6 +66,10 @@ def _make_reranker(settings: Settings) -> Reranker:
     알 수 없는 값은 사일런트 폴백 없이 명시적으로 실패한다(루트 절대 규칙)."""
     runtime = settings.RERANKER_RUNTIME
     if runtime == "sentence_transformers":
+        # sentence-transformers(→torch) 는 optional 그룹 local 에만 있다(배포는 미설치). 최상위가
+        # 아닌 분기 내부에서 import 해, cohere 런타임으로 띄우는 얇은 배포 박스가 죽지 않게 한다.
+        from adapters.sentence_transformers.reranker import SentenceTransformersReranker
+
         return SentenceTransformersReranker.from_model_name(
             settings.RERANKER_MODEL, device=settings.RERANKER_DEVICE
         )
