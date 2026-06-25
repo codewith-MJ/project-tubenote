@@ -2,7 +2,7 @@
 
 fetch_metadata: 등록 시 길이검사·videos row 생성에 필요한 title·duration_sec.
 fetch_transcript: 인덱싱 Stage 1(transcript_fetch) — 자막을 Segment 목록으로 가져온다.
-native chapter 는 Chapter 출처가 아니므로(ADR 0011, Phase 4 Marker용) 여기서 반환하지 않는다.
+native chapter 는 Chapter 출처가 아니므로(ADR 0011, Phase 5 Marker용) 여기서 반환하지 않는다.
 """
 
 from dataclasses import dataclass
@@ -27,7 +27,7 @@ class NoTranscriptError(Exception):
     """자막이 전혀 없는 영상 — 인덱싱 불가 (→ Job failed, error_code=no_transcript).
 
     수동·자동 자막 트랙이 모두 없거나, 트랙은 있으나 본문이 비어 Segment 0개인 경우 발생.
-    Phase 1 은 STT 폴백이 없으므로(STT 는 Phase 5) 자막 부재는 명시적 실패로 처리한다.
+    Phase 1 은 STT 폴백이 없으므로(STT 는 Phase 6) 자막 부재는 명시적 실패로 처리한다.
     """
 
     def __init__(self, video_id: str) -> None:
@@ -59,7 +59,7 @@ class VideoMetadata:
 class Transcript:
     """Stage 1 결과. kind 는 "manual"(제작자 업로드) | "auto"(YouTube 자동 생성).
 
-    Phase 1 은 두 종류를 동일하게 사용한다(STT 폴백은 Phase 5). segments 는 start_sec 오름차순.
+    Phase 1 은 두 종류를 동일하게 사용한다(STT 폴백은 Phase 6). segments 는 start_sec 오름차순.
     """
 
     kind: str

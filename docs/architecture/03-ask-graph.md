@@ -1,7 +1,7 @@
 # C3 — Ask LangGraph + Citation Enforcement
 
 > **목적**: 사용자가 자연어 질문(`Ask`)을 입력했을 때 LangGraph가 Route 분류 → Specialist 서브그래프(retrieve→rerank→answer) → Citation 강제 검증을 거쳐 응답 SSE를 만드는 흐름을 보여주는 다이어그램.
-> **범위**: Phase 1. `note_recall` Route(Phase 3 / ADR 0007), `visual` Route(Phase 5), Critic 노드 + 재검색 루프(Phase 3 / ADR 0005)는 의도적 제외.
+> **범위**: Phase 1. `visual` Route(Phase 4), `note_recall` Route(Phase 5 / ADR 0007), Critic 노드 + 재검색 루프(Phase 5 / ADR 0005)는 의도적 제외.
 > **명세 의존**: [ADR 0001](../adr/0001-hybrid-retrieval-with-pluggable-reranker.md), [ADR 0002](../adr/0002-langgraph-router-specialist-pattern.md), [CONTEXT.md §Agent](../../CONTEXT.md), [CONTEXT.md §Reference](../../CONTEXT.md)
 > 버전: v0.1 — 2026-05-21
 
@@ -50,7 +50,7 @@ stateDiagram-v2
     · citations 배열 non-empty?
     · anchor_sec ∈ chunk [start_sec, end_sec]?
     · quote ⊂ chunk.text (또는 segment.text)?
-    Phase 3: Critic 노드 + 재검색 루프 (max 2 iter, ADR 0005)
+    Phase 5: Critic 노드 + 재검색 루프 (max 2 iter, ADR 0005)
   end note
 ```
 
@@ -84,7 +84,7 @@ sequenceDiagram
     alt 규칙 hit
       G-->>G: route 결정
     else fallback
-      G->>LLM: few-shot 2-class 분류 (Phase 1)<br/>※ Phase 3+: +note_recall / Phase 5+: +visual
+      G->>LLM: few-shot 2-class 분류 (Phase 1)<br/>※ Phase 4+: +visual / Phase 5+: +note_recall
       LLM-->>G: route ∈ {factual, overview}
     end
   end
@@ -172,7 +172,7 @@ CONTEXT.md §Reference + PRD 0001 §Cross-cutting 충실 구현.
 **실패 경로 (PRD 0001 line 200)**:
 - citations 비면 **1회 재호출**
 - 재호출 후도 citations 비면 SSE `event: error` + `error_code: "no_grounding"` 전송 (retryable:true)
-- Phase 3엔 Critic 노드로 승격하여 재검색 루프 (max 2 iter, ADR 0005 평가 baseline 확정 후)
+- Phase 5엔 Critic 노드로 승격하여 재검색 루프 (max 2 iter, ADR 0005 평가 baseline 확정 후)
 
 **Anchor 정밀도 (PRD 0001 line 202)**:
 - caption Source: answer_node가 Chunk payload의 `segments[]` 중 정답 포함 Segment 선택 → `anchor_sec = segment.start_sec`
@@ -186,8 +186,8 @@ CONTEXT.md §Reference + PRD 0001 §Cross-cutting 충실 구현.
 |---|---|---|---|---|---|
 | `factual` | Phase 1 | `source = caption` | 50 | on (bge-reranker-v2-m3)¹ | 상위 8 (`ANSWER_CONTEXT_TOP_N`) |
 | `overview` | Phase 1 | `source = summary` | 20 | **off** (Chapter당 summary 1개 → 후보 적음) | 검색 전부 (≤20)² |
-| `note_recall` | Phase 3 | `source = note` | TBD | TBD | TBD |
-| `visual` | Phase 5 | `source ∈ {ocr, vision}` | TBD | TBD | TBD |
+| `visual` | Phase 4 | `source ∈ {ocr, vision}` | TBD | TBD | TBD |
+| `note_recall` | Phase 5 | `source = note` | TBD | TBD | TBD |
 
 ¹ reranker 실통합은 #9. Phase 1 `rerank_node` 는 no-op 통과(reranked = retrieved).
 ² overview 는 `rerank_node` 를 우회하고 검색된 summary 청크 전부(≤`OVERVIEW_RETRIEVE_TOP_K`=20)를
@@ -218,7 +218,7 @@ score(chunk) = Σ  1 / (k + r_i)     where k = 60 (baseline)
 
 ---
 
-## Phase 3 추가 예정 — Critic 루프 (미구현 영역, 참고용)
+## Phase 5 추가 예정 — Critic 루프 (미구현 영역, 참고용)
 
 ```mermaid
 flowchart LR
@@ -228,7 +228,7 @@ flowchart LR
   Critic -- fail iter ≥ 2 --> Validate
 ```
 
-→ ADR 0005 평가 baseline 측정 후 본 다이어그램 갱신 (Phase 3 진입 시).
+→ ADR 0005 평가 baseline 측정 후 본 다이어그램 갱신 (Phase 5 진입 시).
 
 ---
 

@@ -1,7 +1,7 @@
 """chapter_summarize_service 단위 테스트 — fake LLMClient 로 Chapter별 요약 생성 검증.
 
 서비스 책임: Chapter 구간 Segment 추출 → 프롬프트 → LLMClient(구조화 출력) → SummaryChunk 조립.
-요약은 retrieval 전용(CONTEXT.md chapter_summarize). 학습 노트는 Phase 3 note_init 별개.
+요약은 retrieval 전용(CONTEXT.md chapter_summarize). 학습 노트는 Phase 5 note_init 별개.
 LLM 호출은 Chapter당 1회. 빈 구간 Chapter 는 건너뛰고, LLM 실패는 전파한다.
 """
 

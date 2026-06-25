@@ -1,7 +1,7 @@
 """chapter_summarize (Stage 4): Chapter 별 자막을 LLM 으로 요약해 SummaryChunk 를 만든다.
 
 이 요약은 retrieval 전용이다(CONTEXT.md chapter_summarize) — overview Route 가 종합 질문에
-답하기 위해 검색하는 재료. 영상 없이 학습 가능한 서술형 노트는 Phase 3 note_init 가 별도로 담당한다.
+답하기 위해 검색하는 재료. 영상 없이 학습 가능한 서술형 노트는 Phase 5 note_init 가 별도로 담당한다.
 
 Chapter 1개 = LLM 1회 호출. 구간 Segment 가 없는 Chapter 는 요약할 내용이 없어 건너뛴다.
 anchor 정렬을 위해 SummaryChunk 의 start_sec/end_sec 는 Chapter 경계를 그대로 쓴다.

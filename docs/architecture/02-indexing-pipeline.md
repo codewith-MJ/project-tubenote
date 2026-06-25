@@ -1,15 +1,15 @@
 # C2 — IndexingJob Pipeline (Sequence View)
 
 > **목적**: 사용자가 YouTube URL을 등록한 순간부터 Hybrid Index (Qdrant + BM25)를 구축하는 IndexingJob의 시간 순서를 보여주는 시퀀스.
-> **범위**: Phase 1 (Stage 1~7). `note_init` + `note` source 인덱싱(Phase 3), `keyframe_extract`·`ocr_vision`(Phase 5)은 의도적으로 제외.
+> **범위**: Phase 1 (Stage 1~7). `keyframe_extract`·`ocr_vision`(Phase 4), `note_init` + `note` source 인덱싱(Phase 5)은 의도적으로 제외.
 > **명세 의존**: [CONTEXT.md §Async Processing](../../CONTEXT.md), [ADR 0003](../adr/0003-single-qdrant-collection-with-source-payload.md), [ADR 0006](../adr/0006-caption-first-pipeline-with-stt-fallback.md), [PRD 0001](../prd/0001-phase1-text-rag-ask.md)
 > 버전: v0.1 — 2026-05-21
 
 > **Stage 정의 (정합화 완료, 2026-05-21)**
 > Canonical 순서 — CLAUDE.md §3.2 + CONTEXT.md §Stage + PRD 0001 동기화 완료:
-> `transcript_fetch → chapter_split → chunking → chapter_summarize → embedding → qdrant_upsert → bm25_build → note_init (Phase 3) → keyframe_extract (Phase 5) → ocr_vision (Phase 5)`
+> `transcript_fetch → chapter_split → chunking → chapter_summarize → embedding → qdrant_upsert → bm25_build → keyframe_extract (Phase 4) → ocr_vision (Phase 4) → note_init (Phase 5)`
 >
-> Phase 1 활성: 1~7. `chapter_summarize`(Phase 1, retrieval 최적화)와 `note_init`(Phase 3, 학습 노트 최적화)은 프롬프트·출력 형식이 달라 분리 Stage. 본 다이어그램은 Phase 1 활성 Stage만 그림 (Phase 3·5는 §하단 "후속 Phase 추가 예정" 참고).
+> Phase 1 활성: 1~7. `chapter_summarize`(Phase 1, retrieval 최적화)와 `note_init`(Phase 5, 학습 노트 최적화)은 프롬프트·출력 형식이 달라 분리 Stage. 본 다이어그램은 Phase 1 활성 Stage만 그림 (Phase 4·5는 §하단 "후속 Phase 추가 예정" 참고).
 
 ---
 
@@ -51,7 +51,7 @@ sequenceDiagram
       W->>PG: UPDATE videos SET title, duration_sec
     else kind = none
       W->>JS: Stage failed, error_code="no_transcript"
-      Note over W: Phase 5: STT fallback 진입.<br/>Phase 1: 명시적 Job 실패 (사일런트 실패 금지)
+      Note over W: Phase 6: STT fallback 진입.<br/>Phase 1: 명시적 Job 실패 (사일런트 실패 금지)
     end
   end
 
@@ -122,7 +122,7 @@ sequenceDiagram
 
 | # | Stage | 출력 | 영속 위치 | 멱등 키 | 실패 정책 |
 |---|---|---|---|---|---|
-| ① | `transcript_fetch` | `Segment[]`, `kind`, title, duration | videos.title/duration_sec UPDATE. Segment[]는 메모리 (이후 Chunk payload로 흡수) | yt-dlp 결정성 | `kind=none` → Job failed, `error_code=no_transcript` (Phase 5 STT fallback) |
+| ① | `transcript_fetch` | `Segment[]`, `kind`, title, duration | videos.title/duration_sec UPDATE. Segment[]는 메모리 (이후 Chunk payload로 흡수) | yt-dlp 결정성 | `kind=none` → Job failed, `error_code=no_transcript` (Phase 6 STT fallback) |
 | ② | `chapter_split` | Chapter 경계 | `chapters` UPSERT (UNIQUE (video_id, chapter_index)) | (video_id, chapter_index) | LLM 의미 분할만 (ADR 0011). 빈 결과·LLM 실패 → Job `failed` (fallback 없음) |
 | ③ | `chunking` | caption `Chunk[]` (in-memory) | 별도 테이블 없음. Qdrant payload가 source of truth | 결정적 `chunk_id = {video_id}:caption:{chapter_index}:{offset}` | 입력 segments 0개 → 명시적 throw |
 | ④ | `chapter_summarize` | Chapter 요약 텍스트 → summary `Chunk` (Chapter당 1개) | 별도 테이블 없음. Qdrant payload가 source of truth | 결정적 `chunk_id = {video_id}:summary:{chapter_index}` | OpenAI 일시 실패 → exponential backoff (max 3) |
@@ -136,9 +136,9 @@ sequenceDiagram
 
 | # | Stage | Phase | 비고 |
 |---|---|---|---|
-| ⑧ | `note_init` | Phase 3 | Chapter별 `transcript_distilled` 생성 + Note row 초기화. PRD `0002-phase3-notes-and-recall` (예정) 에서 정의 |
-| ⑨ | `keyframe_extract` | Phase 5 | OpenCV 씬 체인지 + 휴리스틱 필터 |
-| ⑩ | `ocr_vision` | Phase 5 | EasyOCR + Vision caption → `ocr`·`vision` Source Chunk |
+| ⑧ | `keyframe_extract` | Phase 4 | OpenCV 씬 체인지 + 휴리스틱 필터 |
+| ⑨ | `ocr_vision` | Phase 4 | EasyOCR + Vision caption → `ocr`·`vision` Source Chunk |
+| ⑩ | `note_init` | Phase 5 | Chapter별 `transcript_distilled` 생성 + Note row 초기화. PRD `0002-phase5-notes-and-recall` (예정) 에서 정의 |
 
 ---
 
@@ -172,12 +172,12 @@ YouTube ──(yt-dlp)──> Segment[] (in-mem) ──> caption Chunk (60s + 10
 Chapter ──(LLM chapter_summarize)──> summary Chunk ──> Qdrant (payload.source=summary)
 ```
 
-Phase 3+ 추가될 흐름 (참고용):
+Phase 4+ 추가될 흐름 (참고용):
 
 ```
-Chapter ──(LLM note_init, Phase 3)──> transcript_distilled ──> Note row
-Note 3-field ──(Phase 3, ADR 0007)──> note Chunk ──> Qdrant (payload.source=note)
-Keyframe ──(Phase 5)──> OCR/Vision text ──> Qdrant (payload.source ∈ {ocr, vision})
+Chapter ──(LLM note_init, Phase 5)──> transcript_distilled ──> Note row
+Note 3-field ──(Phase 5, ADR 0007)──> note Chunk ──> Qdrant (payload.source=note)
+Keyframe ──(Phase 4)──> OCR/Vision text ──> Qdrant (payload.source ∈ {ocr, vision})
 ```
 
 ---
@@ -187,7 +187,7 @@ Keyframe ──(Phase 5)──> OCR/Vision text ──> Qdrant (payload.source �
 - **Qdrant payload 인덱스 필수**: `source`, `video_id` 에 인덱스 생성 안 하면 Phase 1 단일 collection 전략의 필터 비용 폭증
 - **BM25 in-memory**: 영속화 없음. 워커 재시작 시 Qdrant scan(video_id, source=caption)으로 lazy rebuild. Phase 6 (Arq) 전환 시 다수 워커 공유 전략 재검토 (현재 단일 프로세스 전제)
 - **bge-m3 배치 크기**: M2 16GB 기준 32 chunk 배치 권장. 측정 후 운영 명령어 섹션 (CLAUDE.md §4.2) 갱신
-- **OpenAI 비용 (Phase 1)**: `chapter_split` LLM fallback 0~1회 + `chapter_summarize` Chapter당 1회. 영상 1시간(Chapter 6개) ≈ 6~7 호출. Phase 3 진입 시 `note_init` Chapter당 +1회
+- **OpenAI 비용 (Phase 1)**: `chapter_split` LLM fallback 0~1회 + `chapter_summarize` Chapter당 1회. 영상 1시간(Chapter 6개) ≈ 6~7 호출. Phase 5 진입 시 `note_init` Chapter당 +1회
 
 ---
 
@@ -197,3 +197,4 @@ Keyframe ──(Phase 5)──> OCR/Vision text ──> Qdrant (payload.source �
 |---|---|---|
 | v0.1 | 2026-05-21 | 초안. CLAUDE.md + CONTEXT.md Stage 정합화 완료 (note_init Phase 3 배치 결정). PRD 0001 사양 (Postgres 스키마·결정적 chunk_id·Qdrant payload·에러 코드)에 정렬 |
 | v0.2 | 2026-05-21 | C3: videos INSERT 순서 교정 (POST /videos 시점에는 video_id만, title/duration은 transcript_fetch 후 UPDATE). I1: 201 응답에 `already_indexed: false` 추가. I2: summary payload `end_sec` 추가. I5: stage_index 1-based 명시, 초기값 NULL |
+| v0.3 | 2026-06-22 | ROADMAP Phase 재배치 반영: 멀티모달(`keyframe_extract`·`ocr_vision`) Phase 5→4, `note_init`/`note` source Phase 3→5, STT 폴백 Phase 5→6. 후속 Stage 표 순서·번호(⑧⑨⑩)를 Phase 순(keyframe·ocr_vision → note_init)으로 교정 |

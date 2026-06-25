@@ -1,7 +1,7 @@
 # C1 — Phase 1 System Overview (Static View)
 
 > **목적**: Phase 1 (Text-RAG MVP) 시점의 컴포넌트·외부 의존·Hexagonal 레이어 배치를 한 장으로 보여주는 정적 구성도.
-> **범위**: Phase 1만. Phase 3 (Note Source / Critic), Phase 5 (Multimodal), Phase 6 (Arq) 등은 진입 시점에 별도 문서 추가.
+> **범위**: Phase 1만. Phase 4 (Multimodal), Phase 5 (Note Source / Critic), Phase 6 (Arq) 등은 진입 시점에 별도 문서 추가.
 > **출처 정합성**: [CLAUDE.md §3](../../CLAUDE.md), [CONTEXT.md](../../CONTEXT.md), [docs/adr/](../adr/), [docs/prd/0001-phase1-text-rag-ask.md](../prd/0001-phase1-text-rag-ask.md)
 > 버전: v0.1 — 2026-05-21
 
@@ -88,7 +88,7 @@ flowchart LR
   %% ========== Vector / Sparse ==========
   subgraph STORE["💾 Index & Storage"]
     direction TB
-    QD[("Qdrant<br/>단일 collection 'chunks'<br/>Phase 1: source ∈ {caption, summary}<br/>Phase 3: +note · Phase 5: +ocr, vision<br/>(ADR 0003)")]
+    QD[("Qdrant<br/>단일 collection 'chunks'<br/>Phase 1: source ∈ {caption, summary}<br/>Phase 4: +ocr, vision · Phase 5: +note<br/>(ADR 0003)")]
     BM25Mem["BM25 (in-memory, Phase 1)<br/>rank_bm25, lazy rebuild from Qdrant"]
   end
 
@@ -164,7 +164,7 @@ flowchart LR
 | Hybrid Dense + BM25 + Reranker(추상 포트) | [ADR 0001](../adr/0001-hybrid-retrieval-with-pluggable-reranker.md) — 구체 모델 직접 의존 금지 |
 | Router → Specialist 패턴 | [ADR 0002](../adr/0002-langgraph-router-specialist-pattern.md) |
 | Note 3-field, RAG Source 포함 | [ADR 0004](../adr/0004-cornell-note-variant-three-fields.md), [ADR 0007](../adr/0007-notes-indexed-as-rag-source.md) |
-| Caption-first (yt-dlp), STT는 Phase 5 fallback | [ADR 0006](../adr/0006-caption-first-pipeline-with-stt-fallback.md) |
+| Caption-first (yt-dlp), STT는 Phase 6 fallback | [ADR 0006](../adr/0006-caption-first-pipeline-with-stt-fallback.md) |
 | 영상 글로벌 공유, 노트 사용자 스코프 | [ADR 0008](../adr/0008-globally-shared-videos-user-scoped-notes.md) |
 | Worker: MVP BackgroundTasks → Phase 6 Arq | [ADR 0009](../adr/0009-arq-over-celery-for-async-jobs.md) |
 
@@ -174,11 +174,11 @@ flowchart LR
 
 | 요소 | 이유 | 도입 예정 |
 |---|---|---|
-| Critic 노드 + 재검색 루프 | Phase 3 평가 baseline 확정 후 도입 (ADR 0005) | Phase 3 |
-| `note` source 인덱싱 경로 | 노트 작성 UX·필드 안정화 후 (ADR 0007) | Phase 3 |
-| 키프레임·OCR·Vision · `ocr`/`vision` source | 멀티모달 | Phase 5 |
+| Critic 노드 + 재검색 루프 | 평가 baseline 확정 후 도입 (ADR 0005) | Phase 5 |
+| `note` source 인덱싱 경로 | 노트 작성 UX·필드 안정화 후 (ADR 0007) | Phase 5 |
+| 키프레임·OCR·Vision · `ocr`/`vision` source | 멀티모달 | Phase 4 |
 | Arq worker + Upstash broker | 트래픽 증가 시점 | Phase 6 |
-| STT fallback (faster-whisper / Modal) | 자막 없는 영상 비율 측정 후 | Phase 5 |
+| STT fallback (faster-whisper / Modal) | 자막 없는 영상 비율 측정 후 | Phase 6 |
 
 ---
 

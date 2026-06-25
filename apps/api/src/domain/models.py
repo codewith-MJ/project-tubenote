@@ -57,7 +57,7 @@ class SummaryChunk:
     """Chapter 1개를 요약한 검색 단위 (source="summary"). 원본 Segment 묶음이 없다.
 
     Anchor 는 Chapter 시작(start_sec). chunk_id 가 결정적이라 재인덱싱 시 upsert 멱등.
-    학습 노트(Phase 3 note_init)와 달리 retrieval 최적화용 요약이다.
+    학습 노트(Phase 5 note_init)와 달리 retrieval 최적화용 요약이다.
     """
 
     chunk_id: str
