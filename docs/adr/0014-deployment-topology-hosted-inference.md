@@ -77,6 +77,7 @@ Phase 1 텍스트-RAG 제품을 운영에 처음 배포해 공개 URL을 확보�
 ## Consequences
 
 - 운영에서 한 번의 Ask는 외부를 3홉 호출한다 — 질문 임베딩(HF) → 리랭킹(Cohere) → 답변 생성(OpenAI). 각 호출은 작지만 지연이 합산되므로 Phase 2에서 배포 latency를 실측해 관리한다.
+- 인터랙티브 경로의 무거운 호출(HF·Cohere·OpenAI)이 주로 미국에 있고 Qdrant Cloud도 us-west다. 따라서 API 호스트(Railway)와 운영 Supabase도 **us-west로 정렬**해, 사용자→API 왕복은 한 번만 태평양을 건너고 API↔(벡터·DB·AI 제공자) 왕복은 같은 지역에서 끝나게 한다. 아시아 정렬은 무거운 AI 호출이 매번 태평양을 건너 더 불리하다.
 - 리랭킹 모델이 로컬(bge-reranker-v2-m3)과 운영(Cohere)에서 다르므로, 평가는 배포본 기준으로 별도 측정한다.
 - 운영은 단일 인스턴스 전제다(진행률 broker가 인메모리). 수평 확장은 Phase 6의 Redis pub/sub 전환 이후.
 - 플랫폼·서빙을 더 바꾸더라도(예: HF→Novita, Cohere→다른 리랭커, Railway→Fly) `Embedder`·`Reranker`·`VectorStore` 어댑터와 배포 글루만 바뀌고 application·domain·graph는 불변이다.

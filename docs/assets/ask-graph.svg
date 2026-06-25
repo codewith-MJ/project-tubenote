@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1008 250" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <defs>
+    <filter id="soft" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.4" flood-color="#0b1220" flood-opacity="0.18"/>
+    </filter>
+    <marker id="ab" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#1f6feb"/></marker>
+    <marker id="ag" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#2da44e"/></marker>
+    <marker id="ar" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#cf222e"/></marker>
+    <marker id="am" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#9a6700"/></marker>
+  </defs>
+
+  <rect x="0" y="0" width="1008" height="250" rx="16" fill="#ffffff"/>
+
+  <!-- overview skip arc: Retrieve -> Answer -->
+  <path d="M 249 86 C 360 24, 470 24, 569 86" fill="none" stroke="#9a6700" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#am)"/>
+  <text x="409" y="30" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="600">overview · rerank 우회</text>
+
+  <!-- retry loop: Validate -> Answer (below) -->
+  <path d="M 729 130 C 690 188, 610 188, 569 132" fill="none" stroke="#9a6700" stroke-width="2" marker-end="url(#am)"/>
+  <text x="649" y="184" font-size="10.5" fill="#9a6700" text-anchor="middle" font-weight="600">근거 없음 · 1회 재호출</text>
+
+  <!-- top lane nodes -->
+  <g filter="url(#soft)"><rect x="24" y="80" width="120" height="52" rx="10" fill="#f3f8ff" stroke="#1f6feb" stroke-width="1.5"/></g>
+  <text x="84" y="103" font-size="12.5" font-weight="700" fill="#0b1220" text-anchor="middle">Router</text>
+  <text x="84" y="120" font-size="10" fill="#475467" text-anchor="middle">질의 분기</text>
+
+  <g filter="url(#soft)"><rect x="184" y="80" width="120" height="52" rx="10" fill="#f3f8ff" stroke="#1f6feb" stroke-width="1.5"/></g>
+  <text x="244" y="103" font-size="12.5" font-weight="700" fill="#0b1220" text-anchor="middle">Retrieve</text>
+  <text x="244" y="120" font-size="10" fill="#475467" text-anchor="middle">Dense + BM25</text>
+
+  <g filter="url(#soft)"><rect x="344" y="80" width="120" height="52" rx="10" fill="#f3f8ff" stroke="#1f6feb" stroke-width="1.5"/></g>
+  <text x="404" y="103" font-size="12.5" font-weight="700" fill="#0b1220" text-anchor="middle">Rerank</text>
+  <text x="404" y="120" font-size="10" fill="#475467" text-anchor="middle">factual 만</text>
+
+  <g filter="url(#soft)"><rect x="504" y="80" width="120" height="52" rx="10" fill="#f3f8ff" stroke="#1f6feb" stroke-width="1.5"/></g>
+  <text x="564" y="103" font-size="12.5" font-weight="700" fill="#0b1220" text-anchor="middle">Answer</text>
+  <text x="564" y="120" font-size="10" fill="#475467" text-anchor="middle">스트리밍</text>
+
+  <g filter="url(#soft)"><rect x="664" y="80" width="130" height="52" rx="10" fill="#f3f8ff" stroke="#1f6feb" stroke-width="1.5"/></g>
+  <text x="729" y="103" font-size="12.5" font-weight="700" fill="#0b1220" text-anchor="middle">Validate</text>
+  <text x="729" y="120" font-size="10" fill="#475467" text-anchor="middle">Citation 검증</text>
+
+  <!-- Done (success) -->
+  <g filter="url(#soft)"><rect x="844" y="56" width="140" height="44" rx="10" fill="#eef9f1" stroke="#2da44e" stroke-width="1.5"/></g>
+  <text x="914" y="83" font-size="12.5" font-weight="700" fill="#1a7f37" text-anchor="middle">Done (SSE)</text>
+
+  <!-- no_grounding (failure) -->
+  <g filter="url(#soft)"><rect x="844" y="150" width="140" height="44" rx="10" fill="#fdeeee" stroke="#cf222e" stroke-width="1.5"/></g>
+  <text x="914" y="170" font-size="12" font-weight="700" fill="#cf222e" text-anchor="middle">no_grounding</text>
+  <text x="914" y="185" font-size="9.5" fill="#a40e26" text-anchor="middle">재호출 후에도 근거 없음</text>
+
+  <!-- main flow arrows -->
+  <line x1="146" y1="106" x2="182" y2="106" stroke="#1f6feb" stroke-width="2" marker-end="url(#ab)"/>
+  <line x1="306" y1="106" x2="342" y2="106" stroke="#1f6feb" stroke-width="2" marker-end="url(#ab)"/>
+  <text x="324" y="98" font-size="9.5" fill="#1f6feb" text-anchor="middle" font-weight="600">factual</text>
+  <line x1="466" y1="106" x2="502" y2="106" stroke="#1f6feb" stroke-width="2" marker-end="url(#ab)"/>
+  <line x1="626" y1="106" x2="662" y2="106" stroke="#1f6feb" stroke-width="2" marker-end="url(#ab)"/>
+
+  <!-- Validate -> Done -->
+  <path d="M 794 98 C 818 90, 824 82, 842 80" fill="none" stroke="#2da44e" stroke-width="2" marker-end="url(#ag)"/>
+  <text x="828" y="70" font-size="9.5" fill="#1a7f37" text-anchor="middle" font-weight="600">근거 유효</text>
+  <!-- Validate -> no_grounding -->
+  <path d="M 794 116 C 818 130, 824 160, 842 168" fill="none" stroke="#cf222e" stroke-width="2" marker-end="url(#ar)"/>
+
+  <text x="24" y="228" font-size="11.5" fill="#656d76">factual 은 자막을 Hybrid 검색 후 리랭킹 · overview 는 챕터 요약을 리랭킹 없이 종합 · 근거 검증 실패 시 1회 재호출 후 명시적 에러</text>
+</svg>
