@@ -36,7 +36,7 @@
 2. **자막 있는 YouTube URL 등록** → 인덱싱 완료까지 진행률을 보며 대기
 3. **질문 입력** → 답변에 붙은 `[mm:ss]` 근거 칩 클릭 → **영상 해당 지점으로 점프**
 
-> ⚠️ 현재는 자막(수동/자동 생성)이 있는 영상만 지원합니다. 자막이 없는 영상의 음성 인식(STT)은 Phase 5 예정입니다.
+> ⚠️ 현재는 자막(수동/자동 생성)이 있는 영상만 지원합니다. 자막이 없는 영상의 음성 인식(STT)은 Phase 6 예정입니다.
 
 <br />
 
@@ -162,7 +162,7 @@ YouTube URL을 입력하면 등록 상태를 토스트로 안내합니다. 좌�
   <em>📸 스크린샷 예정 — Ask 히스토리</em>
 </p>
 
-> 💡 **코넬식 학습 노트 자동 누적**은 Phase 3 예정 기능으로, 현재는 구현되어 있지 않습니다. 단계별 계획은 [ROADMAP.md](./ROADMAP.md)를 참고하세요.
+> 💡 **코넬식 학습 노트 자동 누적**은 Phase 5 예정 기능으로, 현재는 구현되어 있지 않습니다. 단계별 계획은 [ROADMAP.md](./ROADMAP.md)를 참고하세요.
 
 <br />
 
@@ -443,7 +443,7 @@ uv run mypy                                         # 타입 체크
 
 ## 🔨 향후 계획 <a id="향후-계획"></a>
 
-> Phase 2~7 로드맵과 Deferred 항목은 [ROADMAP.md](./ROADMAP.md)를 참고하세요. (Evaluation → 멀티턴 대화·코넬식 노트·Critic 루프 → 멀티모달(OCR·Vision) → Arq 워커 전환 순)
+> Phase 2~7 로드맵과 Deferred 항목은 [ROADMAP.md](./ROADMAP.md)를 참고하세요. (Evaluation → 멀티턴 대화 → 멀티모달(OCR·Vision) → 코넬식 노트·Critic 루프 → Arq 워커 전환 순)
 
 <br />
 

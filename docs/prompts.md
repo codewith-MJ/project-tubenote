@@ -48,7 +48,7 @@
 
 ## chapter_summarize (인덱싱 Stage 4)
 
-Chapter 별 자막을 요약해 `source="summary"` 청크로 적재한다(`application/chapter_summarize_service.py::summarize_chapters`). 이 요약은 **retrieval 전용** — overview Route 가 종합 질문에 답하려고 검색하는 재료다(영상 없이 읽는 서술형 노트는 Phase 3 note_init 가 별도 담당). Chapter 1개 = LLM 1회 호출.
+Chapter 별 자막을 요약해 `source="summary"` 청크로 적재한다(`application/chapter_summarize_service.py::summarize_chapters`). 이 요약은 **retrieval 전용** — overview Route 가 종합 질문에 답하려고 검색하는 재료다(영상 없이 읽는 서술형 노트는 Phase 5 note_init 가 별도 담당). Chapter 1개 = LLM 1회 호출.
 
 ### 출력 schema
 
@@ -213,7 +213,7 @@ LLM 은 아래 구조화 출력만 생성한다. `anchor_sec`(클릭 점프 시�
 | 본문에 타임스탬프를 쓰지 않음 — 시간/점프는 citation 칩(서버 도출 anchor)만 | LLM 이 본문에 적는 인라인 `[mm:ss]` 는 실제 근거 위치와 어긋났다(본문 `[01:05]` vs 칩 `[02:08]`). LLM 이 쓴 초는 신뢰 불가라 단일 진실을 서버 도출 anchor 로 일원화 (D-006) |
 | sparse-only(payload 없는) 청크 컨텍스트 제외 | `quote` 매칭 원본 자막이 없어 인용 불가 (D-002) |
 
-> 근거 부족 시 자동 재생성·"근거됐으나 부정확한 답" 판정은 Phase 3 Critic 영역. Phase 1 은 검색 선
+> 근거 부족 시 자동 재생성·"근거됐으나 부정확한 답" 판정은 Phase 5 Critic 영역. Phase 1 은 검색 선
 > 게이트(`AskService`)로 근거 없음을 스트리밍 전 차단한다.
 
 ---
@@ -271,6 +271,6 @@ factual 과 동일 — `{answer, citations:[{chunk_id, quote}]}`. `anchor_sec` �
 
 ---
 
-## Critic (Phase 3)
+## Critic (Phase 5)
 
-근거 부족 시 자동 재생성·"근거됐으나 부정확한 답" 판정은 Phase 3 Critic 영역이다. Phase 1 은 검색 선 게이트(`AskService`)로 근거 없음을 스트리밍 전 차단한다. Critic 프롬프트는 Phase 3 에서 이 문서에 추가한다.
+근거 부족 시 자동 재생성·"근거됐으나 부정확한 답" 판정은 Phase 5 Critic 영역이다. Phase 1 은 검색 선 게이트(`AskService`)로 근거 없음을 스트리밍 전 차단한다. Critic 프롬프트는 Phase 5 에서 이 문서에 추가한다.

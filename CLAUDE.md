@@ -28,7 +28,7 @@
 
 ## 3. 아키텍처
 
-> 상세 의사결정은 [docs/adr/](./docs/adr/) 14건 + [docs/prd/0001-phase1-text-rag-ask.md](./docs/prd/0001-phase1-text-rag-ask.md). 이 섹션은 빠른 참조용 요약.
+> 상세 의사결정은 [docs/adr/](./docs/adr/) 13건 + [docs/prd/0001-phase1-text-rag-ask.md](./docs/prd/0001-phase1-text-rag-ask.md). 이 섹션은 빠른 참조용 요약.
 
 ### 3.1 문서 위치 매핑
 
@@ -37,7 +37,7 @@
 | 전체 개요·기술 스택·구조 | [README.md](./README.md) |
 | 도메인 용어집 | [CONTEXT.md](./CONTEXT.md) |
 | Phase 1~7 로드맵·Deferred 목록 | [ROADMAP.md](./ROADMAP.md) |
-| 아키텍처 결정 14건 | [docs/adr/](./docs/adr/) |
+| 아키텍처 결정 13건 | [docs/adr/](./docs/adr/) |
 | 백엔드(FastAPI) 작업 지침 | [apps/api/CLAUDE.md](./apps/api/CLAUDE.md) |
 | 프론트엔드(Next.js) 작업 지침 | [apps/web/CLAUDE.md](./apps/web/CLAUDE.md) |
 
@@ -132,14 +132,14 @@ api → application → domain ← ports ← adapters
 | Supabase | Postgres + Auth (Google OAuth) + RLS | `.env` Supabase keys | Phase 1 |
 | Upstash Redis | 캐시·세션·Arq broker (Phase 6) | `.env` Upstash keys | Phase 1 |
 | LangSmith | LangGraph·LLM tracing (ADR 0013) | `.env` `LANGSMITH_*` | Phase 1 (통합) |
-| Modal.com | GPU 워커 (멀티모달) | `.env` Modal token | Phase 5 |
-| faster-whisper | STT 폴백 | 로컬/Modal | Phase 5 |
+| Modal.com | GPU 워커 (멀티모달) | `.env` Modal token | Phase 4+ (GPU 도입 시) |
+| faster-whisper | STT 폴백 | 로컬/Modal | Phase 6 |
 
 ### 5.2 핵심 데이터 흐름
 
-- **Indexing Pipeline** (Stage 단위 멱등): `transcript_fetch → chapter_split → chunking → chapter_summarize → embedding → qdrant_upsert → bm25_build → note_init (Phase 3) → keyframe_extract (Phase 5) → ocr_vision (Phase 5)`
-- **Ask Graph**: `Router → Retrieve → Rerank? → Answer` (Rerank는 조건부, overview Route 우회). Phase 3: `Critic` + 재검색 루프 ≤2. 구현 함수명은 snake_case (§6.2)
-- **Route 분기**: `factual` → caption / `overview` → summary / `visual` → ocr+vision (Phase 5) / `note_recall` → note (Phase 3)
+- **Indexing Pipeline** (Stage 단위 멱등): `transcript_fetch → chapter_split → chunking → chapter_summarize → embedding → qdrant_upsert → bm25_build → keyframe_extract (Phase 4) → ocr_vision (Phase 4) → note_init (Phase 5)`
+- **Ask Graph**: `Router → Retrieve → Rerank? → Answer` (Rerank는 조건부, overview Route 우회). Phase 5: `Critic` + 재검색 루프 ≤2. 구현 함수명은 snake_case (§6.2)
+- **Route 분기**: `factual` → caption / `overview` → summary / `visual` → ocr+vision (Phase 4) / `note_recall` → note (Phase 5)
 
 ### 5.3 Phase·일정
 

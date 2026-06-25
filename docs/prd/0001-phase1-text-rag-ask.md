@@ -16,7 +16,7 @@ Phase 1은 텍스트 자막만 다루며(Caption·Summary Source 2종), Citation
 
 1. 학습자로서, YouTube URL을 등록하고 싶다. 그래야 영상을 학습 어시스턴트에 추가할 수 있다.
 2. 학습자로서, 영상 등록 후 현재 IndexingJob의 Stage 진행률을 보고 싶다. 그래야 언제 Ask를 시작할 수 있는지 알 수 있다.
-3. 학습자로서, 자막이 없는 영상을 등록했을 때 명확한 실패 메시지를 받고 싶다. 그래야 다른 영상을 시도할지 STT 폴백을 기다릴지 판단할 수 있다 (STT는 Phase 5).
+3. 학습자로서, 자막이 없는 영상을 등록했을 때 명확한 실패 메시지를 받고 싶다. 그래야 다른 영상을 시도할지 STT 폴백을 기다릴지 판단할 수 있다 (STT는 Phase 6).
 4. 학습자로서, 인덱싱이 끝난 영상에 자연어로 질문하고 싶다. 그래야 긴 영상을 처음부터 보지 않고도 핵심을 얻을 수 있다.
 5. 학습자로서, 답변이 스트리밍되어 표시되기를 원한다. 그래야 응답 지연을 체감하지 않는다.
 6. 학습자로서, 답변에 포함된 `[mm:ss]` Citation을 클릭하면 영상이 해당 Anchor로 점프하기를 원한다. 그래야 답변 근거를 직접 확인할 수 있다.
@@ -55,7 +55,7 @@ Phase 1은 텍스트 자막만 다루며(Caption·Summary Source 2종), Citation
 - **routing**: query → Route. 규칙 우선(명확한 overview 신호어 "요약"·"총정리"·"개요" 등 → `overview`. "핵심"·"정리"·"개념"처럼 뒤 명사에 따라 의미가 갈리는 모호어는 의도적으로 제외해 LLM 판단에 위임 — 오탐 회피), miss 시 LLM few-shot. LLMClient 포트에 의존.
 - **citation**: LLM 출력 JSON 파싱·검증 (`{ answer, citations: [{ anchor_sec, chunk_id, quote }] }`). citations 비면 invalid 판정.
 - **url_parsing**: YouTube URL(다양한 포맷 `youtu.be/...`, `youtube.com/watch?v=...`, `youtube.com/embed/...`) → video_id 정규화. 실패 시 도메인 에러.
-- **models**: Segment, Chunk, Chapter, Note(Phase 3), Citation, Anchor, IndexingJob, Stage.
+- **models**: Segment, Chunk, Chapter, Note(Phase 5), Citation, Anchor, IndexingJob, Stage.
 
 scoring (Recall@K, MRR, Anchor hit rate)·EvalRunner는 Phase 2 PRD에서 정의.
 
@@ -66,7 +66,7 @@ scoring (Recall@K, MRR, Anchor hit rate)·EvalRunner는 Phase 2 PRD에서 정의
   Stage 출력은 영속 저장소(Postgres·Qdrant)를 source of truth로 사용한다. 즉 chapter_split → `chapters` 테이블에 저장, chunking/chapter_summarize → 그 다음 Stage(embedding → qdrant_upsert)로 메모리 전달 후 Qdrant 적재. chunking·chapter_summarize 단계는 별도 staging 테이블 없이 재시작 시 chapter 데이터로부터 재실행(결정적). 멱등성은 결정적 `chunk_id` 생성 규칙으로 보장 (아래 Qdrant Schema 참조).
 
   Stage 목록:
-  1. `transcript_fetch` — TranscriptSource 호출, 자막 종류 판별. 자막 완전 없음(`kind: none`)이면 Job 실패(`no_transcript`). 자동생성 자막(`kind: auto-generated`)은 Phase 1에서 그대로 사용(정확도 한계는 알려진 약점, Phase 5 STT 폴백으로 해소).
+  1. `transcript_fetch` — TranscriptSource 호출, 자막 종류 판별. 자막 완전 없음(`kind: none`)이면 Job 실패(`no_transcript`). 자동생성 자막(`kind: auto-generated`)은 Phase 1에서 그대로 사용(정확도 한계는 알려진 약점, Phase 6 STT 폴백으로 해소).
   2. `chapter_split` — Chapter 분할. 자막을 LLMClient에 넘겨 의미 단위로 분할(구조화 출력). 결과를 `chapters` 테이블에 upsert. LLM 호출 실패·빈 결과는 명시적 에러(`chapter_split` 실패)로 throw — 무작정 시간 윈도우로 가르는 fallback은 두지 않는다.
   3. `chunking` — Segment[] + Chapter[] → Chunk[]. 결정적 chunk_id 생성.
   4. `chapter_summarize` — Chapter별 요약 텍스트 생성(LLMClient) → `source: summary` Chunk 1개씩 추가. `overview` Route의 검색 대상이 됨.
@@ -88,7 +88,7 @@ scoring (Recall@K, MRR, Anchor hit rate)·EvalRunner는 Phase 2 PRD에서 정의
 - `VideoStore.get(video_id) -> Video | None / create(video_id, title, duration_sec)` (글로벌 videos 테이블, service_role 로 RLS 우회)
 - `LibraryStore.add(user_id, video_id) / list_by_user(user_id) / remove(user_id, video_id)` (사용자 라이브러리 users_videos)
 
-NoteStore는 Phase 3 PRD에서 정의.
+NoteStore는 Phase 5 PRD에서 정의.
 
 ### Adapters
 
@@ -114,7 +114,7 @@ AgentState = {
 
 노드 (디자인 명 = PascalCase per CLAUDE.md §6.2 / 구현 함수 = snake_case Python convention):
 `Router` (`router_node`) → `Retrieve` (`retrieve_node`) → `Rerank` (`rerank_node`)? → `Answer` (`answer_node`). `Rerank`는 조건부 — overview Route는 우회.
-Phase 3 추가: `iteration` 필드 + `Critic` (`critic_node`) + 조건부 엣지로 `Retrieve` 재진입.
+Phase 5 추가: `iteration` 필드 + `Critic` (`critic_node`) + 조건부 엣지로 `Retrieve` 재진입.
 
 ### Specialist 설정 (Route별)
 
@@ -174,7 +174,7 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 - **users_videos** (사용자 라이브러리): `(user_id, video_id) PK`, added_at
 - **indexing_jobs**: `job_id PK`, user_id FK, video_id FK, status, stage, stage_index, total_stages, error jsonb, created_at, updated_at. 동시 인덱싱 방지를 위한 부분 UNIQUE 인덱스: `CREATE UNIQUE INDEX ON indexing_jobs (video_id) WHERE status IN ('pending', 'running')`.
 - **ask_history**: `ask_id PK`, user_id FK, video_id FK, query, answer, citations jsonb, route, latency_ms, error_code, created_at. 인덱스 `(user_id, video_id, created_at desc, ask_id desc)`(keyset 페이지네이션 타이브레이크). 모든 Ask 결과(성공·근거부족·인프라오류)를 기록(디버깅·평가 재현). 라이브러리에서 영상 제거 시 해당 사용자의 기록은 함께 삭제.
-- **notes** (Phase 3): `note_id PK`, user_id FK, video_id FK, chapter_id FK, transcript_distilled, learner_questions jsonb, learner_insights, updated_at
+- **notes** (Phase 5): `note_id PK`, user_id FK, video_id FK, chapter_id FK, transcript_distilled, learner_questions jsonb, learner_insights, updated_at
 
 #### RLS (Row Level Security)
 
@@ -189,7 +189,7 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
   {
     chunk_id, video_id, chapter_index,
     start_sec, end_sec, text,
-    source: "caption" | "summary",         // Phase 5: + "ocr" | "vision"; Phase 3: + "note"
+    source: "caption" | "summary",         // Phase 4: + "ocr" | "vision"; Phase 5: + "note"
     user_id?,                              // source=note 일 때만
     segments: [{start_sec, end_sec, text}] // source=caption 일 때만, Anchor 정밀도 확보용
   }
@@ -197,11 +197,11 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 - **chunk_id 생성 규칙** (결정적, upsert 멱등성 보장):
   - caption: `{video_id}:caption:{chapter_index}:{chunk_offset_in_chapter}` (chapter 내 0-based 순서)
   - summary: `{video_id}:summary:{chapter_index}` (Chapter당 1개)
-  - note (Phase 3): `{video_id}:note:{user_id}:{chapter_index}`
+  - note (Phase 5): `{video_id}:note:{user_id}:{chapter_index}`
 
 ### Cross-cutting
 
-- **Citation 강제**: AnswerGenerator는 JSON 구조 출력. citations 비면 1회 재호출, 그래도 비면 `no_grounding` 에러 반환. Phase 3에서 Critic 노드로 승격하여 재검색 루프로 확장.
+- **Citation 강제**: AnswerGenerator는 JSON 구조 출력. citations 비면 1회 재호출, 그래도 비면 `no_grounding` 에러 반환. Phase 5에서 Critic 노드로 승격하여 재검색 루프로 확장.
 - **Source 필터링**: Phase 1은 `caption` + `summary` 2종만 사용. Router가 `factual` 분류 → `source: caption`, `overview` → `source: summary`.
 - **Anchor 정밀도**:
   - caption Source: Segment 단위. AnswerGenerator가 Chunk payload의 `segments` 리스트에서 정답을 포함하는 Segment를 선택해 `anchor_sec` 채움.
@@ -244,20 +244,20 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 
 Phase 1 PRD 범위 밖. ROADMAP.md 참조.
 
-- STT 폴백 (faster-whisper, Modal.com 워커) → Phase 5
-- OCR + Vision caption → Phase 5
+- STT 폴백 (faster-whisper, Modal.com 워커) → Phase 6
+- OCR + Vision caption → Phase 4
 - CLIP 시각 검색 → Phase 7
-- 코넬 Note 자동 생성·편집·동기화·MD export → Phase 3·4
-- Importance Score (Chapter ★) → Phase 3
-- 영상 내 키워드 Search UI → Phase 3
-- Critic / Self-correction 노드 (Phase 1은 1회 재호출 후 명시적 에러) → Phase 3
-- 노트·재생 양방향 동기화 UI → Phase 4
+- 코넬 Note 자동 생성·편집·동기화·MD export → Phase 5
+- Importance Score (Chapter ★) → Phase 5
+- 영상 내 키워드 Search UI → Phase 5
+- Critic / Self-correction 노드 (Phase 1은 1회 재호출 후 명시적 에러) → Phase 5
+- 노트·재생 양방향 동기화 UI → Phase 5
 - 다중 영상 cross-search → Phase 7
 - 플레이리스트/채널 단위 인덱싱 → Phase 7
 - Arq 전환 (Phase 1은 FastAPI BackgroundTasks) → Phase 6
 - Rate limit, 사용량 대시보드 → Phase 6
 - GitHub Actions 평가 자동화 → Phase 2 후반/Phase 6
-- 모바일 반응형 UI 완성도 (데스크탑 우선, 모바일 best-effort) → Phase 4
+- 모바일 반응형 UI 완성도 (데스크탑 우선, 모바일 best-effort) → Phase 5
 - 답변 캐싱 (동일 질의 단기 재사용) → Phase 6
 - 이메일·비밀번호 가입 (Phase 1은 Google OAuth만) → Phase 6 이후
 - Sentry·헬스체크·모니터링 → Phase 6

@@ -15,11 +15,11 @@ _Avoid_: Caption line, subtitle entry
 _Avoid_: Window, Block
 
 **Chapter**:
-영상의 의미 단위 학습 블록. 요약·Note(Phase 3)·검색의 기준이며 Chunk N개의 상위 그룹. 자막을 LLM이 의미 단위로 분할해 생성한다(출처와 무관하게 일관된 굵기 확보). 영상 이동용 **Marker**와 목적·출처가 다르다. UI 라벨: "목차".
+영상의 의미 단위 학습 블록. 요약·Note(Phase 5)·검색의 기준이며 Chunk N개의 상위 그룹. 자막을 LLM이 의미 단위로 분할해 생성한다(출처와 무관하게 일관된 굵기 확보). 영상 이동용 **Marker**와 목적·출처가 다르다. UI 라벨: "목차".
 _Avoid_: Section, Topic, Part
 
-**Marker** (Phase 4):
-영상을 이동(seek)하기 위한 지점. 출처는 제작자가 YouTube에 단 native chapter. 학습 단위인 **Chapter**와 달리 일관된 굵기를 요구하지 않으며 노트·요약에 쓰이지 않는다. UI 라벨: "챕터". Phase 4 영상 네비게이션에서 도입.
+**Marker** (Phase 5):
+영상을 이동(seek)하기 위한 지점. 출처는 제작자가 YouTube에 단 native chapter. 학습 단위인 **Chapter**와 달리 일관된 굵기를 요구하지 않으며 노트·요약에 쓰이지 않는다. UI 라벨: "챕터". Phase 5 영상 네비게이션에서 도입.
 _Avoid_: Chapter(우리 의미 단위), Waypoint
 
 ### Note
@@ -43,9 +43,9 @@ _Avoid_: Summary, Memo
 Chunk의 출처 타입. 단일 Qdrant collection에 모든 Source의 Chunk를 적재하고 payload `source` 필드로 구분.
 - `caption` — 자막 Segment 묶음 (텍스트 RAG 기본)
 - `summary` — Chapter LLM 요약 (멀티스케일)
-- `ocr` — 키프레임 OCR 텍스트 (Phase 5)
-- `vision` — 키프레임 Vision caption (Phase 5)
-- `note` — 사용자 Note 3필드 통합 (Phase 3)
+- `ocr` — 키프레임 OCR 텍스트 (Phase 4)
+- `vision` — 키프레임 Vision caption (Phase 4)
+- `note` — 사용자 Note 3필드 통합 (Phase 5)
 
 **Hybrid Index**:
 Dense (Qdrant 임베딩) + Sparse (BM25) 두 인덱스 결합. 같은 Chunk universe 공유, 다른 표현.
@@ -60,8 +60,8 @@ _Avoid_: Multi-index, Multi-vector
 질의 유형 분류 결과. LangGraph 그래프에서 어떤 Specialist 서브그래프로 분기할지 결정.
 - `factual` — 특정 사실·발언 위치 찾기 → caption Source
 - `overview` — 전체/Chapter 종합 요약 → summary Source
-- `visual` — 시각 자료 위치 찾기 → ocr+vision Source (Phase 5)
-- `note_recall` — 본인 노트에서 검색 → note Source (Phase 3)
+- `visual` — 시각 자료 위치 찾기 → ocr+vision Source (Phase 4)
+- `note_recall` — 본인 노트에서 검색 → note Source (Phase 5)
 
 **Router**:
 질의를 Route로 분류하는 LangGraph 노드. Hybrid 방식: 키워드 규칙 우선, fallback 시 LLM few-shot.
@@ -70,7 +70,7 @@ _Avoid_: Multi-index, Multi-vector
 Route별 서브그래프. 내부 노드 구성: retrieve → rerank → answer. Route마다 retrieval 전략(필터·top-K·reranker)이 다름.
 
 **Critic**:
-Answer 후 faithfulness 자체평가 노드. 점수 미달 시 재검색 루프(max 2 iter). Phase 3 진입 시점에 추가.
+Answer 후 faithfulness 자체평가 노드. 점수 미달 시 재검색 루프(max 2 iter). Phase 5 진입 시점에 추가.
 
 ### Reference
 
@@ -122,10 +122,10 @@ Baseline ↔ Variant 점수 비교 행위.
 1 Video 등록 = 1 IndexingJob. 외부에서 보면 "영상을 인덱스에 넣는 과정" 전체. 상태: pending → running → completed | failed.
 
 **Stage**:
-IndexingJob 내부 단계. 순서: transcript_fetch → chapter_split → chunking → chapter_summarize → embedding → qdrant_upsert → bm25_build → note_init (Phase 3) → keyframe_extract (Phase 5) → ocr_vision (Phase 5). 각 Stage 멱등, Stage 단위 재시도 + 부분 결과 보존. Phase 1은 1~7까지 활성.
+IndexingJob 내부 단계. 순서: transcript_fetch → chapter_split → chunking → chapter_summarize → embedding → qdrant_upsert → bm25_build → keyframe_extract (Phase 4) → ocr_vision (Phase 4) → note_init (Phase 5). 각 Stage 멱등, Stage 단위 재시도 + 부분 결과 보존. Phase 1은 1~7까지 활성.
 
 - `chapter_summarize` (Phase 1, retrieval 최적화): Chapter별 간결·키워드 풍부한 요약 생성 → `summary` Source Chunk로 인덱싱.
-- `note_init` (Phase 3, 학습 노트 최적화): Chapter별 서술형·맥락 포함 `transcript_distilled` 생성 → Note row 초기화 (`learner_questions=[]`, `learner_insights=[]`). 프롬프트·출력 형식이 `chapter_summarize`와 다르므로 분리 Stage 유지.
+- `note_init` (Phase 5, 학습 노트 최적화): Chapter별 서술형·맥락 포함 `transcript_distilled` 생성 → Note row 초기화 (`learner_questions=[]`, `learner_insights=[]`). 프롬프트·출력 형식이 `chapter_summarize`와 다르므로 분리 Stage 유지.
 
 **Worker**:
 IndexingJob 처리 백그라운드 실행자. MVP는 FastAPI BackgroundTasks, Phase 6는 Arq worker.
@@ -136,7 +136,7 @@ IndexingJob 처리 백그라운드 실행자. MVP는 FastAPI BackgroundTasks, Ph
 사용자가 자연어 질문을 입력하면 LangGraph + LLM이 답변 + Citation 생성. API: `POST /ask`. SSE 스트리밍.
 _Avoid_: Q&A, Chat, Query
 
-**Search** (Phase 3):
+**Search** (Phase 5):
 사용자가 키워드를 입력하면 BM25가 매칭 Segment 리스트 반환. LLM 호출 없음. API: `GET /search`. 결과 단위는 Segment (Chunk 아님). Phase 1에선 미제공 (ROADMAP / PRD 0001 line 248).
 _Avoid_: Keyword query, Find
 
