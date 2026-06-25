@@ -2,7 +2,8 @@
 
 YouTube 영상을 자막 기반 RAG와 LangGraph Agent로 분석해 **질의응답·타임스탬프 탐색·코넬식 학습 노트 자동 누적**을 지원하는 학습 어시스턴트.
 
-> **Status**: Phase 1 (Text-RAG MVP) — 설계 완료, 구현 진행 중.
+> **Status**: Phase 1 (Text-RAG MVP) — 구현 완료 · 운영 배포됨.
+> **Live**: https://tubenote-bice.vercel.app
 
 ---
 
@@ -180,6 +181,35 @@ uv run mypy                                         # 타입 체크
 - Domain·application 레이어 변경 시 대응 테스트 작성 필수 (pre-commit hook 강제)
 - CI는 도메인+애플리케이션 커버리지 90% 미달 시 fail
 - 자세한 정책: [docs/prd/0001-phase1-text-rag-ask.md#testing-decisions](./docs/prd/0001-phase1-text-rag-ask.md#testing-decisions)
+
+---
+
+## Deployment
+
+Phase 1은 운영에 배포되어 공개 URL로 동작한다. 토폴로지·구성 결정 근거는 [ADR 0014](./docs/adr/0014-deployment-topology-hosted-inference.md).
+
+| 구성 | 플랫폼 | 비고 |
+|---|---|---|
+| Frontend | Vercel | Next.js, Root Directory = `apps/web` |
+| Backend API | Railway | 루트 `Dockerfile`, 단일 인스턴스(인메모리 진행률 broker 전제) |
+| Postgres + Auth | Supabase (us-west) | RLS · Google OAuth |
+| Vector DB | Qdrant Cloud (us-west) | 단일 collection `chunks` |
+| Embedding (운영) | Hugging Face Inference (bge-m3) | 배포는 로컬 모델 대신 호스팅 추론 |
+| Reranking (운영) | Cohere Rerank | 배포는 호스팅 추론 — 모델 교체(`Reranker` 포트 경유, ADR 0001) |
+
+인터랙티브 경로 지연을 줄이기 위해 API·Postgres·벡터 DB와 외부 AI 제공자(주로 미국)를 **us-west로 정렬**했다.
+
+### 배포 흐름
+
+- **`main` = 운영 브랜치.** `develop` → `main` 머지 시 CI 통과 후 Railway·Vercel이 자동 재배포한다.
+- 무거운 로컬 모델(torch·Ollama·sentence-transformers)은 배포 이미지에서 제외하고(`uv sync --no-group local`), 임베딩·리랭킹을 호스팅 추론(HF·Cohere)으로 분리해 API 박스를 얇게 유지한다.
+- 로컬/배포 런타임은 환경 변수로 고른다: `EMBEDDING_RUNTIME`(`ollama` | `huggingface`) · `RERANKER_RUNTIME`(`sentence_transformers` | `cohere`).
+
+### 환경 변수 / 시크릿
+
+- 운영 시크릿은 각 플랫폼(Railway·Vercel) 대시보드에만 둔다(레포 미포함).
+- **프론트의 `NEXT_PUBLIC_*`는 빌드 시점에 코드로 인라인된다** — Vercel에서 값 변경 후에는 반드시 **재빌드**해야 반영된다(런타임 주입인 Railway와 다른 점).
+- 변수 목록: 백엔드 [`apps/api/.env.example`](./apps/api/.env.example) · 프론트 [`apps/web/.env.example`](./apps/web/.env.example).
 
 ---
 
