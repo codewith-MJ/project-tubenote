@@ -13,7 +13,7 @@
 ## Phases
 
 ### Phase 1 — Text RAG MVP
-yt-dlp 자막 수집, Chunking, bge-m3 + Qdrant, Hybrid retriever + bge-reranker, LangGraph Router(factual/overview) + Specialist, Citation 강제, Ask UI(Next.js + SSE), Supabase Auth, Fly.io + Vercel 배포.
+yt-dlp 자막 수집, Chunking, bge-m3 + Qdrant, Hybrid retriever + bge-reranker, LangGraph Router(factual/overview) + Specialist, Citation 강제, Ask UI(Next.js + SSE), Supabase Auth, Railway + Vercel 배포.
 
 ### Phase 2 — Evaluation Baseline
 Golden Set 영상 3×10 → 5×30 확장, LangSmith 트레이싱, Retrieval/Generation/Routing/Anchor Eval, Ablation(chunking·retriever·reranker·**BM25 형태소 토큰화** ← Deferred 참조).

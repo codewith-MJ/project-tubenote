@@ -183,3 +183,33 @@ def test_upsert_rejects_wrong_dimension() -> None:
 
     with pytest.raises(VectorStoreError):
         store.upsert([bad_point])
+
+
+def _record_client_kwargs(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
+    """QdrantClient 생성자 인자를 가로채 기록 — 실 연결 없이 from_url 배선만 검증."""
+    captured: dict[str, object] = {}
+
+    def fake_client(**kwargs: object) -> object:
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr("adapters.qdrant.vector_store.QdrantClient", fake_client)
+    return captured
+
+
+def test_from_url_passes_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """클라우드(인증) 연결용 — from_url 이 api_key 를 QdrantClient 로 전달하는지."""
+    captured = _record_client_kwargs(monkeypatch)
+
+    QdrantVectorStore.from_url("https://cloud.example:6333", api_key="secret")
+
+    assert captured == {"url": "https://cloud.example:6333", "api_key": "secret"}
+
+
+def test_from_url_without_api_key_passes_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    """로컬(키 없음) 불변 — api_key 미지정 시 None 으로 전달돼 docker 로컬 동작이 깨지지 않음."""
+    captured = _record_client_kwargs(monkeypatch)
+
+    QdrantVectorStore.from_url("http://localhost:6333")
+
+    assert captured == {"url": "http://localhost:6333", "api_key": None}

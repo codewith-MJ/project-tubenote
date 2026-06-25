@@ -77,7 +77,7 @@ router_node → retrieve_node → rerank_node → answer_node
 | LLM (judge, Phase 2) | cross-family 모델 | self-preference bias 방지 |
 | Tracing | LangSmith | LangGraph 노드·LLM 호출 trace 자동화 (ADR 0013) |
 | Worker (MVP) | FastAPI BackgroundTasks → Arq (Phase 6) | MVP는 인프라 최소, 트래픽 시 전환 |
-| Deploy | Vercel (frontend) + Fly.io (backend) + Modal.com (GPU, Phase 5) | 비용 0~$30/월, 단계별 GPU 도입 |
+| Deploy | Vercel (frontend) + Railway (backend) + Modal.com (GPU, Phase 5) | 비용 0~$30/월, 단계별 GPU 도입 |
 
 ---
 

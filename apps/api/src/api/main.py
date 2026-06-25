@@ -6,7 +6,8 @@ from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy import Engine, create_engine
 
 from adapters.bm25.sparse_index import Bm25SparseIndex
-from adapters.ollama.embedder import OllamaEmbedder
+from adapters.cohere.reranker import CohereReranker
+from adapters.huggingface.embedder import HuggingFaceEmbedder
 from adapters.openai.llm_client import OpenAILLMClient
 from adapters.postgres.ask_history_store import PostgresAskHistoryStore
 from adapters.postgres.chapter_store import PostgresChapterStore
@@ -15,7 +16,6 @@ from adapters.postgres.library_store import PostgresLibraryStore
 from adapters.postgres.video_store import PostgresVideoStore
 from adapters.progress.broker import InMemoryProgressBroker
 from adapters.qdrant.vector_store import QdrantVectorStore
-from adapters.sentence_transformers.reranker import SentenceTransformersReranker
 from adapters.ytdlp.transcript_source import YtDlpTranscriptSource
 from api.auth.jwt_verifier import build_jwks_client
 from api.auth.middleware import AuthGateMiddleware
@@ -33,10 +33,51 @@ from graph.build import build_ask_graph
 from graph.state import AgentState
 from ports.embedder import Embedder
 from ports.job_store import JobStore
+from ports.reranker import Reranker
 from ports.sparse_index import SparseIndex
 from ports.transcript_source import TranscriptSource
 from ports.vector_store import VectorStore
 from ports.video_store import VideoStore
+
+
+def _make_embedder(settings: Settings) -> Embedder:
+    """EMBEDDING_RUNTIME 에 따라 임베더 어댑터를 선택한다(ADR 0014). 로컬 dev=ollama,
+    배포=huggingface(호스팅 추론으로 무거운 로컬 모델을 박스에서 분리). 알 수 없는 값은
+    사일런트 폴백 없이 명시적으로 실패한다(루트 절대 규칙)."""
+    runtime = settings.EMBEDDING_RUNTIME
+    if runtime == "ollama":
+        # ollama 는 optional 그룹 local 에만 있다(배포는 미설치). 최상위가 아닌 분기 내부에서
+        # import 해, huggingface 런타임으로 띄우는 얇은 배포 박스가 ollama 부재로 죽지 않게 한다.
+        from adapters.ollama.embedder import OllamaEmbedder
+
+        return OllamaEmbedder.from_url(
+            settings.OLLAMA_URL, model=settings.EMBEDDING_MODEL, dim=settings.EMBEDDING_DIM
+        )
+    if runtime == "huggingface":
+        return HuggingFaceEmbedder.from_token(
+            settings.HF_API_KEY, model=settings.HF_EMBEDDING_MODEL, dim=settings.EMBEDDING_DIM
+        )
+    raise ValueError(f"알 수 없는 EMBEDDING_RUNTIME: {runtime!r} (ollama|huggingface)")
+
+
+def _make_reranker(settings: Settings) -> Reranker:
+    """RERANKER_RUNTIME 에 따라 리랭커 어댑터를 선택한다(ADR 0014). 로컬 dev=sentence_transformers
+    (인프로세스 cross-encoder), 배포=cohere(호스팅 추론으로 무거운 로컬 모델을 박스에서 분리).
+    알 수 없는 값은 사일런트 폴백 없이 명시적으로 실패한다(루트 절대 규칙)."""
+    runtime = settings.RERANKER_RUNTIME
+    if runtime == "sentence_transformers":
+        # sentence-transformers(→torch) 는 optional 그룹 local 에만 있다(배포는 미설치). 최상위가
+        # 아닌 분기 내부에서 import 해, cohere 런타임으로 띄우는 얇은 배포 박스가 죽지 않게 한다.
+        from adapters.sentence_transformers.reranker import SentenceTransformersReranker
+
+        return SentenceTransformersReranker.from_model_name(
+            settings.RERANKER_MODEL, device=settings.RERANKER_DEVICE
+        )
+    if runtime == "cohere":
+        return CohereReranker.from_api_key(
+            settings.COHERE_API_KEY, model=settings.COHERE_RERANK_MODEL
+        )
+    raise ValueError(f"알 수 없는 RERANKER_RUNTIME: {runtime!r} (sentence_transformers|cohere)")
 
 
 def _make_bm25_rebuild(vector_store: VectorStore) -> Callable[[str], list[tuple[str, str]]]:
@@ -108,8 +149,8 @@ def _make_ask_graph_provider(
     sparse_index: SparseIndex,
 ) -> Callable[[], CompiledStateGraph[AgentState]]:
     """Ask 그래프를 지연 컴파일·캐시하는 provider 를 만든다. LLM 클라이언트와 reranker 는 첫 호출
-    때 지연 생성한다(LLM 은 빈 OPENAI_API_KEY 로 생성자가 즉시 실패하고, reranker 는 from_model_name
-    이 torch+모델을 로드해 무거우므로 app import 시점엔 둘 다 안 만든다). 그래프 컴파일 비용을 매
+    때 지연 생성한다(LLM 은 빈 OPENAI_API_KEY 로 생성자가 즉시 실패하고, reranker 의 로컬 기본값은
+    torch+모델을 로드해 무거우므로 app import 시점엔 둘 다 안 만든다). 그래프 컴파일 비용을 매
     요청마다 치르지 않도록 1회 빌드 후 캐시한다."""
     cache: dict[str, CompiledStateGraph[AgentState]] = {}
 
@@ -118,9 +159,7 @@ def _make_ask_graph_provider(
             llm = OpenAILLMClient.from_api_key(
                 settings.OPENAI_API_KEY, model=settings.OPENAI_CHAT_MODEL
             )
-            reranker = SentenceTransformersReranker.from_model_name(
-                settings.RERANKER_MODEL, device=settings.RERANKER_DEVICE
-            )
+            reranker = _make_reranker(settings)
             cache["graph"] = build_ask_graph(
                 embedder=embedder,
                 vector_store=vector_store,
@@ -152,12 +191,13 @@ def create_app() -> FastAPI:
     ask_history_store = PostgresAskHistoryStore(engine)
     progress_broker = InMemoryProgressBroker()
     transcript_source = YtDlpTranscriptSource()  # 메타·자막 fetch 를 register·worker 가 공유
-    # 임베딩·벡터·희소 인덱스 어댑터(클라이언트는 URL 만으로 생성 — 호출 시점에 연결).
-    embedder = OllamaEmbedder.from_url(
-        settings.OLLAMA_URL, model=settings.EMBEDDING_MODEL, dim=settings.EMBEDDING_DIM
-    )
+    # 임베딩·벡터·희소 인덱스 어댑터(클라이언트는 URL/토큰 만으로 생성 — 호출 시점에 연결).
+    embedder = _make_embedder(settings)
     vector_store = QdrantVectorStore.from_url(
-        settings.QDRANT_URL, collection=settings.QDRANT_COLLECTION, dim=settings.EMBEDDING_DIM
+        settings.QDRANT_URL,
+        collection=settings.QDRANT_COLLECTION,
+        dim=settings.EMBEDDING_DIM,
+        api_key=settings.QDRANT_API_KEY or None,
     )
     # BM25 는 영상별 in-memory 인덱스 1개를 프로세스 생애 동안 공유한다(인덱싱이 채우고
     # retrieve 가 읽음). lazy rebuild 배선은 retrieve 단위에서.

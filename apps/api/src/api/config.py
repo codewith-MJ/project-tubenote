@@ -31,14 +31,31 @@ class Settings(BaseSettings):
     OLLAMA_URL: str = "http://localhost:11434"
     EMBEDDING_MODEL: str = "bge-m3"
     EMBEDDING_DIM: int = 1024
+    # 임베딩 런타임 선택(ADR 0014): "ollama"(로컬 dev 기본) | "huggingface"(배포 호스팅 추론).
+    # 배포는 무거운 로컬 모델 대신 HF Inference API 로 임베딩을 보내 박스를 얇게 유지한다.
+    EMBEDDING_RUNTIME: str = "ollama"
+    # Hugging Face Inference API(배포 임베딩). 빈 값이면 호출 시점에 명시적으로 실패(사일런트 아님).
+    HF_API_KEY: str = ""
+    # HF 모델 id 는 repo 형식(BAAI/bge-m3) — Ollama 의 "bge-m3" 와 표기가 달라 별도 노출.
+    # 차원은 EMBEDDING_DIM(1024) 공유.
+    HF_EMBEDDING_MODEL: str = "BAAI/bge-m3"
     # Qdrant 벡터 DB(docker). 단일 collection + payload source 로 구분(ADR 0003).
     QDRANT_URL: str = "http://localhost:6333"
     QDRANT_COLLECTION: str = "chunks"
+    # Qdrant Cloud 인증 키(ADR 0014). 로컬 docker 는 빈 값 → 배선에서 None 으로 떨궈 키 없이 연결.
+    QDRANT_API_KEY: str = ""
     # 재정렬(factual Route Retrieve→Rerank). 인프로세스 실행(ADR 0001). 코드 수정 없이
     # 교체·비교가 가능하도록 설정값으로 노출. bge-reranker-v2-m3 = 다국어 cross-encoder.
     RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3"
     # 실행 디바이스. auto = mac(MPS)·배포(CPU) 자동 선택. MPS 문제 시 "cpu" 강제. 해석은 어댑터.
     RERANKER_DEVICE: str = "auto"
+    # 재정렬 런타임 선택(ADR 0014): "sentence_transformers"(로컬 dev 기본, 인프로세스) |
+    # "cohere"(배포 호스팅 추론). 배포는 무거운 로컬 cross-encoder 대신 Cohere Rerank 로 보낸다.
+    RERANKER_RUNTIME: str = "sentence_transformers"
+    # Cohere Rerank(배포 재정렬). 빈 값이면 호출 시점에 명시적으로 실패(사일런트 아님).
+    COHERE_API_KEY: str = ""
+    # Cohere 재정렬 모델 id. 코드 수정 없이 교체·비교가 가능하도록 설정값으로 노출.
+    COHERE_RERANK_MODEL: str = "rerank-v3.5"
     # LangSmith 트레이싱(ADR 0013). 기본 빈 값 = 꺼짐(키 없는 로컬·테스트는 무영향). 실제 활성화는
     # init_tracing 이 이 값을 os.environ 으로 옮겨야 동작한다(LangSmith SDK 는 os.environ 을 읽음).
     LANGSMITH_TRACING: str = ""
