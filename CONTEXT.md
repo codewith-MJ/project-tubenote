@@ -15,8 +15,12 @@ _Avoid_: Caption line, subtitle entry
 _Avoid_: Window, Block
 
 **Chapter**:
-의미 단위. 학습·노트·목차의 기준 단위. Chunk N개의 상위 그룹. 출처 우선순위: YouTube chapter API → LLM semantic 분할 → 시간 윈도우(10분) fallback.
+영상의 의미 단위 학습 블록. 요약·Note(Phase 3)·검색의 기준이며 Chunk N개의 상위 그룹. 자막을 LLM이 의미 단위로 분할해 생성한다(출처와 무관하게 일관된 굵기 확보). 영상 이동용 **Marker**와 목적·출처가 다르다. UI 라벨: "목차".
 _Avoid_: Section, Topic, Part
+
+**Marker** (Phase 4):
+영상을 이동(seek)하기 위한 지점. 출처는 제작자가 YouTube에 단 native chapter. 학습 단위인 **Chapter**와 달리 일관된 굵기를 요구하지 않으며 노트·요약에 쓰이지 않는다. UI 라벨: "챕터". Phase 4 영상 네비게이션에서 도입.
+_Avoid_: Chapter(우리 의미 단위), Waypoint
 
 ### Note
 

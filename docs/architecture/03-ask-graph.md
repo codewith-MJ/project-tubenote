@@ -9,7 +9,7 @@
 
 ## 다이어그램 1 — LangGraph 노드 전이 (State Machine)
 
-> 노드 명명: **PascalCase** = CLAUDE.md §6.2 / CONTEXT.md 표준 노드 이름. 괄호 안 `snake_case` = PRD 0001 line 113 implementation function 이름. (두 명세 정합화는 별도 PR)
+> 노드 명명 (CLAUDE.md §6.2 / PRD 0001 line 113 정합화 완료): 디자인 명 = **PascalCase**, 구현 함수 명 = `snake_case` (Python convention). 문서·다이어그램은 PascalCase 우선 표기, 괄호 안 `snake_case`로 구현 식별자 병기.
 
 ```mermaid
 stateDiagram-v2
@@ -182,14 +182,19 @@ CONTEXT.md §Reference + PRD 0001 §Cross-cutting 충실 구현.
 
 ## Specialist 설정 매핑 (PRD 0001 line 116-123)
 
-| Route | 활성 Phase | source 필터 | retrieve top-K | reranker | rerank top-K |
+| Route | 활성 Phase | source 필터 | retrieve top-K | reranker | Answer 컨텍스트 |
 |---|---|---|---|---|---|
-| `factual` | Phase 1 | `source = caption` | 50 | on (bge-reranker-v2-m3) | 5 |
-| `overview` | Phase 1 | `source = summary` | 20 | **off** (Chapter당 summary 1개 → 후보 적음) | 3 |
+| `factual` | Phase 1 | `source = caption` | 50 | on (bge-reranker-v2-m3)¹ | 상위 8 (`ANSWER_CONTEXT_TOP_N`) |
+| `overview` | Phase 1 | `source = summary` | 20 | **off** (Chapter당 summary 1개 → 후보 적음) | 검색 전부 (≤20)² |
 | `note_recall` | Phase 3 | `source = note` | TBD | TBD | TBD |
 | `visual` | Phase 5 | `source ∈ {ocr, vision}` | TBD | TBD | TBD |
 
-→ overview Route는 rerank_node 우회. 운영 파라미터는 application 설정으로 분리 (PRD 0001).
+¹ reranker 실통합은 #9. Phase 1 `rerank_node` 는 no-op 통과(reranked = retrieved).
+² overview 는 `rerank_node` 를 우회하고 검색된 summary 청크 전부(≤`OVERVIEW_RETRIEVE_TOP_K`=20)를
+Answer 컨텍스트로 준다 — 요약은 Chapter 당 1개라 top-20 이 사실상 영상 전체를 담아 종합 질문에
+Chapter 누락이 없어야 하기 때문(ai-quality-log D-009). rerank top-3 은 #9 reranker 도입 시 재검토.
+
+운영 파라미터는 application 설정으로 분리 (PRD 0001).
 
 ---
 

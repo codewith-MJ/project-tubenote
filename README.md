@@ -20,7 +20,7 @@ TubeNote는 자막을 의미 단위로 구조화하고, 근거(Citation)를 갖�
 - **Multi-indexing RAG** — 단일 Qdrant collection에 caption·summary Source를 함께 적재. Router가 질의 유형에 따라 분기.
 - **LangGraph Router + Specialist** — `factual` / `overview` Route를 분리해 Source 필터·전략 차별화.
 - **자막 우선 파이프라인** — 수동 자막 우선 사용, 자동생성·없음은 STT 폴백(Phase 5).
-- **사용자 라이브러리** — Supabase Auth (GitHub OAuth), 영상은 글로벌 공유·노트는 사용자별 격리.
+- **사용자 라이브러리** — Supabase Auth (Google OAuth), 영상은 글로벌 공유·노트는 사용자별 격리.
 
 확장 로드맵은 [ROADMAP.md](./ROADMAP.md) 참조.
 
@@ -71,13 +71,13 @@ router_node → retrieve_node → rerank_node → answer_node
 | Retriever | Hybrid (Dense + BM25, RRF) + bge-reranker-v2-m3 | 자막 도메인(고유명사·코드) 대응, reranker 추상화로 Cohere 교체 가능 (ADR 0001) |
 | Agent | LangGraph (Router + Specialist 패턴) | Source별 retrieval 분기 + Routing Eval 분리 (ADR 0002) |
 | DB | Supabase Postgres + RLS | 영상은 글로벌, 노트는 user_id 격리 (ADR 0008) |
-| Auth | Supabase Auth (GitHub OAuth) | RLS 통합으로 boilerplate 최소화 |
+| Auth | Supabase Auth (Google OAuth) | RLS 통합으로 boilerplate 최소화 |
 | Cache / Queue | Upstash Redis | 캐시·세션·Phase 6 Arq broker 통합 (ADR 0009) |
 | LLM (dev) | GPT-4o-mini | 비용 통제, Vision 통합 가능 |
 | LLM (judge, Phase 2) | cross-family 모델 | self-preference bias 방지 |
-| Tracing | Langfuse Cloud | LangGraph 노드·LLM 호출 trace 자동화 |
+| Tracing | LangSmith | LangGraph 노드·LLM 호출 trace 자동화 (ADR 0013) |
 | Worker (MVP) | FastAPI BackgroundTasks → Arq (Phase 6) | MVP는 인프라 최소, 트래픽 시 전환 |
-| Deploy | Vercel (frontend) + Fly.io (backend) + Modal.com (GPU, Phase 5) | 비용 0~$30/월, 단계별 GPU 도입 |
+| Deploy | Vercel (frontend) + Railway (backend) + Modal.com (GPU, Phase 5) | 비용 0~$30/월, 단계별 GPU 도입 |
 
 ---
 
@@ -138,21 +138,41 @@ Phase 2 PRD에서 EvalRunner·Golden Set 설계 상세화.
 
 ## Development
 
-> 구현 진행 중. 본 섹션은 코드 추가 시 업데이트.
-
 ### Prerequisites
 
 - Python 3.11+
-- Node.js 20+
-- Docker (Postgres·Redis·Qdrant 로컬 컨테이너)
-- Supabase 프로젝트 (Auth · Postgres)
-- OpenAI API key (LLM)
-- Langfuse 계정 (tracing, optional)
+- Docker Desktop (Redis · Qdrant 로컬 컨테이너)
+- [uv](https://docs.astral.sh/uv/) (`brew install uv`)
+- [GitHub CLI](https://cli.github.com/) (`brew install gh`) — GitHub PR 생성에 사용. 최초 1회 `gh auth login`
+
+Phase 1 구현 시 추가로 필요: Supabase 프로젝트 · OpenAI API key · LangSmith 계정(optional) · Node.js 20+ (frontend).
 
 ### Setup
 
 ```bash
-# 추후 추가
+# 1) 클론 후 1회: 가상환경 동기화 + git hooks 설치 (pre-commit + pre-push)
+uv sync
+uv run pre-commit install --install-hooks
+
+# 2) 환경 변수: 템플릿 복사 후 필요한 값 채우기
+#    Phase 1 최소: OPENAI_API_KEY, SUPABASE_* 키
+cp .env.example .env
+
+# 3) 로컬 인프라 기동 (Redis + Qdrant)
+docker compose up -d
+
+# 4) 동작 확인
+uv run pytest
+```
+
+> 커밋 시 pre-commit hook이 ruff · mypy · 시크릿 검사를 자동 실행하고, push 시 pre-push hook이 전체 pytest를 실행합니다. 작업 규약 상세는 [CLAUDE.md](./CLAUDE.md) 참조.
+
+### 일상 명령
+
+```bash
+uv run pytest                                       # 테스트
+uv run ruff check . && uv run ruff format --check . # 린트 + 포맷 검사
+uv run mypy                                         # 타입 체크
 ```
 
 ### Testing (TDD)

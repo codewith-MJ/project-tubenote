@@ -24,7 +24,7 @@ Phase 1은 텍스트 자막만 다루며(Caption·Summary Source 2종), Citation
 8. 학습자로서, "이 영상 핵심 3가지" 같은 종합 질문도 답변되기를 원한다. 그래야 Chapter 수준의 요약을 얻을 수 있다 (overview Route).
 9. 학습자로서, 영상 뷰어에서 YouTube를 직접 재생할 수 있기를 원한다. 그래야 답변과 영상 시청을 한 화면에서 할 수 있다.
 10. 학습자로서, 인덱싱 중인 영상에는 Ask가 비활성화되기를 원한다. 그래야 불완전한 결과를 받지 않는다.
-11. 학습자로서, GitHub 계정으로 로그인하고 싶다. 그래야 별도 계정 생성 없이 시작할 수 있다.
+11. 학습자로서, Google 계정으로 로그인하고 싶다. 그래야 별도 계정 생성 없이 시작할 수 있다.
 12. 학습자로서, 내가 라이브러리에 추가한 영상 목록만 보이기를 원한다. 그래야 다른 사용자의 활동에 방해받지 않는다.
 13. 학습자로서, 다른 사용자가 이미 인덱싱한 영상을 등록하면 즉시 Ask가 가능하기를 원한다(ADR 0008). 그래야 매번 인덱싱을 기다리지 않는다.
 14. 학습자로서, 다른 사용자가 인덱싱을 진행 중인 영상을 등록하면 별도 인덱싱 없이 같은 진행 상태를 공유하기를 원한다. 그래야 중복 작업을 기다리지 않는다.
@@ -36,7 +36,7 @@ Phase 1은 텍스트 자막만 다루며(Caption·Summary Source 2종), Citation
 20. 학습자로서, 로그아웃이 한 번의 클릭으로 가능하기를 원한다.
 21. 개발자로서, 모든 답변이 Citation을 반드시 포함하기를 원한다. 그래야 근거 없는 답변(hallucination)을 줄일 수 있다.
 22. 개발자로서, Router가 분류한 Route를 응답 메타데이터에 노출하기를 원한다. 그래야 디버깅·평가가 가능하다.
-23. 개발자로서, LangGraph 실행 trace가 Langfuse에 기록되기를 원한다. 그래야 노드별 레이턴시·토큰 사용량을 사후 분석할 수 있다.
+23. 개발자로서, LangGraph 실행 trace가 LangSmith에 기록되기를 원한다. 그래야 노드별 레이턴시·토큰 사용량을 사후 분석할 수 있다.
 
 ## Implementation Decisions
 
@@ -52,7 +52,7 @@ Phase 1은 텍스트 자막만 다루며(Caption·Summary Source 2종), Citation
 ### Modules (Domain)
 
 - **chunking**: Segment[] + Chapter[] → Chunk[]. 60초 윈도우 + 10초 overlap. Chapter 경계를 가로지르지 않음.
-- **routing**: query → Route. 규칙 우선(키워드: "요약", "핵심", "정리" 등 → `overview`), fallback LLM few-shot. LLMClient 포트에 의존.
+- **routing**: query → Route. 규칙 우선(명확한 overview 신호어 "요약"·"총정리"·"개요" 등 → `overview`. "핵심"·"정리"·"개념"처럼 뒤 명사에 따라 의미가 갈리는 모호어는 의도적으로 제외해 LLM 판단에 위임 — 오탐 회피), miss 시 LLM few-shot. LLMClient 포트에 의존.
 - **citation**: LLM 출력 JSON 파싱·검증 (`{ answer, citations: [{ anchor_sec, chunk_id, quote }] }`). citations 비면 invalid 판정.
 - **url_parsing**: YouTube URL(다양한 포맷 `youtu.be/...`, `youtube.com/watch?v=...`, `youtube.com/embed/...`) → video_id 정규화. 실패 시 도메인 에러.
 - **models**: Segment, Chunk, Chapter, Note(Phase 3), Citation, Anchor, IndexingJob, Stage.
@@ -67,7 +67,7 @@ scoring (Recall@K, MRR, Anchor hit rate)·EvalRunner는 Phase 2 PRD에서 정의
 
   Stage 목록:
   1. `transcript_fetch` — TranscriptSource 호출, 자막 종류 판별. 자막 완전 없음(`kind: none`)이면 Job 실패(`no_transcript`). 자동생성 자막(`kind: auto-generated`)은 Phase 1에서 그대로 사용(정확도 한계는 알려진 약점, Phase 5 STT 폴백으로 해소).
-  2. `chapter_split` — Chapter 분할. YouTube native chapter → LLMClient semantic 분할 → 시간 윈도우(10분) fallback. 결과를 `chapters` 테이블에 upsert.
+  2. `chapter_split` — Chapter 분할. 자막을 LLMClient에 넘겨 의미 단위로 분할(구조화 출력). 결과를 `chapters` 테이블에 upsert. LLM 호출 실패·빈 결과는 명시적 에러(`chapter_split` 실패)로 throw — 무작정 시간 윈도우로 가르는 fallback은 두지 않는다.
   3. `chunking` — Segment[] + Chapter[] → Chunk[]. 결정적 chunk_id 생성.
   4. `chapter_summarize` — Chapter별 요약 텍스트 생성(LLMClient) → `source: summary` Chunk 1개씩 추가. `overview` Route의 검색 대상이 됨.
   5. `embedding` — Embedder로 모든 Chunk 임베딩.
@@ -78,13 +78,15 @@ scoring (Recall@K, MRR, Anchor hit rate)·EvalRunner는 Phase 2 PRD에서 정의
 
 ### Ports (Interfaces)
 
-- `TranscriptSource.fetch(video_id) -> { segments, kind: manual | auto-generated | none, title, duration_sec, native_chapters? }`
-- `LLMClient.complete(messages, schema=None, stream=False) -> string | dict | AsyncIterator` (구조화 출력 + 스트리밍 지원)
+- `TranscriptSource.fetch(video_id) -> { segments, kind: manual | auto-generated | none, title, duration_sec }`
+- `LLMClient.complete(messages, schema=None) -> str | BaseModel` (구조화 출력: `schema` 지정 시 해당 모델 인스턴스, 미지정 시 텍스트). 스트리밍은 Ask SSE 단위에서 추가 예정.
 - `Embedder.embed(texts: list[str]) -> list[Vector]`
 - `VectorStore.upsert(collection, points)` / `search(query_vector, filters, top_k)`
 - `SparseIndex.build(video_id, chunks)` / `search(query, video_id, top_k)` (영상별 인덱스, lazy rebuild)
 - `Reranker.rerank(query, candidates, top_k) -> ranked_candidates`
 - `JobStore.create / update_stage / mark_failed / mark_completed / get / find_running_by_video`
+- `VideoStore.get(video_id) -> Video | None / create(video_id, title, duration_sec)` (글로벌 videos 테이블, service_role 로 RLS 우회)
+- `LibraryStore.add(user_id, video_id) / list_by_user(user_id) / remove(user_id, video_id)` (사용자 라이브러리 users_videos)
 
 NoteStore는 Phase 3 PRD에서 정의.
 
@@ -110,17 +112,18 @@ AgentState = {
 }
 ```
 
-노드: `router_node → retrieve_node → rerank_node? → answer_node`. `rerank_node`는 조건부 — overview Route는 우회.
-Phase 3 추가: `iteration` 필드 + `critic_node` + 조건부 엣지로 `retrieve_node` 재진입.
+노드 (디자인 명 = PascalCase per CLAUDE.md §6.2 / 구현 함수 = snake_case Python convention):
+`Router` (`router_node`) → `Retrieve` (`retrieve_node`) → `Rerank` (`rerank_node`)? → `Answer` (`answer_node`). `Rerank`는 조건부 — overview Route는 우회.
+Phase 3 추가: `iteration` 필드 + `Critic` (`critic_node`) + 조건부 엣지로 `Retrieve` 재진입.
 
 ### Specialist 설정 (Route별)
 
-| Route | Source 필터 | retrieve top-K | reranker | rerank top-K |
-|-------|------------|---------------|----------|--------------|
-| `factual` | `source = caption` | 50 | on | 5 |
-| `overview` | `source = summary` | 20 | **off** | 3 |
+| Route | Source 필터 | retrieve top-K | reranker | Answer 컨텍스트 |
+|-------|------------|---------------|----------|----------------|
+| `factual` | `source = caption` | 50 | on (실통합 #9, Phase 1은 no-op 통과) | 상위 8 (`ANSWER_CONTEXT_TOP_N`) |
+| `overview` | `source = summary` | 20 | **off** (rerank 우회) | 검색 전부 (≤20) |
 
-overview는 Chapter당 summary 1개 → 후보 수가 적고 reranker 효과 미미하여 우회. 운영 파라미터 변경 시 application 설정으로 분리.
+overview는 Chapter당 summary 1개 → 후보 수가 적고 reranker 효과가 미미하여 `rerank_node`를 우회한다. 검색된 summary 전부(≤20)를 Answer 컨텍스트로 주어 종합 질문에 Chapter 누락을 막는다(rerank top-K 재검토는 #9 reranker 도입 시). 운영 파라미터 변경 시 application 설정으로 분리. 근거: ai-quality-log D-009.
 
 ### API Contracts
 
@@ -132,10 +135,10 @@ overview는 Chapter당 summary 1개 → 후보 수가 적고 reranker 효과 미
   - 완료: `200 { video_id, job_id: null, already_indexed: true, already_indexing: false }` (라이브러리 자동 추가)
   - URL 정규화 실패: `400 { error_code: "invalid_url", ... }`
   - 길이 제한 초과: `422 { error_code: "video_too_long", ... }`
-- `GET /jobs/{job_id}` → `{ status: pending|running|completed|failed, stage, stage_index, total_stages, error? }`. `stage_index`는 1-based, `total_stages = 7`.
+- `GET /jobs/{job_id}` → `{ status: pending|running|completed|failed, stage, stage_index, total_stages, error? }`. `stage_index`는 **1-based**. `total_stages = 7`. 초기 상태: `status=pending`일 때 `stage=NULL`, `stage_index=NULL`. Stage 1 진입 시 worker가 `stage="transcript_fetch"`, `stage_index=1`로 set. Stage 완료마다 `stage_index` 증가, 모든 Stage 완료 시 `status=completed, stage_index=7`.
 - `GET /videos/{video_id}` → `{ video_id, title, duration_sec, indexed_at, chapters: [{chapter_index, title, start_sec, end_sec}] }`
-- `GET /videos` (사용자 라이브러리, RLS 적용) → `[ { video_id, title, indexed_at, added_at } ]`
-- `DELETE /videos/{video_id}/library` → `204` (사용자 라이브러리에서만 제거. 글로벌 영상·Chunk는 유지.)
+- `GET /videos` (사용자 라이브러리, RLS 적용) → `[ { video_id, title, indexed_at, added_at, status } ]`. `status`는 `ready` | `indexing` | `failed` — 저장값이 아니라 `indexed_at` + 영상의 최신 IndexingJob status 에서 도출한다: `indexed_at` 있으면 `ready`, 없고 최신 job 이 `failed` 면 `failed`, 그 외(`pending`·`running`·job 없음)는 `indexing`.
+- `DELETE /videos/{video_id}/library` → `204` (사용자 라이브러리에서 제거 + 해당 사용자의 ask_history 삭제. 글로벌 영상·Chunk·타 사용자 기록은 유지.)
 - `POST /ask` body `{ video_id, query }` → SSE 스트림
 - 모든 엔드포인트 `Authorization: Bearer <supabase_jwt>` 필요
 
@@ -158,7 +161,7 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 { "error_code": "string", "message": "human readable", "retryable": true }
 ```
 
-주요 코드: `invalid_url`, `private_video`, `no_transcript`, `video_too_long`, `indexing_failed`, `no_grounding`, `auth_required`, `forbidden`, `internal_error`.
+전체 에러 코드(HTTP·retryable·발생 위치)·SSE error 봉투·Job error 필드 계약은 [docs/api-spec.md](../api-spec.md)를 진실원천으로 둔다.
 
 #### 제약
 
@@ -170,11 +173,12 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 - **chapters** (글로벌): `chapter_id PK`, video_id FK, chapter_index, title, start_sec, end_sec. `UNIQUE (video_id, chapter_index)`.
 - **users_videos** (사용자 라이브러리): `(user_id, video_id) PK`, added_at
 - **indexing_jobs**: `job_id PK`, user_id FK, video_id FK, status, stage, stage_index, total_stages, error jsonb, created_at, updated_at. 동시 인덱싱 방지를 위한 부분 UNIQUE 인덱스: `CREATE UNIQUE INDEX ON indexing_jobs (video_id) WHERE status IN ('pending', 'running')`.
+- **ask_history**: `ask_id PK`, user_id FK, video_id FK, query, answer, citations jsonb, route, latency_ms, error_code, created_at. 인덱스 `(user_id, video_id, created_at desc, ask_id desc)`(keyset 페이지네이션 타이브레이크). 모든 Ask 결과(성공·근거부족·인프라오류)를 기록(디버깅·평가 재현). 라이브러리에서 영상 제거 시 해당 사용자의 기록은 함께 삭제.
 - **notes** (Phase 3): `note_id PK`, user_id FK, video_id FK, chapter_id FK, transcript_distilled, learner_questions jsonb, learner_insights, updated_at
 
 #### RLS (Row Level Security)
 
-- `users_videos`, `indexing_jobs`, `notes`: `user_id = auth.uid()` 정책 적용 (ADR 0008)
+- `users_videos`, `indexing_jobs`, `ask_history`, `notes`: `user_id = auth.uid()` 정책 적용 (ADR 0008)
 - `videos`, `chapters`: 공개 읽기 (글로벌)
 
 ### Schema (Qdrant)
@@ -202,7 +206,7 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 - **Anchor 정밀도**:
   - caption Source: Segment 단위. AnswerGenerator가 Chunk payload의 `segments` 리스트에서 정답을 포함하는 Segment를 선택해 `anchor_sec` 채움.
   - summary Source: Chapter 단위. Anchor = 해당 Chapter `start_sec`.
-- **Trace**: Langfuse 데코레이터로 IndexingPipeline·AskService·각 그래프 노드 감쌈.
+- **Trace**: LangSmith로 IndexingPipeline·AskService·각 그래프 노드를 계측(LangGraph 자동 계측 + 어댑터는 `@traceable`). ADR 0013.
 
 ## Testing Decisions
 
@@ -234,7 +238,7 @@ data: {"error_code": "no_grounding", "message": "근거를 찾지 못함", "retr
 
 ### Prior Art
 
-- pytest + httpx 표준 테스트 패턴. Langfuse `@observe` 데코레이터 trace 자동화 (테스트 환경에서는 no-op 설정).
+- pytest + httpx 표준 테스트 패턴. LangSmith `@traceable` 데코레이터 trace 자동화 (테스트 환경에서는 `LANGSMITH_TRACING` 미설정으로 no-op).
 
 ## Out of Scope
 
@@ -255,7 +259,7 @@ Phase 1 PRD 범위 밖. ROADMAP.md 참조.
 - GitHub Actions 평가 자동화 → Phase 2 후반/Phase 6
 - 모바일 반응형 UI 완성도 (데스크탑 우선, 모바일 best-effort) → Phase 4
 - 답변 캐싱 (동일 질의 단기 재사용) → Phase 6
-- 이메일·비밀번호 가입 (Phase 1은 GitHub OAuth만) → Phase 6 이후
+- 이메일·비밀번호 가입 (Phase 1은 Google OAuth만) → Phase 6 이후
 - Sentry·헬스체크·모니터링 → Phase 6
 - Phase 2 진입 시 정량 평가(EvalRunner, Golden Set, 4 Eval 레이어) → Phase 2 PRD
 
