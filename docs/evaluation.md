@@ -62,6 +62,18 @@
 채점 결과는 `RoutingEvalResult`(코드: `eval/schema.py`)이고, `format_routing_report`
 (코드: `eval/report.py`)가 마크다운 리포트로 포맷한다.
 
+**실행 방법** — `python -m eval`(코드: `eval/cli.py`·`eval/__main__.py`)이 위 흐름을 한 명령으로 묶는다.
+정답지 로드 → 라우터 전용 그래프로 실행 → 채점 → 마크다운 리포트를 stdout 에 출력한다.
+
+```
+cd apps/api && PYTHONPATH=src uv run python -m eval
+```
+
+- 라우터 전용 그래프라 검색·답변을 돌리지 않아 Qdrant·임베딩 인프라가 필요 없다. `OPENAI_API_KEY`만
+  있으면 된다(키워드로 안 걸리는 질문이 라우팅 판단에 실제 LLM 을 호출하므로).
+- `LANGSMITH_TRACING=true`이면 실행 트레이스가 LangSmith 로 전송된다(run_id 가 `EvalRunRecord`에 잡힘).
+- 다른 정답지로 측정하려면 현재는 `golden-set.json`을 교체한다(경로 플래그는 시드 확장 시점에 추가 예정).
+
 ---
 
 ## 후속 메트릭 (미구현)
