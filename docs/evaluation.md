@@ -3,7 +3,7 @@
 > 평가 하네스가 무엇을, 어떻게 측정하는지 정의한다. 메트릭이 구현되는 단위마다 이 문서에 한 항목씩
 > 채워 나가는 "자라는 문서"다. 현재 채워진 항목: **Routing Eval**.
 
-관련 코드: `apps/api/src/eval/` (`schema.py`·`golden_set.py`·`routing_eval.py`·`report.py`).
+관련 코드: `apps/api/src/eval/` (`schema.py`·`golden_set.py`·`runner.py`·`routing_eval.py`·`report.py`).
 설계 배경: [ADR 0005](./adr/0005-evaluation-baseline-before-multimodal.md), [ROADMAP.md](../ROADMAP.md) Phase 2.
 
 ---
@@ -34,6 +34,12 @@
 
 **무엇을 재나** — Router 가 분류한 Route(`predicted_route`)가 사람이 라벨한 정답(`expected_route`)과
 얼마나 일치하는지. 라우팅은 Ask 그래프의 첫 단계라 여기서 틀리면 이후 검색·답변이 모두 어긋난다.
+
+**실행(run_eval, 코드: `eval/runner.py`)** — 정답지의 각 케이스를 그래프로 돌려 `EvalRunRecord`를
+만든다. 라우팅 정확도만 재므로 **라우터 전용 그래프(`build_routing_graph`)로 라우팅까지만** 실행한다 —
+검색·리랭킹·답변은 라우팅과 무관하고, 돌리면 Qdrant·인덱싱·답변 LLM 이 필요해져 실행 준비물만 커진다.
+케이스 실행이 외부 의존(LLM 등) 실패로 터지면 그 건만 `predicted_route=None`으로 기록하고 로그를
+남긴 뒤 다음 케이스로 진행한다(한 건의 일시 실패가 나머지 측정을 버리지 않게 — 아래 `errors`로 집계).
 
 **입력** — 정답지 `list[EvalCase]` + 실행결과 `list[EvalRunRecord]`. 둘을 `case_id`로 짝짓는다.
 짝이 맞지 않으면(레코드 없는 케이스·정답 없는 고아 레코드·중복 case_id·빈 입력) 채점 숫자를 믿을 수
