@@ -55,3 +55,44 @@ class EvalRunRecord(BaseModel):
         default_factory=list
     )  # raw {chunk_id, quote, anchor_sec}
     langsmith_run_id: str | None = None  # best-effort 캡처 (없으면 None)
+
+
+class RoutingEvalError(Exception):
+    """Routing Eval 채점 입력 무결성 위반 — 조용히 넘기지 않고 명시적으로 던진다.
+
+    정답지↔실행결과의 짝(case_id)이 맞지 않으면(레코드 없는 케이스·고아 레코드·중복 case_id)
+    채점 숫자를 믿을 수 없으므로 채점 전에 throw 한다. 어느 case_id 가 문제인지 메시지에 남긴다.
+    GoldenSetError 와 같은 자리(계약 모음)에 둔다.
+    """
+
+
+class RoutingMismatch(BaseModel):
+    """라우팅이 빗나간 케이스 한 건 — 디버깅용(어느 질문이 어떻게 틀렸나)."""
+
+    case_id: str
+    expected_route: Route  # 사람이 라벨한 정답
+    predicted_route: Route | None  # 라우터 예측. None 이면 실행 크래시(errors 로도 집계)
+
+
+class RouteScore(BaseModel):
+    """expected_route 가 이 route 인 케이스들의 정확도 집계."""
+
+    route: Route
+    total: int  # 이 route 를 정답으로 가진 케이스 수 (>0, per_route 에는 등장한 route 만 실음)
+    correct: int
+    accuracy: float  # correct / total
+
+
+class RoutingEvalResult(BaseModel):
+    """Routing Eval 채점 결과. report.py 가 사람이 읽는 리포트로 포맷한다.
+
+    accuracy 분모(total)에는 errors(predicted=None)도 포함한다 — 실행 크래시도 라우팅 실패로
+    집계하는 정직한 기본값. errors 는 별도 필드로도 노출해 리포트에서 분리 표기한다.
+    """
+
+    total: int  # 채점한 전체 케이스 수
+    correct: int  # expected == predicted 인 케이스 수
+    errors: int  # predicted_route is None (실행 크래시) 인 케이스 수
+    accuracy: float  # correct / total
+    per_route: list[RouteScore]  # expected_route 에 등장한 route 만
+    mismatches: list[RoutingMismatch]  # 틀렸거나 크래시난 케이스

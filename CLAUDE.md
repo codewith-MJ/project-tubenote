@@ -72,7 +72,7 @@ api → application → domain ← ports ← adapters
 | API 명세 (REST + SSE) | [docs/api-spec.md](./docs/api-spec.md) | v0.1 (Phase 1 — 에러 계약) |
 | LangGraph State·노드 시그니처 | `docs/agent-state.md` | (예정) |
 | 프롬프트 템플릿 (Router·Answer·Critic) | [docs/prompts.md](./docs/prompts.md) | v0.2 (Summary·Router·Answer factual/overview) |
-| 평가 메트릭·Golden Set 포맷 | `docs/evaluation.md` | (Phase 2) |
+| 평가 메트릭·Golden Set 포맷 | [docs/evaluation.md](./docs/evaluation.md) | v0.1 (Routing Eval) |
 
 ---
 
