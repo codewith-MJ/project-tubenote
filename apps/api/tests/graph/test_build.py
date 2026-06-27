@@ -9,7 +9,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from domain.models import Segment
-from graph.build import build_ask_graph
+from graph.build import build_ask_graph, build_routing_graph
 from ports.llm_client import Message
 from ports.reranker import RerankResult
 from ports.vector_store import SearchHit
@@ -208,3 +208,17 @@ def test_ask_graph_runs_overview_path_bypassing_rerank() -> None:
     assert reranker.calls == 0  # overview 는 rerank 를 우회한다
     assert final["draft_answer"] == answer
     assert "".join(received) == answer
+
+
+def test_routing_graph_runs_router_only() -> None:
+    """라우터 전용 그래프(#48 Routing Eval)는 router 만 돌아 route 를 채우고 검색은 미실행."""
+    graph = build_routing_graph(_FakeLLM(answer="X", citations=[("c1", "X")]))
+
+    final = graph.invoke(
+        {"query": "이 영상 요약해줘", "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": None}},
+    )
+
+    assert final["route"] == "overview"  # 키워드("요약") 경로
+    assert "retrieved_chunks" not in final  # retrieve 노드 미경유
+    assert "draft_answer" not in final  # answer 노드 미경유

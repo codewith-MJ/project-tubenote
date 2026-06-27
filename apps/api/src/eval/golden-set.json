@@ -1,0 +1,23 @@
+[
+  {
+    "case_id": "routing-overview-keyword",
+    "video_id": "arj7oStGLkU",
+    "question": "이 영상 전체 내용을 요약해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 요약 요청 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄(기준선). 한국어 자막."
+  },
+  {
+    "case_id": "routing-factual-llm",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상에서 칼파시가 테슬라에서 만든 것으로 소개된 게 뭐야?",
+    "expected_route": "factual",
+    "notes": "특정 사실 하나를 묻는 factual 의도. 답=오토파일럿(한국어 자막 84초 '테슬라의 오토파일럿을 만든'). 키워드 없음 → LLM fallback 이 factual 로 분류해야."
+  },
+  {
+    "case_id": "routing-overview-llm",
+    "video_id": "IyOgsIFUUcY",
+    "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 모호어라 키워드 목록에서 제외됨 → LLM fallback 이 overview 로 판단해야 하는 경계 케이스. 한국어 자막."
+  }
+]

@@ -51,3 +51,17 @@ def build_ask_graph(
     graph.add_edge("answer", END)
 
     return graph.compile()
+
+
+def build_routing_graph(llm: LLMClient) -> CompiledStateGraph[AgentState]:
+    """라우팅 평가용 — router 노드만 도는 그래프(START → router → END).
+
+    #48 Routing Eval 은 길 선택만 채점하므로 검색·리랭킹·답변을 돌리지 않는다(라우팅 정확도와
+    무관·실행 준비물 최소화). run_eval 은 이 그래프를 받아 invoke 하고 state["route"] 만 읽는다.
+    """
+    graph: StateGraph[AgentState] = StateGraph(AgentState)
+    graph.add_node("router", make_router_node(llm))
+    graph.add_edge(START, "router")
+    graph.add_edge("router", END)
+
+    return graph.compile()
