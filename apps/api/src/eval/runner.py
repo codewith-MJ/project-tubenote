@@ -16,7 +16,10 @@ from langchain_core.tracers.context import collect_runs
 from langchain_core.tracers.run_collector import RunCollectorCallbackHandler
 from langgraph.graph.state import CompiledStateGraph
 
-from eval.schema import EvalCase, EvalRunRecord
+from application.ask_service import validate_for_route
+from application.retrieve_service import RetrievedChunk
+from domain.routing import Route
+from eval.schema import EvalCase, EvalRunRecord, RetrievedSpan
 from graph.state import AgentState
 
 logger = logging.getLogger(__name__)
@@ -63,17 +66,53 @@ def _record_from_state(case_id: str, state: AgentState, run_id: str | None) -> E
     """그래프 최종 state 를 EvalRunRecord 로 매핑한다.
 
     라우터 전용 그래프에선 검색·답변 키가 없어 .get 이 기본값으로 떨어진다(#48 은 route 만 채점).
+    full ask_graph 에선 검색 청크의 시간 정보(retrieved/reranked_spans)와 답변 인용의 anchor 시각
+    (predicted_anchor_secs)을 추가로 적어 #50 결정적 메트릭이 소비한다.
     citations 의 RawCitation 은 frozen dataclass 라 asdict 로 {chunk_id, quote} 직렬화한다.
     """
+    retrieved = state.get("retrieved_chunks", [])
+    reranked = state.get("reranked_chunks", [])
+    route = state.get("route")
     return EvalRunRecord(
         case_id=case_id,
-        predicted_route=state.get("route"),
-        retrieved_chunk_ids=[c.chunk_id for c in state.get("retrieved_chunks", [])],
-        reranked_chunk_ids=[c.chunk_id for c in state.get("reranked_chunks", [])],
+        predicted_route=route,
+        retrieved_chunk_ids=[c.chunk_id for c in retrieved],
+        reranked_chunk_ids=[c.chunk_id for c in reranked],
+        retrieved_spans=[_to_span(c) for c in retrieved],
+        reranked_spans=[_to_span(c) for c in reranked],
         answer=state.get("draft_answer"),
         citations=[asdict(c) for c in state.get("citations", [])],
+        predicted_anchor_secs=_derive_anchor_secs(state, route),
         langsmith_run_id=run_id,
     )
+
+
+def _to_span(chunk: RetrievedChunk) -> RetrievedSpan:
+    """RetrievedChunk 의 시간 정보만 RetrievedSpan 으로 옮긴다.
+
+    sparse-only chunk 는 start/end 가 None(D-002 일관) 이므로 그대로 None 을 보존한다 —
+    시간겹침 매칭 불가를 사일런트로 위장하지 않는다.
+    """
+    return RetrievedSpan(chunk_id=chunk.chunk_id, start_sec=chunk.start_sec, end_sec=chunk.end_sec)
+
+
+def _derive_anchor_secs(state: AgentState, route: Route | None) -> list[int]:
+    """답변 인용의 anchor 시각을 validate_for_route 로 도출한다(그래프 사후 후처리).
+
+    ask_service.ask 와 동일하게 reranked(있으면)/retrieved 청크 전체를 넘겨 운영과 같은 anchor 를
+    얻는다. ask() 를 직접 부르지 않는 이유: no_grounding 정책·history_store 가 끼어들어 "그래프는
+    불투명 경계" 원칙이 깨지므로, anchor 도출 도메인 로직만 재사용한다.
+    route 미상(라우터 전용 그래프)·인용 0건이면 도출 대상이 없어 빈 리스트를 돌려준다.
+    """
+    if route is None:
+        return []
+    chunks = state.get("reranked_chunks")
+    if chunks is None:
+        chunks = state.get("retrieved_chunks", [])
+    raw_citations = state.get("citations", [])
+    if not raw_citations:
+        return []
+    return [c.anchor_sec for c in validate_for_route(route, raw_citations, chunks)]
 
 
 def _pick_run_id(cb: RunCollectorCallbackHandler) -> str | None:
