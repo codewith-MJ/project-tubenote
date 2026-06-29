@@ -1,10 +1,21 @@
-"""Routing Eval 마크다운 리포트(format_routing_report) 단위 테스트.
+"""Eval 마크다운 리포트(routing·retrieval·anchor) 단위 테스트.
 
-리포트는 순수 문자열 생성(I/O 없음). 전체 정확도·route별 행·틀린 case_id 가 글에 드러나야 한다.
+리포트는 순수 문자열 생성(I/O 없음). 전체 지표·per-route/per-video 행·per-case 분해가 글에
+드러나야 한다. 미채점(None)·미라벨은 깨지지 않고 placeholder 로 표기돼야 한다.
 """
 
-from eval.report import format_routing_report
-from eval.schema import RouteScore, RoutingEvalResult, RoutingMismatch
+from eval.report import format_anchor_report, format_retrieval_report, format_routing_report
+from eval.schema import (
+    AnchorEvalResult,
+    PerCaseAnchor,
+    PerCaseRetrieval,
+    RetrievalEvalResult,
+    RetrievalMetricSummary,
+    RouteAnchorScore,
+    RouteScore,
+    RoutingEvalResult,
+    RoutingMismatch,
+)
 
 
 def _result() -> RoutingEvalResult:
@@ -59,3 +70,161 @@ def test_report_handles_no_mismatches() -> None:
     report = format_routing_report(clean)
     assert isinstance(report, str)
     assert len(report) > 0
+
+
+# --- Retrieval 리포트 -----------------------------------------------------------
+
+
+def _retrieval_result() -> RetrievalEvalResult:
+    """라벨된 케이스 1건 + 미라벨 1건(서로 다른 video)."""
+    return RetrievalEvalResult(
+        k=50,
+        use="retrieved",
+        total_cases=2,
+        skipped_unlabeled=1,
+        coverage_recall=RetrievalMetricSummary(scored_cases=1, mean=0.5),
+        exact_recall=RetrievalMetricSummary(scored_cases=0, mean=None),
+        mrr=RetrievalMetricSummary(scored_cases=1, mean=1.0),
+        ndcg=RetrievalMetricSummary(scored_cases=1, mean=0.5),
+        per_case=[
+            PerCaseRetrieval(
+                case_id="c1",
+                video_id="vid-aaa",
+                coverage_recall=0.5,
+                exact_recall=None,
+                mrr=1.0,
+                ndcg=0.5,
+            ),
+            PerCaseRetrieval(
+                case_id="c2",
+                video_id="vid-bbb",
+                coverage_recall=None,
+                exact_recall=None,
+                mrr=None,
+                ndcg=None,
+            ),
+        ],
+    )
+
+
+def test_format_retrieval_report_renders_summary_and_per_case() -> None:
+    report = format_retrieval_report(_retrieval_result())
+
+    assert "Retrieval" in report
+    assert "50" in report  # K 노출 (헤더)
+    assert "0.500" in report  # coverage_recall mean (소수 3자리)
+    # per-case·per-video 표에 두 video 모두 드러난다.
+    assert "vid-aaa" in report
+    assert "vid-bbb" in report
+    assert "c1" in report
+    assert "c2" in report
+    # 미라벨/미채점은 placeholder(—)로.
+    assert "—" in report
+
+
+def test_format_retrieval_report_handles_none_mean() -> None:
+    empty = RetrievalEvalResult(
+        k=50,
+        use="retrieved",
+        total_cases=1,
+        skipped_unlabeled=1,
+        coverage_recall=RetrievalMetricSummary(scored_cases=0, mean=None),
+        exact_recall=RetrievalMetricSummary(scored_cases=0, mean=None),
+        mrr=RetrievalMetricSummary(scored_cases=0, mean=None),
+        ndcg=RetrievalMetricSummary(scored_cases=0, mean=None),
+        per_case=[
+            PerCaseRetrieval(
+                case_id="c1",
+                video_id="vid-aaa",
+                coverage_recall=None,
+                exact_recall=None,
+                mrr=None,
+                ndcg=None,
+            ),
+        ],
+    )
+
+    # 전 지표가 미채점이어도 깨지지 않고 placeholder 로 문자열을 만든다.
+    report = format_retrieval_report(empty)
+    assert isinstance(report, str)
+    assert "—" in report
+
+
+# --- Anchor 리포트 --------------------------------------------------------------
+
+
+def _anchor_result() -> AnchorEvalResult:
+    """라벨된 hit 1건 + 미라벨 skipped 1건."""
+    return AnchorEvalResult(
+        total_cases=2,
+        labeled=2,
+        skipped_unlabeled=1,
+        hits=1,
+        misses=1,
+        errors=0,
+        hit_rate=0.5,
+        per_route=[
+            RouteAnchorScore(route="factual", labeled=2, hits=1, errors=0, hit_rate=0.5),
+        ],
+        per_case=[
+            PerCaseAnchor(
+                case_id="c1",
+                video_id="vid-aaa",
+                expected_route="factual",
+                expected_anchor_sec=100,
+                predicted_anchor_secs=[102],
+                tolerance_sec=5,
+                outcome="hit",
+            ),
+            PerCaseAnchor(
+                case_id="c2",
+                video_id="vid-bbb",
+                expected_route="overview",
+                expected_anchor_sec=None,
+                predicted_anchor_secs=[],
+                tolerance_sec=None,
+                outcome="skipped",
+            ),
+        ],
+    )
+
+
+def test_format_anchor_report_renders_hit_rate_and_outcomes() -> None:
+    report = format_anchor_report(_anchor_result())
+
+    assert "50" in report  # hit_rate 50.0%
+    assert "errors" in report.lower() or "에러" in report
+    assert "factual" in report  # per-route 행
+    assert "vid-aaa" in report
+    assert "vid-bbb" in report
+    # 미라벨 케이스는 placeholder 로 드러난다(기대 anchor 없음).
+    assert "미라벨" in report or "—" in report
+
+
+def test_format_anchor_report_handles_none_hit_rate() -> None:
+    unlabeled = AnchorEvalResult(
+        total_cases=1,
+        labeled=0,
+        skipped_unlabeled=1,
+        hits=0,
+        misses=0,
+        errors=0,
+        hit_rate=None,
+        per_route=[],
+        per_case=[
+            PerCaseAnchor(
+                case_id="c1",
+                video_id="vid-aaa",
+                expected_route="overview",
+                expected_anchor_sec=None,
+                predicted_anchor_secs=[],
+                tolerance_sec=None,
+                outcome="skipped",
+            ),
+        ],
+    )
+
+    # 라벨 0건(hit_rate=None)이어도 깨지지 않고 placeholder 로 문자열을 만든다.
+    report = format_anchor_report(unlabeled)
+    assert isinstance(report, str)
+    assert "—" in report

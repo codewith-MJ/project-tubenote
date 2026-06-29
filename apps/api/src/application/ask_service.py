@@ -114,7 +114,7 @@ def ask(
     if chunks is None:
         chunks = state["retrieved_chunks"]
     raw_citations = state.get("citations", [])
-    validated = _validate_for_route(route, raw_citations, chunks)
+    validated = validate_for_route(route, raw_citations, chunks)
     latency_ms = int((time.monotonic() - start) * 1000)
     # overview 는 rerank 를 우회해 키가 없으므로 False(재정렬 안 거침). route 가 우회·실패를 구분한다.
     reranker_used = state.get("reranker_used", False)
@@ -180,7 +180,7 @@ def _save_best_effort(history_store: AskHistoryStore, record: AskHistoryRecord) 
                 )
 
 
-def _validate_for_route(
+def validate_for_route(
     route: Route,
     raw_citations: list[RawCitation],
     chunks: list[RetrievedChunk],

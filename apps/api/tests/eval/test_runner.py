@@ -8,10 +8,14 @@ langsmith_run_id 는 LangGraph 콜백 내부 동작이라 계약 수준(None 또
 
 from typing import Any
 
+from application.retrieve_service import RetrievedChunk
+from domain.citation import RawCitation
+from domain.models import Segment
 from domain.routing import Route
-from eval.runner import run_eval
-from eval.schema import EvalCase
+from eval.runner import _record_from_state, run_eval
+from eval.schema import EvalCase, RetrievedSpan
 from graph.build import build_routing_graph
+from graph.state import AgentState
 from ports.llm_client import Message
 
 VIDEO_ID = "dQw4w9WgXcQ"
@@ -98,3 +102,102 @@ def test_run_eval_partial_failure_preserves_other_cases() -> None:
     assert records[0].predicted_route == "overview"
     assert records[1].predicted_route is None
     assert records[2].predicted_route == "overview"
+
+
+def _chunk(
+    chunk_id: str,
+    start: int | None,
+    end: int | None,
+    *,
+    text: str | None = None,
+    segments: tuple[Segment, ...] | None = None,
+) -> RetrievedChunk:
+    """매핑 단위테스트용 RetrievedChunk. sparse-only 는 start/end/text=None 로 만든다."""
+    return RetrievedChunk(
+        chunk_id=chunk_id,
+        score=1.0,
+        dense_score=1.0,
+        sparse_score=None,
+        text=text,
+        start_sec=start,
+        end_sec=end,
+        chapter_index=None,
+        segments=segments,
+    )
+
+
+def test_record_maps_retrieved_chunks_to_spans_preserving_order_and_none() -> None:
+    """retrieved_chunks → retrieved_spans 매핑: 검색 순위 순서·sparse-only None 을 보존한다."""
+    state: AgentState = {
+        "route": "factual",
+        "retrieved_chunks": [
+            _chunk("a", 80, 95),
+            _chunk("b", None, None),  # sparse-only → 시간 None
+            _chunk("c", 200, 210),
+        ],
+    }
+
+    rec = _record_from_state("c1", state, None)
+
+    assert rec.retrieved_spans == [
+        RetrievedSpan(chunk_id="a", start_sec=80, end_sec=95),
+        RetrievedSpan(chunk_id="b", start_sec=None, end_sec=None),
+        RetrievedSpan(chunk_id="c", start_sec=200, end_sec=210),
+    ]
+    # chunk_ids 와 같은 순위 순서(계약 불변 schema.py:80-82)
+    assert rec.retrieved_chunk_ids == ["a", "b", "c"]
+
+
+def test_record_maps_reranked_chunks_to_spans() -> None:
+    """reranked_chunks 가 있으면 reranked_spans 도 같은 방식으로 채워진다(factual rerank 경로)."""
+    state: AgentState = {
+        "route": "factual",
+        "retrieved_chunks": [_chunk("a", 80, 95)],
+        "reranked_chunks": [_chunk("a", 80, 95)],
+    }
+
+    rec = _record_from_state("c1", state, None)
+
+    assert rec.reranked_spans == [RetrievedSpan(chunk_id="a", start_sec=80, end_sec=95)]
+
+
+def test_record_derives_anchor_secs_for_factual_route() -> None:
+    """factual: citation quote 가 Segment 와 매칭되면 anchor_sec = 매칭 Segment.start_sec."""
+    seg = Segment(start_sec=84, end_sec=90, text="칼파시를 만들었습니다")
+    state: AgentState = {
+        "route": "factual",
+        "retrieved_chunks": [_chunk("a", 80, 95, segments=(seg,))],
+        "citations": [RawCitation(chunk_id="a", quote="칼파시")],
+        "draft_answer": "답변",
+    }
+
+    rec = _record_from_state("c1", state, None)
+
+    assert rec.predicted_anchor_secs == [84]
+
+
+def test_record_derives_anchor_from_retrieved_when_no_reranked() -> None:
+    """overview 처럼 reranked 키가 없으면 retrieved 청크로 폴백해 anchor 를 도출한다(ask 흐름 미러)."""
+    state: AgentState = {
+        "route": "overview",
+        "retrieved_chunks": [_chunk("a", 120, 180, text="이 영상은 요리 강좌입니다")],
+        "citations": [RawCitation(chunk_id="a", quote="요리 강좌")],
+        "draft_answer": "요약",
+    }
+
+    rec = _record_from_state("c1", state, None)
+
+    # overview anchor 는 Chapter 시작(chunk.start_sec)
+    assert rec.predicted_anchor_secs == [120]
+
+
+def test_record_anchor_secs_empty_when_no_citations() -> None:
+    """route 는 있어도 citation 0건이면 predicted_anchor_secs 는 빈 리스트(도출 대상 없음)."""
+    state: AgentState = {
+        "route": "factual",
+        "retrieved_chunks": [_chunk("a", 80, 95)],
+    }
+
+    rec = _record_from_state("c1", state, None)
+
+    assert rec.predicted_anchor_secs == []

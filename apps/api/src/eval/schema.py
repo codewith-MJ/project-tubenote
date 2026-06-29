@@ -4,6 +4,8 @@ CONTEXT.md §Evaluation 의 EvalCase 필드를 그대로 따른다. #48 은 expe
 나머지 필드는 정의만 하고 선택(기본값)으로 둔다 — #50(검색)·#51(생성) 평가가 채울 자리.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from domain.routing import Route
@@ -21,6 +23,18 @@ class GoldenSetError(Exception):
         self.path = path
 
 
+class ExpectedSpan(BaseModel):
+    """정답이 든 영상 시간 구간 — 검색·앵커 채점의 1차 진실 (초 단위, 경계 포함).
+
+    chunk_id 는 청크 크기 Ablation 재인덱싱 시 바뀌므로, 정답을 시간 구간으로 두면
+    재인덱싱해도 시간겹침으로 정답 판정이 살아남는다(#50 설계 핵심).
+    """
+
+    start_sec: int
+    end_sec: int
+    note: str | None = None  # 이 구간이 왜 정답인지 (라벨러 메모)
+
+
 class EvalCase(BaseModel):
     """평가 데이터셋 한 항목 (CONTEXT.md §Evaluation).
 
@@ -35,8 +49,21 @@ class EvalCase(BaseModel):
     expected_answer: str | None = None  # #51 생성 평가용 (미채점)
     expected_anchor_sec: int | None = None  # 초 단위 정수, #(Anchor 평가)용 (미채점)
     anchor_tolerance_sec: int | None = None  # 앵커 허용 오차 (초), expected_anchor_sec 와 짝
-    expected_chunk_ids: list[str] = Field(default_factory=list)  # #50 검색 평가용 (미채점)
+    expected_chunk_ids: list[str] = Field(default_factory=list)  # #50 검색 baseline 보조 매칭
+    expected_spans: list[ExpectedSpan] = Field(default_factory=list)  # #50 검색·앵커 1차 진실
     notes: str | None = None  # 케이스 자기설명 — 무엇을 검증하는지
+
+
+class RetrievedSpan(BaseModel):
+    """검색된 청크 1건의 시간 정보 — 시간겹침 매칭(재인덱싱 견고)에 쓴다.
+
+    sparse-only chunk 는 payload(dense SearchHit)가 없어 start/end 가 None(D-002 일관),
+    시간매칭 불가하므로 검색 채점에선 정확일치만 인정된다.
+    """
+
+    chunk_id: str
+    start_sec: int | None  # 기본값 없음 → U4 러너가 명시적으로 None/값 구성
+    end_sec: int | None
 
 
 class EvalRunRecord(BaseModel):
@@ -50,10 +77,18 @@ class EvalRunRecord(BaseModel):
     predicted_route: Route | None = None  # 라우터가 분류한 Route (#48 채점 대상)
     retrieved_chunk_ids: list[str] = Field(default_factory=list)
     reranked_chunk_ids: list[str] = Field(default_factory=list)
+    # 검색 순위 순서(index 0 = top-1) — MRR·nDCG·Recall@K 가 이 순서에 의존. U4 매핑은
+    # retrieved_chunk_ids 와 같은 순위 순서를 보존해야 한다(비순서 자료로 매핑 금지).
+    # chunk_ids 는 #48 호환·baseline exact_recall 보조용으로 유지(spans 가 chunk_id 를 포함).
+    retrieved_spans: list[RetrievedSpan] = Field(default_factory=list)
+    reranked_spans: list[RetrievedSpan] = Field(default_factory=list)
     answer: str | None = None  # graph state 의 draft_answer
     citations: list[dict[str, object]] = Field(
         default_factory=list
     )  # raw {chunk_id, quote, anchor_sec}
+    predicted_anchor_secs: list[int] = Field(
+        default_factory=list
+    )  # U4 가 validate_for_route 로 도출
     langsmith_run_id: str | None = None  # best-effort 캡처 (없으면 None)
 
 
@@ -96,3 +131,114 @@ class RoutingEvalResult(BaseModel):
     accuracy: float  # correct / total
     per_route: list[RouteScore]  # expected_route 에 등장한 route 만
     mismatches: list[RoutingMismatch]  # 틀렸거나 크래시난 케이스
+
+
+class RetrievalEvalError(Exception):
+    """Retrieval Eval 채점 입력 무결성 위반 — 조용히 넘기지 않고 명시적으로 던진다.
+
+    정답지↔실행결과의 짝(case_id)이 맞지 않으면(레코드 없는 케이스·고아 레코드·중복 case_id·빈 입력)
+    채점 숫자를 믿을 수 없으므로 채점 전에 throw 한다. RoutingEvalError 와 같은 정직성 패턴.
+    """
+
+
+class RetrievalMetricSummary(BaseModel):
+    """검색 지표 한 종의 매크로 평균 + scorable 분모.
+
+    지표마다 채점 가능한 케이스가 다르다(어떤 케이스는 expected_spans, 어떤 케이스는
+    expected_chunk_ids 만 라벨됨). 그래서 분모(scored_cases)를 지표별로 따로 들고, 채점된
+    케이스가 0건이면 mean 은 None 으로 둬 0 나누기·가짜 0.0 을 피한다.
+    """
+
+    scored_cases: int  # 이 지표가 채점된 케이스 수 (매크로 평균의 분모)
+    mean: float | None  # 케이스 평균. scored_cases==0 이면 None
+
+
+class PerCaseRetrieval(BaseModel):
+    """케이스(=질문) 한 건의 검색 지표 분해. None = 이 케이스에선 그 지표 채점 불가(분모 제외).
+
+    라벨 둘 다 없는 미라벨 케이스도 전부 None 으로 여기에 남긴다(어느 케이스가 왜 빠졌는지
+    보이게 — 사일런트 드롭 금지). video_id 를 동봉해 리포트가 result 만으로 per-video 표를
+    그릴 수 있게 한다(format_routing_report 가 result 만 받는 컨벤션과 일치).
+    """
+
+    case_id: str
+    video_id: str
+    coverage_recall: float | None  # expected_spans 있을 때만
+    exact_recall: float | None  # expected_chunk_ids 있을 때만 (baseline 보조)
+    mrr: float | None  # expected_spans 있을 때만
+    ndcg: float | None  # expected_spans 있을 때만 (span-coverage 버전)
+
+
+class RetrievalEvalResult(BaseModel):
+    """Retrieval Eval 채점 결과(한 view 분). report.py 가 사람이 읽는 리포트로 포맷한다.
+
+    retrieved↔reranked 비교는 use 를 바꿔 두 번 채점한 결과를 리포트가 나란히 놓는다.
+    """
+
+    k: int  # top-K 절단 기준 (coverage·exact·ndcg 에 적용, MRR 은 전체 리스트)
+    use: str  # "retrieved" | "reranked" — 어느 순위 리스트를 채점했나
+    total_cases: int  # 짝지어 채점에 들어온 전체 케이스 수
+    skipped_unlabeled: int  # expected_spans·expected_chunk_ids 둘 다 없어 어떤 지표도 못 낸 케이스
+    coverage_recall: RetrievalMetricSummary  # 헤드라인 (config 불변)
+    exact_recall: RetrievalMetricSummary  # baseline 보조 (재인덱싱 후 0 로 떨어지는 게 정상)
+    mrr: RetrievalMetricSummary
+    ndcg: RetrievalMetricSummary
+    per_case: list[PerCaseRetrieval]  # 미라벨 포함 전체 케이스 분해
+
+
+class AnchorEvalError(Exception):
+    """Anchor Eval 채점 입력 무결성 위반 — 조용히 넘기지 않고 명시적으로 던진다.
+
+    정답지↔실행결과의 짝(case_id)이 맞지 않으면(레코드 없는 케이스·고아 레코드·중복 case_id·빈 입력)
+    채점 숫자를 믿을 수 없으므로 채점 전에 throw 한다. Routing/RetrievalEvalError 와 같은 정직성 패턴.
+    """
+
+
+class RouteAnchorScore(BaseModel):
+    """expected_route 가 이 route 인 라벨된 케이스들의 anchor 적중 집계.
+
+    factual anchor 는 매칭 Segment.start_sec(정밀)이고 overview 는 Chapter.start_sec(뭉툭)라
+    Anchor Eval 은 주로 factual 에서 의미 있다 → route 별로 분리해 본다.
+    """
+
+    route: Route
+    labeled: (
+        int  # 이 route 의 expected_anchor_sec 라벨된 케이스 수 (>0, per_route 엔 등장 route 만)
+    )
+    hits: int
+    errors: int  # 답변은 났는데 anchor 0건 (도출 실패)
+    hit_rate: float  # hits / labeled
+
+
+class PerCaseAnchor(BaseModel):
+    """케이스(=질문) 한 건의 anchor 채점 분해. 미라벨 케이스도 남긴다(사일런트 드롭 금지).
+
+    어느 케이스가 hit/miss/error 인지, 미라벨이라 왜 빠졌는지 보이게 한다. video_id 를 동봉해
+    리포트가 result 만으로 per-video 표를 그릴 수 있게 한다(RetrievalEvalResult 와 같은 컨벤션).
+    """
+
+    case_id: str
+    video_id: str
+    expected_route: Route
+    expected_anchor_sec: int | None  # None = 미라벨(outcome="skipped")
+    predicted_anchor_secs: list[int]  # U4 가 validate_for_route 로 도출
+    tolerance_sec: int | None  # 실제 적용한 허용오차 (skipped 면 None)
+    outcome: Literal["hit", "miss", "error", "skipped"]
+
+
+class AnchorEvalResult(BaseModel):
+    """Anchor Eval 채점 결과. report.py(U5)가 사람이 읽는 리포트로 포맷한다.
+
+    hit_rate 분모(labeled)에는 errors(답변 났는데 anchor 0건)도 포함한다 — 도출 실패도 anchor
+    실패로 집계하는 정직한 기본값. errors 는 별도 필드로도 노출해 리포트에서 분리 표기한다.
+    """
+
+    total_cases: int  # 짝지어 채점에 들어온 전체 케이스 수
+    labeled: int  # expected_anchor_sec 라벨된 케이스 수 = hit_rate 분모
+    skipped_unlabeled: int  # expected_anchor_sec is None (분모 제외)
+    hits: int
+    misses: int  # labeled - hits - errors (명시 보관, RoutingEvalResult 와 같은 house style)
+    errors: int  # 답변 났는데 anchor 0건 (도출 실패)
+    hit_rate: float | None  # hits / labeled, labeled==0 이면 None (0 나누기 회피)
+    per_route: list[RouteAnchorScore]  # expected_route 에 등장한 route 만
+    per_case: list[PerCaseAnchor]  # 미라벨 포함 전체 케이스 분해

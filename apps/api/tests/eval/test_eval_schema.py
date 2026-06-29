@@ -7,7 +7,15 @@
 import pytest
 from pydantic import ValidationError
 
-from eval.schema import EvalCase, EvalRunRecord
+from eval.schema import (
+    EvalCase,
+    EvalRunRecord,
+    ExpectedSpan,
+    PerCaseRetrieval,
+    RetrievalEvalResult,
+    RetrievalMetricSummary,
+    RetrievedSpan,
+)
 
 
 def test_valid_case_with_required_fields_only() -> None:
@@ -83,3 +91,117 @@ def test_run_record_defaults() -> None:
     assert record.answer is None
     assert record.citations == []
     assert record.langsmith_run_id is None
+
+
+def test_expected_span_round_trip() -> None:
+    # 정답 시간 구간(검색·앵커 채점의 1차 진실). note 는 선택.
+    span = ExpectedSpan(start_sec=80, end_sec=95, note="오토파일럿 소개")
+    restored = ExpectedSpan.model_validate(span.model_dump())
+
+    assert restored == span
+    assert restored.note == "오토파일럿 소개"
+    assert ExpectedSpan(start_sec=200, end_sec=210).note is None
+
+
+def test_retrieved_span_round_trip_including_sparse_only_none() -> None:
+    # dense chunk 는 시간이 있고, sparse-only chunk 는 start/end 가 None(D-002 일관).
+    dense = RetrievedSpan(chunk_id="dQw:caption:3", start_sec=82, end_sec=96)
+    sparse = RetrievedSpan(chunk_id="dQw:caption:9", start_sec=None, end_sec=None)
+
+    assert RetrievedSpan.model_validate(dense.model_dump()) == dense
+    assert RetrievedSpan.model_validate(sparse.model_dump()) == sparse
+    assert sparse.start_sec is None and sparse.end_sec is None
+
+
+def test_case_with_expected_spans() -> None:
+    case = EvalCase(
+        case_id="c6",
+        video_id="dQw4w9WgXcQ",
+        question="오토파일럿은 누가 만들었어?",
+        expected_route="factual",
+        expected_spans=[ExpectedSpan(start_sec=80, end_sec=95)],
+    )
+
+    assert len(case.expected_spans) == 1
+    assert case.expected_spans[0].start_sec == 80
+    # 미라벨 케이스는 기본값 빈 리스트(검색 채점에서 skip 판정용).
+    assert (
+        EvalCase(
+            case_id="c7",
+            video_id="dQw4w9WgXcQ",
+            question="질문",
+            expected_route="factual",
+        ).expected_spans
+        == []
+    )
+
+
+def test_run_record_new_metric_fields_default_empty() -> None:
+    # U4 러너가 채우기 전까지 #50 검색·앵커 필드는 기본값 빈 리스트.
+    record = EvalRunRecord(case_id="c1")
+
+    assert record.retrieved_spans == []
+    assert record.reranked_spans == []
+    assert record.predicted_anchor_secs == []
+
+
+def test_retrieval_metric_summary_allows_none_mean() -> None:
+    # 채점된 케이스가 0건이면 mean 은 None (0 나누기·가짜 0.0 회피).
+    empty = RetrievalMetricSummary(scored_cases=0, mean=None)
+    scored = RetrievalMetricSummary(scored_cases=3, mean=0.5)
+
+    assert empty.mean is None
+    assert RetrievalMetricSummary.model_validate(scored.model_dump()) == scored
+
+
+def test_per_case_retrieval_round_trip_with_partial_none() -> None:
+    # chunk_ids 만 라벨된 케이스: exact_recall 만 값, 나머지 None.
+    per_case = PerCaseRetrieval(
+        case_id="c1",
+        video_id="dQw4w9WgXcQ",
+        coverage_recall=None,
+        exact_recall=1.0,
+        mrr=None,
+        ndcg=None,
+    )
+
+    assert PerCaseRetrieval.model_validate(per_case.model_dump()) == per_case
+    assert per_case.exact_recall == 1.0
+    assert per_case.coverage_recall is None
+
+
+def test_retrieval_eval_result_round_trip() -> None:
+    result = RetrievalEvalResult(
+        k=5,
+        use="retrieved",
+        total_cases=2,
+        skipped_unlabeled=1,
+        coverage_recall=RetrievalMetricSummary(scored_cases=1, mean=0.5),
+        exact_recall=RetrievalMetricSummary(scored_cases=0, mean=None),
+        mrr=RetrievalMetricSummary(scored_cases=1, mean=0.5),
+        ndcg=RetrievalMetricSummary(scored_cases=1, mean=0.92),
+        per_case=[
+            PerCaseRetrieval(
+                case_id="c1",
+                video_id="dQw4w9WgXcQ",
+                coverage_recall=0.5,
+                exact_recall=None,
+                mrr=0.5,
+                ndcg=0.92,
+            ),
+            PerCaseRetrieval(
+                case_id="c2",
+                video_id="dQw4w9WgXcQ",
+                coverage_recall=None,
+                exact_recall=None,
+                mrr=None,
+                ndcg=None,
+            ),
+        ],
+    )
+
+    assert RetrievalEvalResult.model_validate(result.model_dump()) == result
+    assert result.use == "retrieved"
+    assert result.coverage_recall.mean == 0.5
+    assert result.exact_recall.mean is None
+    assert len(result.per_case) == 2

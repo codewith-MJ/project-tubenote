@@ -6,8 +6,6 @@ from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy import Engine, create_engine
 
 from adapters.bm25.sparse_index import Bm25SparseIndex
-from adapters.cohere.reranker import CohereReranker
-from adapters.huggingface.embedder import HuggingFaceEmbedder
 from adapters.openai.llm_client import OpenAILLMClient
 from adapters.postgres.ask_history_store import PostgresAskHistoryStore
 from adapters.postgres.chapter_store import PostgresChapterStore
@@ -19,6 +17,7 @@ from adapters.qdrant.vector_store import QdrantVectorStore
 from adapters.ytdlp.transcript_source import YtDlpTranscriptSource
 from api.auth.jwt_verifier import build_jwks_client
 from api.auth.middleware import AuthGateMiddleware
+from api.composition import make_bm25_rebuild, make_embedder, make_reranker
 from api.config import Settings, get_settings
 from api.errors import register_exception_handlers
 from api.routers import ask as ask_router
@@ -33,65 +32,10 @@ from graph.build import build_ask_graph
 from graph.state import AgentState
 from ports.embedder import Embedder
 from ports.job_store import JobStore
-from ports.reranker import Reranker
 from ports.sparse_index import SparseIndex
 from ports.transcript_source import TranscriptSource
 from ports.vector_store import VectorStore
 from ports.video_store import VideoStore
-
-
-def _make_embedder(settings: Settings) -> Embedder:
-    """EMBEDDING_RUNTIME 에 따라 임베더 어댑터를 선택한다(ADR 0014). 로컬 dev=ollama,
-    배포=huggingface(호스팅 추론으로 무거운 로컬 모델을 박스에서 분리). 알 수 없는 값은
-    사일런트 폴백 없이 명시적으로 실패한다(루트 절대 규칙)."""
-    runtime = settings.EMBEDDING_RUNTIME
-    if runtime == "ollama":
-        # ollama 는 optional 그룹 local 에만 있다(배포는 미설치). 최상위가 아닌 분기 내부에서
-        # import 해, huggingface 런타임으로 띄우는 얇은 배포 박스가 ollama 부재로 죽지 않게 한다.
-        from adapters.ollama.embedder import OllamaEmbedder
-
-        return OllamaEmbedder.from_url(
-            settings.OLLAMA_URL, model=settings.EMBEDDING_MODEL, dim=settings.EMBEDDING_DIM
-        )
-    if runtime == "huggingface":
-        return HuggingFaceEmbedder.from_token(
-            settings.HF_API_KEY, model=settings.HF_EMBEDDING_MODEL, dim=settings.EMBEDDING_DIM
-        )
-    raise ValueError(f"알 수 없는 EMBEDDING_RUNTIME: {runtime!r} (ollama|huggingface)")
-
-
-def _make_reranker(settings: Settings) -> Reranker:
-    """RERANKER_RUNTIME 에 따라 리랭커 어댑터를 선택한다(ADR 0014). 로컬 dev=sentence_transformers
-    (인프로세스 cross-encoder), 배포=cohere(호스팅 추론으로 무거운 로컬 모델을 박스에서 분리).
-    알 수 없는 값은 사일런트 폴백 없이 명시적으로 실패한다(루트 절대 규칙)."""
-    runtime = settings.RERANKER_RUNTIME
-    if runtime == "sentence_transformers":
-        # sentence-transformers(→torch) 는 optional 그룹 local 에만 있다(배포는 미설치). 최상위가
-        # 아닌 분기 내부에서 import 해, cohere 런타임으로 띄우는 얇은 배포 박스가 죽지 않게 한다.
-        from adapters.sentence_transformers.reranker import SentenceTransformersReranker
-
-        return SentenceTransformersReranker.from_model_name(
-            settings.RERANKER_MODEL, device=settings.RERANKER_DEVICE
-        )
-    if runtime == "cohere":
-        return CohereReranker.from_api_key(
-            settings.COHERE_API_KEY, model=settings.COHERE_RERANK_MODEL
-        )
-    raise ValueError(f"알 수 없는 RERANKER_RUNTIME: {runtime!r} (sentence_transformers|cohere)")
-
-
-def _make_bm25_rebuild(vector_store: VectorStore) -> Callable[[str], list[tuple[str, str]]]:
-    """BM25 SparseIndex 의 lazy rebuild 콜백 — caption chunk 텍스트를 VectorStore 에서 읽는다.
-
-    인덱싱이 build() 로 인메모리 인덱스를 채우므로 같은 프로세스 생애에선 호출되지 않는다.
-    서버 재시작 후 첫 검색 시점에 인덱스가 비어 호출되며, Qdrant 에 적재된 caption chunk
-    전체를 (chunk_id, text) 로 돌려줘 BM25 를 재구성한다. provider 예외는 전파한다(SparseIndex
-    가 빈 결과로 위장하지 않음 — 루트 절대 규칙)."""
-
-    def rebuild(video_id: str) -> list[tuple[str, str]]:
-        return vector_store.list_chunk_texts(video_id, source="caption")
-
-    return rebuild
 
 
 def _make_indexing_worker(
@@ -159,7 +103,7 @@ def _make_ask_graph_provider(
             llm = OpenAILLMClient.from_api_key(
                 settings.OPENAI_API_KEY, model=settings.OPENAI_CHAT_MODEL
             )
-            reranker = _make_reranker(settings)
+            reranker = make_reranker(settings)
             cache["graph"] = build_ask_graph(
                 embedder=embedder,
                 vector_store=vector_store,
@@ -192,7 +136,7 @@ def create_app() -> FastAPI:
     progress_broker = InMemoryProgressBroker()
     transcript_source = YtDlpTranscriptSource()  # 메타·자막 fetch 를 register·worker 가 공유
     # 임베딩·벡터·희소 인덱스 어댑터(클라이언트는 URL/토큰 만으로 생성 — 호출 시점에 연결).
-    embedder = _make_embedder(settings)
+    embedder = make_embedder(settings)
     vector_store = QdrantVectorStore.from_url(
         settings.QDRANT_URL,
         collection=settings.QDRANT_COLLECTION,
@@ -201,7 +145,7 @@ def create_app() -> FastAPI:
     )
     # BM25 는 영상별 in-memory 인덱스 1개를 프로세스 생애 동안 공유한다(인덱싱이 채우고
     # retrieve 가 읽음). lazy rebuild 배선은 retrieve 단위에서.
-    sparse_index = Bm25SparseIndex(chunk_text_provider=_make_bm25_rebuild(vector_store))
+    sparse_index = Bm25SparseIndex(chunk_text_provider=make_bm25_rebuild(vector_store))
     register_video_service = RegisterVideoService(
         video_store=video_store,
         job_store=job_store,

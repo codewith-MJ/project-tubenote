@@ -1,9 +1,10 @@
 # 평가(Evaluation) — 메트릭·Golden Set 포맷
 
 > 평가 하네스가 무엇을, 어떻게 측정하는지 정의한다. 메트릭이 구현되는 단위마다 이 문서에 한 항목씩
-> 채워 나가는 "자라는 문서"다. 현재 채워진 항목: **Routing Eval**.
+> 채워 나가는 "자라는 문서"다. 현재 채워진 항목: **Routing·Retrieval·Anchor Eval**.
 
-관련 코드: `apps/api/src/eval/` (`schema.py`·`golden_set.py`·`runner.py`·`routing_eval.py`·`report.py`).
+관련 코드: `apps/api/src/eval/` (`schema.py`·`golden_set.py`·`runner.py`·`routing_eval.py`·
+`retrieval_eval.py`·`anchor_eval.py`·`report.py`).
 설계 배경: [ADR 0005](./adr/0005-evaluation-baseline-before-multimodal.md), [ROADMAP.md](../ROADMAP.md) Phase 2.
 
 ---
@@ -19,6 +20,7 @@
 | `video_id` | 대상 YouTube 영상 ID |
 | `question` | 사용자 질문 |
 | `expected_route` | 사람이 라벨한 정답 Route (Routing Eval 채점 대상) |
+| `expected_spans` | 정답이 든 영상 시간 구간(`start_sec`·`end_sec`) — 검색·앵커 채점의 1차 진실. 재인덱싱해도 시간겹침으로 정답 판정이 유지된다 |
 | `expected_answer` / `expected_anchor_sec`(+`anchor_tolerance_sec`) / `expected_chunk_ids` | 후속 메트릭(생성·앵커·검색)용, 현재 미채점 |
 
 **라벨 규칙**
@@ -36,10 +38,12 @@
 얼마나 일치하는지. 라우팅은 Ask 그래프의 첫 단계라 여기서 틀리면 이후 검색·답변이 모두 어긋난다.
 
 **실행(run_eval, 코드: `eval/runner.py`)** — 정답지의 각 케이스를 그래프로 돌려 `EvalRunRecord`를
-만든다. 라우팅 정확도만 재므로 **라우터 전용 그래프(`build_routing_graph`)로 라우팅까지만** 실행한다 —
-검색·리랭킹·답변은 라우팅과 무관하고, 돌리면 Qdrant·인덱싱·답변 LLM 이 필요해져 실행 준비물만 커진다.
-케이스 실행이 외부 의존(LLM 등) 실패로 터지면 그 건만 `predicted_route=None`으로 기록하고 로그를
-남긴 뒤 다음 케이스로 진행한다(한 건의 일시 실패가 나머지 측정을 버리지 않게 — 아래 `errors`로 집계).
+만든다. `run_eval`은 그래프를 불투명 경계로만 쓰므로(invoke 후 state 를 읽음) 어떤 그래프든 받는다 —
+라우팅 정확도만 독립으로 재려면 라우터 전용 그래프(`build_routing_graph`)로 충분하고(`evaluate_routing`이
+프로그램적으로 이 경로를 쓴다), `python -m eval` CLI 는 full ask 그래프로 돌려 같은 실행에서 route 를
+함께 읽는다(아래 [실행 방법](#실행-방법-python--m-eval)). 케이스 실행이 외부 의존(LLM 등) 실패로 터지면
+그 건만 `predicted_route=None`으로 기록하고 로그를 남긴 뒤 다음 케이스로 진행한다(한 건의 일시 실패가
+나머지 측정을 버리지 않게 — 아래 `errors`로 집계).
 
 **입력** — 정답지 `list[EvalCase]` + 실행결과 `list[EvalRunRecord]`. 둘을 `case_id`로 짝짓는다.
 짝이 맞지 않으면(레코드 없는 케이스·정답 없는 고아 레코드·중복 case_id·빈 입력) 채점 숫자를 믿을 수
@@ -62,15 +66,71 @@
 채점 결과는 `RoutingEvalResult`(코드: `eval/schema.py`)이고, `format_routing_report`
 (코드: `eval/report.py`)가 마크다운 리포트로 포맷한다.
 
-**실행 방법** — `python -m eval`(코드: `eval/cli.py`·`eval/__main__.py`)이 위 흐름을 한 명령으로 묶는다.
-정답지 로드 → 라우터 전용 그래프로 실행 → 채점 → 마크다운 리포트를 stdout 에 출력한다.
+---
+
+## Retrieval Eval
+
+**무엇을 재나** — 검색이 정답 시간 구간(`expected_spans`)을 덮는 청크를 상위에 올렸는지. 정답을
+chunk_id 가 아닌 **시간 구간**으로 두는 게 핵심이다 — 청크 크기 Ablation 으로 재인덱싱하면 chunk_id 는
+바뀌지만 시간겹침 매칭은 살아남아 같은 정답지로 설정 간 비교가 가능하다.
+
+**입력·짝짓기** — `list[EvalCase]` + `list[EvalRunRecord]`를 `case_id`로 짝짓는다(짝 불일치는
+`RetrievalEvalError` throw). 검색 순위 리스트는 `retrieved_spans`(검색 직후) 또는 `reranked_spans`
+(리랭킹 후)를 `use`로 고른다. 리포트 헤드라인은 **retrieved 뷰**만 쓴다 — overview Route 는 리랭킹을
+우회해 reranked 뷰로 전체를 채점하면 평균이 왜곡되기 때문(`use="reranked"` 능력은 코드에 남겨 둠).
+
+**공식·분해** — 매칭은 닫힌 구간 시간겹침(`_overlaps`, 경계 포함). 지표마다 채점 가능한 케이스가
+다르므로(어떤 케이스는 `expected_spans`, 어떤 케이스는 `expected_chunk_ids`만 라벨됨) 분모(`scored_cases`)를
+지표별로 따로 들고, 0건이면 평균을 `None`으로 둬 가짜 0.0 을 피한다.
+
+- **coverage Recall@K**(헤드라인) — 상위 K 청크가 덮은 `expected_spans` 비율. 설정 불변.
+- **exact_recall@K**(보조) — `expected_chunk_ids` 정확일치 Recall. baseline 보조라 재인덱싱 후 0 으로
+  떨어지는 게 정상.
+- **MRR** — 첫 관련 청크(시간겹침 또는 chunk_id 일치)의 역순위 평균.
+- **nDCG@K** — span-coverage 버전. 한 순위가 여러 span 을 덮어도 순위 단위로 한 번만 가산(dedupe)해
+  nDCG > 1 을 막는다.
+
+케이스별·**video별** 분해를 함께 낸다(영상당 질문이 여럿일 때 영상 단위로 묶어 보기 위함). 결과는
+`RetrievalEvalResult`, `format_retrieval_report`가 마크다운으로 낸다.
+
+---
+
+## Anchor Eval
+
+**무엇을 재나** — 답변이 가리킨 Anchor 시각(`predicted_anchor_secs`, citation 에서 도출)이 정답
+시각(`expected_anchor_sec`) 허용 오차 안에 드는지. factual 은 매칭 Segment 의 `start_sec`(정밀),
+overview 는 Chapter 의 `start_sec`(뭉툭)이라 Anchor 는 주로 factual 에서 의미 있어 **route별로 분리**해
+본다.
+
+**판정** — 라벨된(`expected_anchor_sec` 있는) 케이스를 4분류한다:
+
+- **hit** — 예측 중 하나라도 `expected_anchor_sec ± tolerance`(경계 포함) 안.
+- **miss** — 라벨됐지만 어느 예측도 들어맞지 않음.
+- **error** — 답변은 났는데 Anchor 도출이 0건(도출 실패). hit_rate 분모에 포함해 정직하게 집계.
+- **skipped** — 미라벨(`expected_anchor_sec is None`). 분모에서 제외.
+
+허용 오차는 케이스별 `anchor_tolerance_sec`가 있으면 그것을, 없으면 `DEFAULT_ANCHOR_TOLERANCE_SEC`
+(현재 placeholder=5초, 라벨링 단위에서 확정)을 쓴다. `hit_rate = hits / labeled`이고 labeled==0 이면
+`None`(0 나누기 회피). 결과는 `AnchorEvalResult`, `format_anchor_report`가 route별·video별·케이스별
+분해와 함께 마크다운으로 낸다.
+
+---
+
+## 실행 방법 (`python -m eval`)
+
+`python -m eval`(코드: `eval/cli.py`·`eval/__main__.py`)이 흐름을 한 명령으로 묶는다. 정답지 로드 →
+**full ask 그래프**(Router→Retrieve→Rerank?→Answer)로 실행 → routing·retrieval·anchor 채점 →
+마크다운 리포트 3종을 stdout 에 출력한다.
 
 ```
 cd apps/api && PYTHONPATH=src uv run python -m eval
 ```
 
-- 라우터 전용 그래프라 검색·답변을 돌리지 않아 Qdrant·임베딩 인프라가 필요 없다. `OPENAI_API_KEY`만
-  있으면 된다(키워드로 안 걸리는 질문이 라우팅 판단에 실제 LLM 을 호출하므로).
+- **전제조건**: full 그래프가 검색·답변을 돌리므로 Qdrant·임베더·리랭커·`OPENAI_API_KEY`가 필요하고,
+  **시드 영상이 Qdrant 에 인덱싱돼 있어야** 검색이 청크를 돌려준다(미인덱싱이면 검색 0건). 라우팅만
+  독립으로 보려면 `evaluate_routing`(프로그램적, 라우터 전용 그래프)을 쓰면 인프라 없이 측정된다.
+- **검색·앵커 점수는 골든셋에 `expected_spans`·`expected_anchor_sec` 라벨이 채워지기 전까지 `skipped`로
+  렌더**된다(라우팅은 `expected_route`가 있어 실채점). 라벨링은 후속 단위에서 다룬다.
 - `LANGSMITH_TRACING=true`이면 실행 트레이스가 LangSmith 로 전송된다(run_id 가 `EvalRunRecord`에 잡힘).
 - 다른 정답지로 측정하려면 현재는 `golden-set.json`을 교체한다(경로 플래그는 시드 확장 시점에 추가 예정).
 
@@ -80,6 +140,4 @@ cd apps/api && PYTHONPATH=src uv run python -m eval
 
 다음 단위에서 이 문서에 정의를 채운다. 지표 출처: [CONTEXT.md](../CONTEXT.md) §Evaluation.
 
-- **Retrieval Eval** — retriever·reranker 품질. Recall@K / MRR / nDCG, `expected_chunk_ids` 매칭.
 - **Generation Eval** — 답변 품질. Faithfulness / Answer Relevance / Context Precision.
-- **Anchor Eval** — 답변 Anchor 정확도. `expected_anchor_sec` 허용 오차 내 hit rate.
