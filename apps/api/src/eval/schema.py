@@ -129,3 +129,56 @@ class RoutingEvalResult(BaseModel):
     accuracy: float  # correct / total
     per_route: list[RouteScore]  # expected_route 에 등장한 route 만
     mismatches: list[RoutingMismatch]  # 틀렸거나 크래시난 케이스
+
+
+class RetrievalEvalError(Exception):
+    """Retrieval Eval 채점 입력 무결성 위반 — 조용히 넘기지 않고 명시적으로 던진다.
+
+    정답지↔실행결과의 짝(case_id)이 맞지 않으면(레코드 없는 케이스·고아 레코드·중복 case_id·빈 입력)
+    채점 숫자를 믿을 수 없으므로 채점 전에 throw 한다. RoutingEvalError 와 같은 정직성 패턴.
+    """
+
+
+class RetrievalMetricSummary(BaseModel):
+    """검색 지표 한 종의 매크로 평균 + scorable 분모.
+
+    지표마다 채점 가능한 케이스가 다르다(어떤 케이스는 expected_spans, 어떤 케이스는
+    expected_chunk_ids 만 라벨됨). 그래서 분모(scored_cases)를 지표별로 따로 들고, 채점된
+    케이스가 0건이면 mean 은 None 으로 둬 0 나누기·가짜 0.0 을 피한다.
+    """
+
+    scored_cases: int  # 이 지표가 채점된 케이스 수 (매크로 평균의 분모)
+    mean: float | None  # 케이스 평균. scored_cases==0 이면 None
+
+
+class PerCaseRetrieval(BaseModel):
+    """케이스(=질문) 한 건의 검색 지표 분해. None = 이 케이스에선 그 지표 채점 불가(분모 제외).
+
+    라벨 둘 다 없는 미라벨 케이스도 전부 None 으로 여기에 남긴다(어느 케이스가 왜 빠졌는지
+    보이게 — 사일런트 드롭 금지). video_id 를 동봉해 리포트가 result 만으로 per-video 표를
+    그릴 수 있게 한다(format_routing_report 가 result 만 받는 컨벤션과 일치).
+    """
+
+    case_id: str
+    video_id: str
+    coverage_recall: float | None  # expected_spans 있을 때만
+    exact_recall: float | None  # expected_chunk_ids 있을 때만 (baseline 보조)
+    mrr: float | None  # expected_spans 있을 때만
+    ndcg: float | None  # expected_spans 있을 때만 (span-coverage 버전)
+
+
+class RetrievalEvalResult(BaseModel):
+    """Retrieval Eval 채점 결과(한 view 분). report.py 가 사람이 읽는 리포트로 포맷한다.
+
+    retrieved↔reranked 비교는 use 를 바꿔 두 번 채점한 결과를 리포트가 나란히 놓는다.
+    """
+
+    k: int  # top-K 절단 기준 (coverage·exact·ndcg 에 적용, MRR 은 전체 리스트)
+    use: str  # "retrieved" | "reranked" — 어느 순위 리스트를 채점했나
+    total_cases: int  # 짝지어 채점에 들어온 전체 케이스 수
+    skipped_unlabeled: int  # expected_spans·expected_chunk_ids 둘 다 없어 어떤 지표도 못 낸 케이스
+    coverage_recall: RetrievalMetricSummary  # 헤드라인 (config 불변)
+    exact_recall: RetrievalMetricSummary  # baseline 보조 (재인덱싱 후 0 로 떨어지는 게 정상)
+    mrr: RetrievalMetricSummary
+    ndcg: RetrievalMetricSummary
+    per_case: list[PerCaseRetrieval]  # 미라벨 포함 전체 케이스 분해

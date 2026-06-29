@@ -7,7 +7,15 @@
 import pytest
 from pydantic import ValidationError
 
-from eval.schema import EvalCase, EvalRunRecord, ExpectedSpan, RetrievedSpan
+from eval.schema import (
+    EvalCase,
+    EvalRunRecord,
+    ExpectedSpan,
+    PerCaseRetrieval,
+    RetrievalEvalResult,
+    RetrievalMetricSummary,
+    RetrievedSpan,
+)
 
 
 def test_valid_case_with_required_fields_only() -> None:
@@ -135,3 +143,65 @@ def test_run_record_new_metric_fields_default_empty() -> None:
     assert record.retrieved_spans == []
     assert record.reranked_spans == []
     assert record.predicted_anchor_secs == []
+
+
+def test_retrieval_metric_summary_allows_none_mean() -> None:
+    # 채점된 케이스가 0건이면 mean 은 None (0 나누기·가짜 0.0 회피).
+    empty = RetrievalMetricSummary(scored_cases=0, mean=None)
+    scored = RetrievalMetricSummary(scored_cases=3, mean=0.5)
+
+    assert empty.mean is None
+    assert RetrievalMetricSummary.model_validate(scored.model_dump()) == scored
+
+
+def test_per_case_retrieval_round_trip_with_partial_none() -> None:
+    # chunk_ids 만 라벨된 케이스: exact_recall 만 값, 나머지 None.
+    per_case = PerCaseRetrieval(
+        case_id="c1",
+        video_id="dQw4w9WgXcQ",
+        coverage_recall=None,
+        exact_recall=1.0,
+        mrr=None,
+        ndcg=None,
+    )
+
+    assert PerCaseRetrieval.model_validate(per_case.model_dump()) == per_case
+    assert per_case.exact_recall == 1.0
+    assert per_case.coverage_recall is None
+
+
+def test_retrieval_eval_result_round_trip() -> None:
+    result = RetrievalEvalResult(
+        k=5,
+        use="retrieved",
+        total_cases=2,
+        skipped_unlabeled=1,
+        coverage_recall=RetrievalMetricSummary(scored_cases=1, mean=0.5),
+        exact_recall=RetrievalMetricSummary(scored_cases=0, mean=None),
+        mrr=RetrievalMetricSummary(scored_cases=1, mean=0.5),
+        ndcg=RetrievalMetricSummary(scored_cases=1, mean=0.92),
+        per_case=[
+            PerCaseRetrieval(
+                case_id="c1",
+                video_id="dQw4w9WgXcQ",
+                coverage_recall=0.5,
+                exact_recall=None,
+                mrr=0.5,
+                ndcg=0.92,
+            ),
+            PerCaseRetrieval(
+                case_id="c2",
+                video_id="dQw4w9WgXcQ",
+                coverage_recall=None,
+                exact_recall=None,
+                mrr=None,
+                ndcg=None,
+            ),
+        ],
+    )
+
+    assert RetrievalEvalResult.model_validate(result.model_dump()) == result
+    assert result.use == "retrieved"
+    assert result.coverage_recall.mean == 0.5
+    assert result.exact_recall.mean is None
+    assert len(result.per_case) == 2
