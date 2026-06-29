@@ -43,6 +43,24 @@ def test_report_contains_overall_accuracy_and_errors() -> None:
     assert "errors" in report.lower() or "에러" in report or "크래시" in report
 
 
+def test_report_shows_excluded_ambiguous() -> None:
+    result = RoutingEvalResult(
+        total=2,
+        correct=2,
+        errors=0,
+        accuracy=1.0,
+        per_route=[RouteScore(route="overview", total=2, correct=2, accuracy=1.0)],
+        mismatches=[],
+        excluded_ambiguous=3,
+    )
+
+    report = format_routing_report(result)
+
+    # 채점에서 제외한 ambiguous 건수가 분리 표기되어야 한다.
+    assert "ambiguous" in report.lower() or "제외" in report
+    assert "3" in report
+
+
 def test_report_contains_per_route_rows() -> None:
     report = format_routing_report(_result())
 

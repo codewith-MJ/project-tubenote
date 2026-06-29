@@ -59,6 +59,19 @@ def test_schema_violation_raises(tmp_path: Path) -> None:
         load_golden_set(path)
 
 
+def test_integrity_violation_raises(tmp_path: Path) -> None:
+    # refuse-expected 케이스에 정답 구간을 채우면 무결성 검증기가 로드부터 거부한다.
+    bad = {
+        **_VALID_CASE,
+        "expectation": "refuse-expected",
+        "expected_spans": [{"start_sec": 10, "end_sec": 20}],
+    }
+    path = _write(tmp_path, json.dumps([bad]))
+
+    with pytest.raises(GoldenSetError):
+        load_golden_set(path)
+
+
 def test_committed_seed_loads_with_default_path() -> None:
     """커밋된 기본 시드(golden-set.json)가 검증을 통과한다 — 데이터 층 종단 증명."""
     cases = load_golden_set()
@@ -66,3 +79,5 @@ def test_committed_seed_loads_with_default_path() -> None:
     assert len(cases) >= 2
     routes = {case.expected_route for case in cases}
     assert {"factual", "overview"} <= routes  # 두 route 모두 포함(라우팅 정확도 의미 확보)
+    # expectation 미지정 시드는 기본 grounded 로 로드된다.
+    assert all(case.expectation == "grounded" for case in cases)

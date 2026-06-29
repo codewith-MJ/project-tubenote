@@ -20,6 +20,7 @@
 | `video_id` | 대상 YouTube 영상 ID |
 | `question` | 사용자 질문 |
 | `expected_route` | 사람이 라벨한 정답 Route (Routing Eval 채점 대상) |
+| `expectation` | 거부 타입: `grounded` / `refuse-expected` / `ambiguous`. 기본값 `grounded`. grounded가 아니면 `expected_spans`·`expected_anchor_sec`는 비운다(아래 [거부 타입](#거부-타입-expectation)) |
 | `expected_spans` | 정답이 든 영상 시간 구간(`start_sec`·`end_sec`) — 검색·앵커 채점의 1차 진실. 재인덱싱해도 시간겹침으로 정답 판정이 유지된다 |
 | `expected_answer` / `expected_anchor_sec`(+`anchor_tolerance_sec`) / `expected_chunk_ids` | 후속 메트릭(생성·앵커·검색)용, 현재 미채점 |
 
@@ -29,6 +30,38 @@
   영상 전체를 종합해야 하므로 답 위치와 무관하게 `overview`.)
 - 시드는 **한국어 자막 영상만** 둔다. 영어 자막 영상은 인용(citation) 시 LLM 이 따옴표를 번역해
   근거 매칭이 깨질 위험이 있어, 다국어 지원 여부는 Phase 2 측정 후 결정한다(D-013, ROADMAP Deferred).
+
+### 거부 타입 (expectation)
+
+질문은 정답의 성격에 따라 세 가지로 라벨한다:
+
+- **`grounded`** — 영상에 답이 있는 정상 질문. `factual`이면 `expected_spans`(정답이 든 초~초, 경계 포함)
+  와 `expected_anchor_sec`(인용할 Segment 의 `start_sec`)까지 채운다. `overview`는 route 만 채우고
+  필요 시 거친 chapter 구간을 `expected_spans`에 선택적으로 둔다.
+- **`refuse-expected`** — 영상에 답이 없어 **거부가 정답**인 질문(환각 저항 검증). 질문 의도는 여전히
+  명확하므로 `expected_route`는 의도대로 라벨하고 라우팅 채점에 포함된다. `expected_spans`·
+  `expected_anchor_sec`는 비우며, `notes`에 "왜 거부가 정답인지" 적는다.
+- **`ambiguous`** — 질문 자체가 모호해 의도가 불분명한 경우. `expected_route`는 가장 가까운 쪽으로
+  best-effort 라벨하되, **라우팅 채점에서는 제외**되고 건수만 따로 노출된다(`excluded_ambiguous`).
+  `expected_spans`·`expected_anchor_sec`는 비운다.
+
+**무결성 규칙** — grounded 가 아닌 케이스에 `expected_spans`나 `expected_anchor_sec`가 채워져 있으면
+`load_golden_set`이 로드 시점에 거부한다(검색·앵커 채점 오염 차단, 사일런트 실패 금지). `expectation`
+필드 자체의 채점(거부율 등)은 후속 거부 평가 이슈가 소비하며, 여기선 라벨만 싣는다.
+
+### 영상 선정 기준
+
+확장 목표는 **영상 5 × 30 케이스 = 150건**이다. 영상은 다음을 만족하게 고른다:
+
+- 한국어 자막(D-013) · 길이 ≤ 90분.
+- 난이도·길이·자막 품질에 **편차**를 두어(짧고 또렷한 영상부터 길고 자막이 거친 영상까지) 검색·앵커가
+  쉬운 조건과 어려운 조건을 모두 측정하게 한다.
+- 영상당 거부 타입을 섞는다(예: grounded ~22 · refuse-expected ~5 · ambiguous ~3 — 파일럿에서 조정).
+
+### 작성 절차
+
+`expected_spans`·`expected_anchor_sec`는 **자막 타임라인의 실제 Segment 시각에서만** 따온다(추측 금지).
+작성은 Claude 초안 → 사용자 검토 협업으로 진행한다. `case_id`는 고유·영문(`<video>-<route>-<desc>`).
 
 ---
 
@@ -55,6 +88,8 @@
 정확도 = (expected_route == predicted_route 인 케이스 수) / 전체 케이스 수
 ```
 
+- **ambiguous 제외**: `expectation=="ambiguous"` 케이스는 정답 route 를 정할 수 없어 분모(전체 케이스
+  수)에서 빼고 `excluded_ambiguous`로 건수만 노출한다. `refuse-expected`는 의도가 명확하므로 포함한다.
 - **route별 분해**: 전체 정확도 한 숫자로는 "어느 방향으로 틀리는지"가 안 보인다(알려진 실패 모드:
   "요약" 같은 키워드 오탐으로 factual 질문이 overview 로 새는 쏠림). 그래서 `expected_route` 기준으로
   factual·overview 각각의 정확도를 따로 낸다.
@@ -129,8 +164,9 @@ cd apps/api && PYTHONPATH=src uv run python -m eval
 - **전제조건**: full 그래프가 검색·답변을 돌리므로 Qdrant·임베더·리랭커·`OPENAI_API_KEY`가 필요하고,
   **시드 영상이 Qdrant 에 인덱싱돼 있어야** 검색이 청크를 돌려준다(미인덱싱이면 검색 0건). 라우팅만
   독립으로 보려면 `evaluate_routing`(프로그램적, 라우터 전용 그래프)을 쓰면 인프라 없이 측정된다.
-- **검색·앵커 점수는 골든셋에 `expected_spans`·`expected_anchor_sec` 라벨이 채워지기 전까지 `skipped`로
-  렌더**된다(라우팅은 `expected_route`가 있어 실채점). 라벨링은 후속 단위에서 다룬다.
+- **검색·앵커 점수는 골든셋에 `expected_spans`·`expected_anchor_sec` 라벨이 채워진 케이스만 실채점**되고,
+  미라벨 케이스는 `skipped`로 렌더된다(라우팅은 `expected_route`가 있어 항상 실채점). 라벨은 위
+  [거부 타입](#거부-타입-expectation)·[작성 절차](#작성-절차)에 따라 grounded-factual 케이스에 채운다.
 - `LANGSMITH_TRACING=true`이면 실행 트레이스가 LangSmith 로 전송된다(run_id 가 `EvalRunRecord`에 잡힘).
 - 다른 정답지로 측정하려면 현재는 `golden-set.json`을 교체한다(경로 플래그는 시드 확장 시점에 추가 예정).
 

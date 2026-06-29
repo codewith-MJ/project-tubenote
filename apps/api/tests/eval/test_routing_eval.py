@@ -11,12 +11,13 @@ from eval.routing_eval import score_routing
 from eval.schema import EvalCase, EvalRunRecord, RoutingEvalError
 
 
-def _case(case_id: str, expected_route: str) -> EvalCase:
+def _case(case_id: str, expected_route: str, expectation: str = "grounded") -> EvalCase:
     return EvalCase(
         case_id=case_id,
         video_id="dQw4w9WgXcQ",
         question="질문",
         expected_route=expected_route,  # type: ignore[arg-type]
+        expectation=expectation,  # type: ignore[arg-type]
     )
 
 
@@ -107,6 +108,66 @@ def test_none_prediction_counts_as_error_and_failure() -> None:
     assert len(result.mismatches) == 1
     assert result.mismatches[0].case_id == "c1"
     assert result.mismatches[0].predicted_route is None
+
+
+def test_ambiguous_excluded_from_scoring() -> None:
+    # ambiguous 는 의도가 불명 → 채점 분모·per_route·정확도에서 빠지고 건수만 노출된다.
+    cases = [
+        _case("c1", "factual"),
+        _case("c2", "overview"),
+        _case("c3", "factual", expectation="ambiguous"),  # best-effort route, 채점 제외
+    ]
+    records = [
+        _record("c1", "factual"),  # 정답
+        _record("c2", "overview"),  # 정답
+        _record("c3", "overview"),  # 빗나갔지만 ambiguous 라 무시
+    ]
+
+    result = score_routing(cases, records)
+
+    assert result.total == 2  # ambiguous 1건 제외
+    assert result.correct == 2
+    assert result.accuracy == 1.0
+    assert result.excluded_ambiguous == 1
+    assert result.mismatches == []  # c3 는 제외라 틀린 케이스 목록에도 없음
+    routes = {rs.route for rs in result.per_route}
+    assert routes == {
+        "factual",
+        "overview",
+    }  # ambiguous 의 best-effort route 는 per_route 에 안 잡힘
+    assert {rs.total for rs in result.per_route if rs.route == "factual"} == {1}
+
+
+def test_refuse_expected_included_in_scoring() -> None:
+    # refuse-expected 는 의도가 명확 → 라우팅 채점에 포함된다(답 부재와 무관).
+    cases = [
+        _case("c1", "factual", expectation="refuse-expected"),
+        _case("c2", "overview"),
+    ]
+    records = [
+        _record("c1", "factual"),  # 의도(factual)는 맞힘 → 정답
+        _record("c2", "overview"),
+    ]
+
+    result = score_routing(cases, records)
+
+    assert result.total == 2  # refuse-expected 도 분모 포함
+    assert result.correct == 2
+    assert result.excluded_ambiguous == 0
+
+
+def test_all_ambiguous_no_zero_division() -> None:
+    # 전부 ambiguous 면 채점 대상 0건 → accuracy 0 나누기 없이 0.0.
+    cases = [_case("c1", "factual", expectation="ambiguous")]
+    records = [_record("c1", "overview")]
+
+    result = score_routing(cases, records)
+
+    assert result.total == 0
+    assert result.correct == 0
+    assert result.excluded_ambiguous == 1
+    assert result.accuracy == 0.0
+    assert result.per_route == []
 
 
 def test_missing_record_raises() -> None:

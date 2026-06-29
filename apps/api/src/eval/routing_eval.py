@@ -51,12 +51,19 @@ def score_routing(cases: list[EvalCase], records: list[EvalRunRecord]) -> Routin
 
     correct = 0
     errors = 0
+    excluded_ambiguous = 0
     mismatches: list[RoutingMismatch] = []
     # route별 집계: expected_route 가 이 route 인 케이스의 (total, correct).
     per_route_total: dict[Route, int] = {}
     per_route_correct: dict[Route, int] = {}
 
     for case_id, case in case_index.items():
+        # ambiguous 는 질문 의도가 불명이라 정답 route 를 정할 수 없다 → 채점 분모에서 제외(건수만 노출).
+        # refuse-expected 는 의도가 명확하므로 답 부재와 무관하게 채점에 포함한다.
+        if case.expectation == "ambiguous":
+            excluded_ambiguous += 1
+            continue
+
         expected = case.expected_route
         predicted = record_index[case_id].predicted_route
 
@@ -75,7 +82,7 @@ def score_routing(cases: list[EvalCase], records: list[EvalRunRecord]) -> Routin
                 )
             )
 
-    total = len(case_index)
+    total = len(case_index) - excluded_ambiguous
     # per_route 는 등장한 route 만, get_args(Route) 순서로 결정적으로 낸다(0 나누기 회피).
     per_route = [
         RouteScore(
@@ -92,7 +99,9 @@ def score_routing(cases: list[EvalCase], records: list[EvalRunRecord]) -> Routin
         total=total,
         correct=correct,
         errors=errors,
-        accuracy=correct / total,
+        # 전부 ambiguous(채점 대상 0건)면 0 나누기 대신 0.0 (조용한 실패·매직 회피).
+        accuracy=correct / total if total else 0.0,
         per_route=per_route,
         mismatches=mismatches,
+        excluded_ambiguous=excluded_ambiguous,
     )

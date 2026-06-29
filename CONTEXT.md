@@ -90,7 +90,10 @@ LLM 출력은 JSON 구조 `{ answer, citations: [{anchor_sec, chunk_id, quote}] 
 ### Evaluation
 
 **EvalCase**:
-평가 데이터셋 한 항목. 필드: case_id, video_id, question, expected_answer, expected_anchor_sec (+tolerance), expected_chunk_ids, expected_route. 3층 평가 모두에 사용.
+평가 데이터셋 한 항목. 필드: case_id, video_id, question, expected_route, expectation, expected_answer, expected_anchor_sec (+tolerance), expected_chunk_ids, expected_spans. 3층 평가 모두에 사용.
+
+**Expectation (거부 타입)**:
+EvalCase 한 건의 정답 성격. `grounded`(영상에 답이 있음) / `refuse-expected`(영상에 답이 없어 거부가 정답) / `ambiguous`(질문이 모호해 의도 불명). refuse-expected는 의도가 명확해 라우팅 채점에 포함, ambiguous는 라우팅 채점에서 제외(건수만 노출). grounded가 아니면 expected_spans·expected_anchor_sec는 비운다.
 
 **Golden Set**:
 EvalCase 모음. MVP 시작 시 영상 3 × 10 cases, 확장 목표 영상 5 × 30 cases.

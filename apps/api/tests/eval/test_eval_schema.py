@@ -136,6 +136,82 @@ def test_case_with_expected_spans() -> None:
     )
 
 
+def test_expectation_defaults_to_grounded() -> None:
+    # expectation 미지정 시 기본 grounded(시드 3건·기존 케이스 호환).
+    case = EvalCase(
+        case_id="c1",
+        video_id="dQw4w9WgXcQ",
+        question="질문",
+        expected_route="factual",
+    )
+
+    assert case.expectation == "grounded"
+
+
+def test_expectation_accepts_three_values() -> None:
+    for value in ("grounded", "refuse-expected", "ambiguous"):
+        case = EvalCase(
+            case_id="c1",
+            video_id="dQw4w9WgXcQ",
+            question="질문",
+            expected_route="factual",
+            expectation=value,  # type: ignore[arg-type]
+        )
+        assert case.expectation == value
+
+
+def test_invalid_expectation_rejected() -> None:
+    with pytest.raises(ValidationError):
+        EvalCase(
+            case_id="c1",
+            video_id="dQw4w9WgXcQ",
+            question="질문",
+            expected_route="factual",
+            expectation="refuse",  # type: ignore[arg-type]  # 3종 외 값 거부
+        )
+
+
+def test_non_grounded_with_spans_rejected() -> None:
+    # refuse-expected·ambiguous 는 정답 구간이 없어야 한다 → spans 채우면 로드 거부(점수 오염 차단).
+    for expectation in ("refuse-expected", "ambiguous"):
+        with pytest.raises(ValidationError):
+            EvalCase(
+                case_id="c1",
+                video_id="dQw4w9WgXcQ",
+                question="질문",
+                expected_route="factual",
+                expectation=expectation,  # type: ignore[arg-type]
+                expected_spans=[ExpectedSpan(start_sec=10, end_sec=20)],
+            )
+
+
+def test_non_grounded_with_anchor_rejected() -> None:
+    with pytest.raises(ValidationError):
+        EvalCase(
+            case_id="c1",
+            video_id="dQw4w9WgXcQ",
+            question="질문",
+            expected_route="factual",
+            expectation="refuse-expected",  # type: ignore[arg-type]
+            expected_anchor_sec=42,
+        )
+
+
+def test_grounded_with_spans_and_anchor_allowed() -> None:
+    # grounded 는 정답 구간을 가질 수 있다(검증기가 막지 않는다).
+    case = EvalCase(
+        case_id="c1",
+        video_id="dQw4w9WgXcQ",
+        question="질문",
+        expected_route="factual",
+        expected_spans=[ExpectedSpan(start_sec=10, end_sec=20)],
+        expected_anchor_sec=12,
+    )
+
+    assert case.expectation == "grounded"
+    assert case.expected_anchor_sec == 12
+
+
 def test_run_record_new_metric_fields_default_empty() -> None:
     # U4 러너가 채우기 전까지 #50 검색·앵커 필드는 기본값 빈 리스트.
     record = EvalRunRecord(case_id="c1")
