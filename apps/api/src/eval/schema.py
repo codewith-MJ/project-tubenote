@@ -4,6 +4,8 @@ CONTEXT.md §Evaluation 의 EvalCase 필드를 그대로 따른다. #48 은 expe
 나머지 필드는 정의만 하고 선택(기본값)으로 둔다 — #50(검색)·#51(생성) 평가가 채울 자리.
 """
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from domain.routing import Route
@@ -182,3 +184,61 @@ class RetrievalEvalResult(BaseModel):
     mrr: RetrievalMetricSummary
     ndcg: RetrievalMetricSummary
     per_case: list[PerCaseRetrieval]  # 미라벨 포함 전체 케이스 분해
+
+
+class AnchorEvalError(Exception):
+    """Anchor Eval 채점 입력 무결성 위반 — 조용히 넘기지 않고 명시적으로 던진다.
+
+    정답지↔실행결과의 짝(case_id)이 맞지 않으면(레코드 없는 케이스·고아 레코드·중복 case_id·빈 입력)
+    채점 숫자를 믿을 수 없으므로 채점 전에 throw 한다. Routing/RetrievalEvalError 와 같은 정직성 패턴.
+    """
+
+
+class RouteAnchorScore(BaseModel):
+    """expected_route 가 이 route 인 라벨된 케이스들의 anchor 적중 집계.
+
+    factual anchor 는 매칭 Segment.start_sec(정밀)이고 overview 는 Chapter.start_sec(뭉툭)라
+    Anchor Eval 은 주로 factual 에서 의미 있다 → route 별로 분리해 본다.
+    """
+
+    route: Route
+    labeled: (
+        int  # 이 route 의 expected_anchor_sec 라벨된 케이스 수 (>0, per_route 엔 등장 route 만)
+    )
+    hits: int
+    errors: int  # 답변은 났는데 anchor 0건 (도출 실패)
+    hit_rate: float  # hits / labeled
+
+
+class PerCaseAnchor(BaseModel):
+    """케이스(=질문) 한 건의 anchor 채점 분해. 미라벨 케이스도 남긴다(사일런트 드롭 금지).
+
+    어느 케이스가 hit/miss/error 인지, 미라벨이라 왜 빠졌는지 보이게 한다. video_id 를 동봉해
+    리포트가 result 만으로 per-video 표를 그릴 수 있게 한다(RetrievalEvalResult 와 같은 컨벤션).
+    """
+
+    case_id: str
+    video_id: str
+    expected_route: Route
+    expected_anchor_sec: int | None  # None = 미라벨(outcome="skipped")
+    predicted_anchor_secs: list[int]  # U4 가 validate_for_route 로 도출
+    tolerance_sec: int | None  # 실제 적용한 허용오차 (skipped 면 None)
+    outcome: Literal["hit", "miss", "error", "skipped"]
+
+
+class AnchorEvalResult(BaseModel):
+    """Anchor Eval 채점 결과. report.py(U5)가 사람이 읽는 리포트로 포맷한다.
+
+    hit_rate 분모(labeled)에는 errors(답변 났는데 anchor 0건)도 포함한다 — 도출 실패도 anchor
+    실패로 집계하는 정직한 기본값. errors 는 별도 필드로도 노출해 리포트에서 분리 표기한다.
+    """
+
+    total_cases: int  # 짝지어 채점에 들어온 전체 케이스 수
+    labeled: int  # expected_anchor_sec 라벨된 케이스 수 = hit_rate 분모
+    skipped_unlabeled: int  # expected_anchor_sec is None (분모 제외)
+    hits: int
+    misses: int  # labeled - hits - errors (명시 보관, RoutingEvalResult 와 같은 house style)
+    errors: int  # 답변 났는데 anchor 0건 (도출 실패)
+    hit_rate: float | None  # hits / labeled, labeled==0 이면 None (0 나누기 회피)
+    per_route: list[RouteAnchorScore]  # expected_route 에 등장한 route 만
+    per_case: list[PerCaseAnchor]  # 미라벨 포함 전체 케이스 분해
