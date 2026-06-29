@@ -19,6 +19,7 @@
 | `video_id` | 대상 YouTube 영상 ID |
 | `question` | 사용자 질문 |
 | `expected_route` | 사람이 라벨한 정답 Route (Routing Eval 채점 대상) |
+| `expected_spans` | 정답이 든 영상 시간 구간(`start_sec`·`end_sec`) — 검색·앵커 채점의 1차 진실. 재인덱싱해도 시간겹침으로 정답 판정이 유지된다 |
 | `expected_answer` / `expected_anchor_sec`(+`anchor_tolerance_sec`) / `expected_chunk_ids` | 후속 메트릭(생성·앵커·검색)용, 현재 미채점 |
 
 **라벨 규칙**

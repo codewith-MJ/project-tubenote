@@ -21,6 +21,18 @@ class GoldenSetError(Exception):
         self.path = path
 
 
+class ExpectedSpan(BaseModel):
+    """정답이 든 영상 시간 구간 — 검색·앵커 채점의 1차 진실 (초 단위, 경계 포함).
+
+    chunk_id 는 청크 크기 Ablation 재인덱싱 시 바뀌므로, 정답을 시간 구간으로 두면
+    재인덱싱해도 시간겹침으로 정답 판정이 살아남는다(#50 설계 핵심).
+    """
+
+    start_sec: int
+    end_sec: int
+    note: str | None = None  # 이 구간이 왜 정답인지 (라벨러 메모)
+
+
 class EvalCase(BaseModel):
     """평가 데이터셋 한 항목 (CONTEXT.md §Evaluation).
 
@@ -35,8 +47,21 @@ class EvalCase(BaseModel):
     expected_answer: str | None = None  # #51 생성 평가용 (미채점)
     expected_anchor_sec: int | None = None  # 초 단위 정수, #(Anchor 평가)용 (미채점)
     anchor_tolerance_sec: int | None = None  # 앵커 허용 오차 (초), expected_anchor_sec 와 짝
-    expected_chunk_ids: list[str] = Field(default_factory=list)  # #50 검색 평가용 (미채점)
+    expected_chunk_ids: list[str] = Field(default_factory=list)  # #50 검색 baseline 보조 매칭
+    expected_spans: list[ExpectedSpan] = Field(default_factory=list)  # #50 검색·앵커 1차 진실
     notes: str | None = None  # 케이스 자기설명 — 무엇을 검증하는지
+
+
+class RetrievedSpan(BaseModel):
+    """검색된 청크 1건의 시간 정보 — 시간겹침 매칭(재인덱싱 견고)에 쓴다.
+
+    sparse-only chunk 는 payload(dense SearchHit)가 없어 start/end 가 None(D-002 일관),
+    시간매칭 불가하므로 검색 채점에선 정확일치만 인정된다.
+    """
+
+    chunk_id: str
+    start_sec: int | None  # 기본값 없음 → U4 러너가 명시적으로 None/값 구성
+    end_sec: int | None
 
 
 class EvalRunRecord(BaseModel):
@@ -50,10 +75,18 @@ class EvalRunRecord(BaseModel):
     predicted_route: Route | None = None  # 라우터가 분류한 Route (#48 채점 대상)
     retrieved_chunk_ids: list[str] = Field(default_factory=list)
     reranked_chunk_ids: list[str] = Field(default_factory=list)
+    # 검색 순위 순서(index 0 = top-1) — MRR·nDCG·Recall@K 가 이 순서에 의존. U4 매핑은
+    # retrieved_chunk_ids 와 같은 순위 순서를 보존해야 한다(비순서 자료로 매핑 금지).
+    # chunk_ids 는 #48 호환·baseline exact_recall 보조용으로 유지(spans 가 chunk_id 를 포함).
+    retrieved_spans: list[RetrievedSpan] = Field(default_factory=list)
+    reranked_spans: list[RetrievedSpan] = Field(default_factory=list)
     answer: str | None = None  # graph state 의 draft_answer
     citations: list[dict[str, object]] = Field(
         default_factory=list
     )  # raw {chunk_id, quote, anchor_sec}
+    predicted_anchor_secs: list[int] = Field(
+        default_factory=list
+    )  # U4 가 validate_for_route 로 도출
     langsmith_run_id: str | None = None  # best-effort 캡처 (없으면 None)
 
 

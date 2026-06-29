@@ -7,7 +7,7 @@
 import pytest
 from pydantic import ValidationError
 
-from eval.schema import EvalCase, EvalRunRecord
+from eval.schema import EvalCase, EvalRunRecord, ExpectedSpan, RetrievedSpan
 
 
 def test_valid_case_with_required_fields_only() -> None:
@@ -83,3 +83,55 @@ def test_run_record_defaults() -> None:
     assert record.answer is None
     assert record.citations == []
     assert record.langsmith_run_id is None
+
+
+def test_expected_span_round_trip() -> None:
+    # 정답 시간 구간(검색·앵커 채점의 1차 진실). note 는 선택.
+    span = ExpectedSpan(start_sec=80, end_sec=95, note="오토파일럿 소개")
+    restored = ExpectedSpan.model_validate(span.model_dump())
+
+    assert restored == span
+    assert restored.note == "오토파일럿 소개"
+    assert ExpectedSpan(start_sec=200, end_sec=210).note is None
+
+
+def test_retrieved_span_round_trip_including_sparse_only_none() -> None:
+    # dense chunk 는 시간이 있고, sparse-only chunk 는 start/end 가 None(D-002 일관).
+    dense = RetrievedSpan(chunk_id="dQw:caption:3", start_sec=82, end_sec=96)
+    sparse = RetrievedSpan(chunk_id="dQw:caption:9", start_sec=None, end_sec=None)
+
+    assert RetrievedSpan.model_validate(dense.model_dump()) == dense
+    assert RetrievedSpan.model_validate(sparse.model_dump()) == sparse
+    assert sparse.start_sec is None and sparse.end_sec is None
+
+
+def test_case_with_expected_spans() -> None:
+    case = EvalCase(
+        case_id="c6",
+        video_id="dQw4w9WgXcQ",
+        question="오토파일럿은 누가 만들었어?",
+        expected_route="factual",
+        expected_spans=[ExpectedSpan(start_sec=80, end_sec=95)],
+    )
+
+    assert len(case.expected_spans) == 1
+    assert case.expected_spans[0].start_sec == 80
+    # 미라벨 케이스는 기본값 빈 리스트(검색 채점에서 skip 판정용).
+    assert (
+        EvalCase(
+            case_id="c7",
+            video_id="dQw4w9WgXcQ",
+            question="질문",
+            expected_route="factual",
+        ).expected_spans
+        == []
+    )
+
+
+def test_run_record_new_metric_fields_default_empty() -> None:
+    # U4 러너가 채우기 전까지 #50 검색·앵커 필드는 기본값 빈 리스트.
+    record = EvalRunRecord(case_id="c1")
+
+    assert record.retrieved_spans == []
+    assert record.reranked_spans == []
+    assert record.predicted_anchor_secs == []
