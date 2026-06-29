@@ -8,9 +8,10 @@ test_report 가, 라이브 배선(실제 OpenAI)은 U4 라이브 실행이 검�
 
 from typing import Any
 
+from application.retrieve_service import RetrievedChunk
 from domain.routing import Route
-from eval.cli import evaluate_routing
-from eval.schema import EvalCase
+from eval.cli import evaluate_full, evaluate_routing
+from eval.schema import EvalCase, ExpectedSpan
 from graph.build import build_routing_graph
 from ports.llm_client import Message
 
@@ -34,6 +35,42 @@ def _case(case_id: str, question: str, expected_route: Route) -> EvalCase:
         question=question,
         expected_route=expected_route,
     )
+
+
+def _chunk(chunk_id: str, start_sec: int, end_sec: int) -> RetrievedChunk:
+    """시간 정보만 의미 있는 검색 청크(나머지 payload 는 더미)."""
+    return RetrievedChunk(
+        chunk_id=chunk_id,
+        score=1.0,
+        dense_score=1.0,
+        sparse_score=None,
+        text="더미",
+        start_sec=start_sec,
+        end_sec=end_sec,
+        chapter_index=0,
+        segments=None,
+    )
+
+
+class _FakeFullGraph:
+    """full ask 그래프를 흉내내는 가짜 — invoke 만 있으면 run_eval 이 불투명 경계로 쓴다.
+
+    route + 검색 청크를 돌려준다. citations 는 비워(_derive_anchor_secs 가 즉시 [] 반환 →
+    validate_for_route 호출 회피) 인프라 없이 합성을 검증한다.
+    """
+
+    def __init__(self, *, route: str, chunk: RetrievedChunk) -> None:
+        self._route = route
+        self._chunk = chunk
+
+    def invoke(self, state: dict[str, Any], config: Any = None) -> dict[str, Any]:
+        return {
+            "route": self._route,
+            "retrieved_chunks": [self._chunk],
+            "reranked_chunks": [],
+            "draft_answer": "답변",
+            "citations": [],
+        }
 
 
 def test_evaluate_routing_all_correct_reports_full_accuracy() -> None:
@@ -63,3 +100,37 @@ def test_evaluate_routing_reports_mismatch_case() -> None:
 
     assert "miss" in report  # 틀린 케이스 표에 노출
     assert "0.0%" in report
+
+
+def test_evaluate_full_concatenates_three_reports() -> None:
+    """full 그래프 합성은 routing·retrieval·anchor 3리포트를 한 번에 낸다(라벨 없으면 skipped)."""
+    graph = _FakeFullGraph(route="factual", chunk=_chunk("c1", 10, 20))
+    cases = [
+        _case("a", "칼파시가 만든 게 뭐야?", "factual"),
+        _case("b", "이 영상 요약해줘", "overview"),
+    ]
+
+    report = evaluate_full(graph, cases, k=50)
+
+    assert "Routing Eval 리포트" in report
+    assert "Retrieval Eval 리포트" in report
+    assert "Anchor Eval 리포트" in report
+    # 라벨(expected_spans·expected_anchor_sec)이 없어 검색·앵커는 전부 skipped 로 렌더된다.
+    assert "skipped" in report.lower() or "미라벨" in report
+
+
+def test_evaluate_full_scores_labeled_case() -> None:
+    """expected_spans 가 있으면 검색 리포트에 0이 아닌 coverage_recall 이 합성을 거쳐 뜬다."""
+    graph = _FakeFullGraph(route="factual", chunk=_chunk("c1", 10, 20))
+    labeled = EvalCase(
+        case_id="labeled",
+        video_id=VIDEO_ID,
+        question="칼파시가 만든 게 뭐야?",
+        expected_route="factual",
+        expected_spans=[ExpectedSpan(start_sec=10, end_sec=20)],
+    )
+
+    report = evaluate_full(graph, [labeled], k=50)
+
+    # 검색 청크(10~20초)가 정답 구간(10~20초)을 덮으므로 coverage_recall = 1.0.
+    assert "1.000" in report
