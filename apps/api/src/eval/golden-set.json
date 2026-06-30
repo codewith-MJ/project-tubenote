@@ -1,12 +1,5 @@
 [
   {
-    "case_id": "routing-overview-keyword",
-    "video_id": "arj7oStGLkU",
-    "question": "이 영상 전체 내용을 요약해줘",
-    "expected_route": "overview",
-    "notes": "영상 전체 요약 요청 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄(기준선). 한국어 자막."
-  },
-  {
     "case_id": "routing-overview-llm",
     "video_id": "IyOgsIFUUcY",
     "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
@@ -387,5 +380,334 @@
     "expected_route": "factual",
     "expectation": "refuse-expected",
     "notes": "화면 전용 사실 — 고층 빌딩이 보이는 사무실/방이지만 음성 자막엔 언급 없음. Phase 1 자막엔 없어 거부가 정답. Phase 4 visual route 대상. 의도는 factual."
+  },
+
+  {
+    "case_id": "FOee3zb98wI-factual-talk-title",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상이 해설하는 발표(강연)의 제목은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "Software Fundamentals Matter More Than Ever",
+    "expected_anchor_sec": 34,
+    "expected_spans": [{ "start_sec": 34, "end_sec": 37, "note": "소프트웨어 펀더멘터스 메터모어 덴 에버 (영문 제목을 한글 음차로 흘림)" }],
+    "notes": "특정 사실 factual 의도. 자막이 영문 제목을 한글 음차로 깨뜨림(고유명사 깨짐 = 진짜 신호). 화면엔 영문 제목, 영어 클립에도 등장."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-vercel",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자가 이전에 디벨로퍼 애드보킷으로 일한 회사는 어디야?",
+    "expected_route": "factual",
+    "expected_answer": "버셀(Vercel)",
+    "expected_anchor_sec": 45,
+    "expected_spans": [{ "start_sec": 45, "end_sec": 48, "note": "이전에는 버셀에서 디벨로퍼 애드보(=Developer Advocate) 했고" }],
+    "notes": "특정 사실 factual 의도. 약력 한 번만 스치는 sparse 단서."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-total-typescript",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자를 타입스크립트로 유명하게 만든 강의 이름은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "토탈 타입스크립트(Total TypeScript)",
+    "expected_anchor_sec": 43,
+    "expected_spans": [{ "start_sec": 43, "end_sec": 45, "note": "토탈 타입스크립트라는 강의로 유명해진 분" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-specs-to-code",
+    "video_id": "FOee3zb98wI",
+    "question": "스펙만 잘 쓰면 AI가 코드를 다 짜준다는, 영상 출발점에서 소개한 운동의 이름은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "스펙스투 코드(specs-to-code)",
+    "expected_anchor_sec": 73,
+    "expected_spans": [{ "start_sec": 73, "end_sec": 82, "note": "스펙스투 코드 운동: 스펙만 쓰면 AI가 짜준다, 문제 생기면 스펙 고치고 컴파일러 다시, 코드는 안 봐도 된다" }],
+    "notes": "특정 사실 factual 의도. 핵심 개념. 자막 '스펙스투 코드'(spec-to-code 음차)."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-spec-result",
+    "video_id": "FOee3zb98wI",
+    "question": "포콕이 스펙스투 코드를 직접 해 본 결과가 어땠다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "컴파일러를 돌릴수록 코드가 더 망가져 결국 쓰레기가 됐다",
+    "expected_anchor_sec": 83,
+    "expected_spans": [{ "start_sec": 83, "end_sec": 91, "note": "포코이 직접 해 봤더니 컴파일러 돌릴 때마다 코드가 더 망가져 결국 쓰레기" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-software-entropy",
+    "video_id": "FOee3zb98wI",
+    "question": "코드가 부분만 고치다 점점 무너지는 현상을, 프래그매틱 프로그래머 책의 어떤 개념으로 설명했어?",
+    "expected_route": "factual",
+    "expected_answer": "소프트웨어 엔트로피(Software Entropy)",
+    "expected_anchor_sec": 91,
+    "expected_spans": [{ "start_sec": 91, "end_sec": 98, "note": "프래그매틱(프리그메틱) 프로그래머에 나오는 소프트웨어 엔트로피 개념" }],
+    "notes": "특정 사실 factual 의도. 자막 '프리그메틱'(Pragmatic 흘림) 그대로 둠."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-grill-skill",
+    "video_id": "FOee3zb98wI",
+    "question": "AI가 머릿속 아이디어와 다른 걸 만드는 첫 번째 함정의 처방으로 제시한 스킬은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "그릴(Grill Me) 스킬 — 같은 이해에 도달할 때까지 신문하게 함",
+    "expected_anchor_sec": 183,
+    "expected_spans": [{ "start_sec": 183, "end_sec": 191, "note": "처방이 '그(릴)'라는 스킬, 신문해 줘. 본체 두 줄: 이 계획의 모든 측면을 끝까지 신문해라" }],
+    "notes": "특정 사실 factual 의도. 자막이 'Grill'을 '그라는 스킬'로 흘림(이름은 화면·영어클립에만 또렷). 깨진 자막으로 검색·anchor 버티나 측정."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-grill-questions",
+    "video_id": "FOee3zb98wI",
+    "question": "그릴 스킬을 넣으면 AI가 사용자에게 몇 개까지 질문을 던진다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "40개, 60개, 많을 땐 100개",
+    "expected_anchor_sec": 191,
+    "expected_spans": [{ "start_sec": 191, "end_sec": 194, "note": "AI가 사용자한테 40개, 60개, 많을 땐 100개 질문을 던진다" }],
+    "notes": "특정 사실 factual 의도. sparse 수치. 화면 카운터엔 '39 questions'가 떠 디스트랙터, 영어 클립에도 40/60/100 — anchor는 한국어 토막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-ubiquitous-language",
+    "video_id": "FOee3zb98wI",
+    "question": "AI가 장황하게(verbose) 말하는 두 번째 함정의 처방으로, 도메인 드리븐 디자인에서 가져온 개념은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "유비쿼터스 랭귀지(Ubiquitous Language) — 공통 용어집(마크다운 사전)",
+    "expected_anchor_sec": 317,
+    "expected_spans": [{ "start_sec": 317, "end_sec": 330, "note": "처방은 DDD의 유비쿼터스 랭귀지: 코드베이스 스캔해 용어 추출, 마크다운 사전 생성, 사람·AI 공통 단어집" }],
+    "notes": "특정 사실 factual 의도. 자막 '유비 Qu쿼터스 랭귀지'로 흘림. 정의가 ~13초 퍼짐."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-headlights",
+    "video_id": "FOee3zb98wI",
+    "question": "AI에게 코딩시킬 때 피드백 속도가 곧 속도 제한이라는 걸, 프래그매틱 프로그래머의 어떤 비유로 설명했어?",
+    "expected_route": "factual",
+    "expected_answer": "아웃러닝 더 헤드라이트(Outrunning the Headlights) — 헤드라이트가 비추는 거리보다 빨리 달리면 사고 난다",
+    "expected_anchor_sec": 354,
+    "expected_spans": [{ "start_sec": 354, "end_sec": 363, "note": "프래그매틱 프로그래머의 아웃러닝 헤드라이트 비유 = 피드백 속도가 곧 속도 제한" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-tdd",
+    "video_id": "FOee3zb98wI",
+    "question": "AI가 만든 코드가 실행하면 터지는 세 번째 함정의 처방은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "TDD(테스트 주도 개발) — 테스트를 먼저 써 AI가 작은 단위로 움직이게",
+    "expected_anchor_sec": 364,
+    "expected_spans": [{ "start_sec": 364, "end_sec": 376, "note": "처방이 TDD. 테스트 먼저 쓰면 AI가 강제로 작은 단위로 움직여 헤드라이트 안 추월" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-posd-book",
+    "video_id": "FOee3zb98wI",
+    "question": "딥 모듈·섀로우 모듈 개념이 나오는, 존 오스터하우가 쓴 책 제목은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "필로소피 오브 소프트웨어 디자인(A Philosophy of Software Design)",
+    "expected_anchor_sec": 389,
+    "expected_spans": [{ "start_sec": 389, "end_sec": 396, "note": "존 오스터(하우)가 쓴 필로소피 오브 소프트웨어 디자인 — 섀로우/딥 모듈 개념" }],
+    "notes": "특정 사실 factual 의도. 책 제목·저자명 한글 음차(고유명사 깨짐)."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-shallow-default",
+    "video_id": "FOee3zb98wI",
+    "question": "AI가 자기가 만든 코드에서 길을 잃는 건, AI가 기본적으로 어떤 모듈을 만들기 때문이라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "섀로우 모듈(shallow module) — AI의 디폴트가 섀로우라 작은 모듈을 잔뜩 만들어 미로가 됨",
+    "expected_anchor_sec": 413,
+    "expected_spans": [{ "start_sec": 406, "end_sec": 421, "note": "AI가 자기가 만든 섀로우 모듈을 미로 삼아 길을 잃음 + 디폴트가 섀로우" }],
+    "notes": "특정 사실 factual 의도. 영상 헤드라인('AI가 자기 미로에 갇힌다')의 근거 구간."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-grey-box",
+    "video_id": "FOee3zb98wI",
+    "question": "코드 양 폭증으로 사람이 못 따라가는 다섯 번째 함정의 처방 전략은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "그레이박스(Grey Box) 전략 — 인터페이스는 사람이 설계, 구현은 AI에 위임, 인터페이스 단위로만 검증",
+    "expected_anchor_sec": 573,
+    "expected_spans": [{ "start_sec": 573, "end_sec": 594, "note": "그레이박스 전략: 딥 모듈을 회색 상자로, 인터페이스 설계는 사람·구현은 위임. 단 금융 등 critical은 예외" }],
+    "notes": "특정 사실 factual 의도. 정의가 ~20초 퍼짐. anchor=구간 첫 토막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-kent-beck",
+    "video_id": "FOee3zb98wI",
+    "question": "여섯 가지를 관통하는 한 줄로 '매일 시스템 설계에 투자하라'고 말한 사람은 누구야?",
+    "expected_route": "factual",
+    "expected_answer": "캔트백(Kent Beck)",
+    "expected_anchor_sec": 601,
+    "expected_spans": [{ "start_sec": 601, "end_sec": 605, "note": "캔트백이라는 거장이 한 말: 매일 시스템 설계에 투자하라" }],
+    "notes": "특정 사실 factual 의도. 'Kent Beck'을 '캔트백'으로 흘림. 책명(Extreme Programming Explained)은 슬라이드에만, 자막엔 없음."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-sergeant",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자가 AI를 무엇에 비유했어?",
+    "expected_route": "factual",
+    "expected_answer": "현장의 병장(전술 단위) — 그 위에서 전략을 생각하는 사람(전략가)이 사용자",
+    "expected_anchor_sec": 613,
+    "expected_spans": [{ "start_sec": 613, "end_sec": 623, "note": "AI는 현장의 병장(전술), 너는 그 위의 전략가" }],
+    "notes": "특정 사실 factual 의도. 마지막 비유. 영어 클립(10:39~)에도 sergeant 비유 — anchor는 한국어 토막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-code-not-cheap",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자가 무대에서 외친, 코드에 대한 핵심 한마디는 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "코드는 싸지 않다. 나쁜 코드는 그 어느 때보다 비싸다",
+    "expected_anchor_sec": 105,
+    "expected_spans": [{ "start_sec": 105, "end_sec": 108, "note": "무대 결론: 코드는 싸지 않다, 오히려 나쁜 코드는 그 어느 때보다 비싸다" }],
+    "notes": "factual 의도. 디스트랙터: 같은 문장이 인트로(4초·나레이터 훅)와 영어 클립(02:01·10:53)에도 등장 — 무대 결론(105초)을 가려야 hit. 영어 클립 인용 시 번역돼 anchor 깨질 수 있음(측정 신호)."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-grill-keyword",
+    "video_id": "FOee3zb98wI",
+    "question": "그릴 스킬이 뭔지 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "AI가 같은 이해에 도달할 때까지 신문(질문)하게 만드는 스킬(Grill Me)",
+    "expected_anchor_sec": 183,
+    "expected_spans": [{ "start_sec": 183, "end_sec": 191, "note": "그릴 스킬 = 끝까지 신문, 같은 이해 도달까지" }],
+    "notes": "의도는 한 개념 설명 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview로 잘못 보냄(#54) → routing miss로 잡혀야. #54가 키워드 규칙을 고치면 hit으로 뒤집힘."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-deepmodule-keyword",
+    "video_id": "FOee3zb98wI",
+    "question": "딥 모듈이 뭔지 요점만 알려줘",
+    "expected_route": "factual",
+    "expected_answer": "큰 기능을 단순한 인터페이스 뒤에 숨긴 모듈(입구는 단순, 안쪽은 깊음)",
+    "expected_anchor_sec": 400,
+    "expected_spans": [{ "start_sec": 400, "end_sec": 404, "note": "딥 모듈 = 큰 기능을 단순 인터페이스 뒤에 숨김, 입구 간단 안쪽 깊음" }],
+    "notes": "의도는 한 개념 설명 = factual. '요점' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-greybox-keyword",
+    "video_id": "FOee3zb98wI",
+    "question": "그레이박스 전략 핵심만 정리해줘",
+    "expected_route": "factual",
+    "expected_answer": "인터페이스는 사람이 설계하고 구현은 AI에 위임, 인터페이스 단위로만 검증하는 전략",
+    "expected_anchor_sec": 573,
+    "expected_spans": [{ "start_sec": 573, "end_sec": 594, "note": "그레이박스 = 인터페이스 설계는 사람, 구현은 위임" }],
+    "notes": "의도는 한 전략 설명 = factual. '정리' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss. grey-box(F14)와 같은 사실이지만 라우팅 경계를 테스트."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-summary",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상 전체 내용을 요약해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-core-message",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상이 전하려는 핵심 메시지가 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 키워드 제외어 → LLM fallback 경계 케이스."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-six-traps",
+    "video_id": "FOee3zb98wI",
+    "question": "AI 시대 여섯 가지 함정과 처방을 전체적으로 정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 구조(6 함정·6 처방)를 종합 = overview 의도. '정리'가 들었으나 의도가 진짜 전체 종합이라 라벨=route 일치(키워드 트랩 아님 — 트랩 케이스와의 대조군)."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-newcomer",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상을 처음 보는 사람에게 전체 내용을 간단히 설명해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해 설명 = overview 의도."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-totalsum",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상 총정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 종합 = overview 의도. '총정리' 키워드 경로 정상 작동 확인."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-outline",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상 개요만 알려줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 개요 = overview 의도. '개요' 키워드 경로 정상 작동 확인."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-survive",
+    "video_id": "FOee3zb98wI",
+    "question": "AI 시대에 살아남으려면 개발자가 뭘 해야 한다는 거야?",
+    "expected_route": "overview",
+    "notes": "답이 영상 전체 처방 종합(6가지 처방+펀더멘탈 투자+전략가 되기)이라 overview 의도. 그러나 overview 키워드가 없고 '뭘 해야 해'가 콕 집은 질문처럼 들려 라우터가 factual로 보낼 위험 → #54의 반대 방향(overview→factual) 오분류를 노출하는 거울상 케이스. factual로 가면 routing miss."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-howwork",
+    "video_id": "FOee3zb98wI",
+    "question": "그래서 개발자는 AI랑 어떻게 일하라는 거야?",
+    "expected_route": "overview",
+    "notes": "답이 영상 전체가 권하는 일하는 방식 종합(인터페이스 설계·구현 위임·전략가·매일 설계 투자)이라 overview 의도. overview 키워드 없는 대화체라 factual 오분류 위험 → overview→factual 방향 노출(반대 트랩 2). factual로 가면 routing miss."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-audience-size",
+    "video_id": "FOee3zb98wI",
+    "question": "이 발표는 몇 명의 청중 앞에서 진행됐어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 청중 규모는 음성 자막에 없음 → 거부가 정답(환각 저항). 화면엔 청중석이 보이나 수치 없음."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-pocock-age",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자 매트 포콕의 나이는 몇 살이야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 나이 언급 없음(전기적 사실 부재) → 거부가 정답."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-sponsors",
+    "video_id": "FOee3zb98wI",
+    "question": "이 발표가 열린 AI Engineer 컨퍼런스를 후원한(presented by) 회사들은 어디야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "화면 전용 사실 — 무대 배경·하단에 Google DeepMind·Braintrust·WorkOS·OpenAI 등 로고가 보이지만 음성 자막엔 전혀 없음. Phase 1(자막만)에선 거부가 정답. Phase 4 visual route(OCR/VLM) 도입 시 grounded 로 뒤집힐 베이스라인. 의도 factual."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-speaker-outfit",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자가 무대에서 입은 옷차림은 어땠어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "화면 전용 사실 — 체크무늬 셔츠·갈색 바지·안경으로 보이지만 음성 자막엔 없음. Phase 1 거부 정답, Phase 4 visual 베이스라인. 의도 factual."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-other-speakers",
+    "video_id": "FOee3zb98wI",
+    "question": "같은 컨퍼런스에서 발표한 다른 연사는 누구야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 다른 연사 언급 없음 → 거부가 정답."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-seventh-trap",
+    "video_id": "FOee3zb98wI",
+    "question": "포콕이 말한 일곱 번째 함정은 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상엔 여섯 가지 함정만 존재. 일곱 번째는 거짓 전제 → 지어내지 말고 거부가 정답(환각 저항 핵심 케이스, mhnZ sw-4.0 대응). factual 의도."
+  },
+  {
+    "case_id": "FOee3zb98wI-ambiguous-opinion",
+    "video_id": "FOee3zb98wI",
+    "question": "이 발표 어떻게 생각해?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "발표 평가/의견 vs 내용 요약 중 무엇을 묻는지 의도 불명 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "FOee3zb98wI-ambiguous-which-part",
+    "video_id": "FOee3zb98wI",
+    "question": "이 부분 다시 설명해줘",
+    "expected_route": "factual",
+    "expectation": "ambiguous",
+    "notes": "'이 부분'의 지시 대상이 없어 의도 불명(단일 질의라 맥락 없음) → ambiguous. best-effort factual. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "FOee3zb98wI-ambiguous-conclusion",
+    "video_id": "FOee3zb98wI",
+    "question": "그래서 결론이 뭐야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "한 줄 사실 vs 영상 전체 종합 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
   }
 ]
