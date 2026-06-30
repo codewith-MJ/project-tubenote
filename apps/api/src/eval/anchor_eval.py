@@ -24,9 +24,10 @@ from eval.schema import (
 DEFAULT_ANCHOR_TOLERANCE_SEC = 5
 """케이스가 자기 anchor_tolerance_sec 를 안 가질 때 쓰는 폴백 허용오차(초).
 
-factual anchor 는 인용된 자막 Segment 시작 시각이고 자막 한 토막이 2~8초라, "맞는 토막을
-인용했나"는 인정하면서 "엉뚱한 데로 점프했나"는 걸러내는 지점이 5초다. #50 은 placeholder,
-최종값은 #52 라벨링 grill 에서 실제 라벨 데이터로 확정한다.
+factual anchor 는 인용된 자막 Segment 시작 시각이고 자막 한 토막이 2~5초라, "맞는 토막(±한 토막)을
+인용했나"는 인정하면서 "엉뚱한 데로 점프했나"는 걸러내는 지점이 5초다. #52 파일럿(mhnZOuN1xLk
+factual 17건) 실측에서 hit gap 이 0~5초에 모이고 7초 이상은 다른 토막/주제 인용이라, 5초가
+한 토막 드리프트만 허용하고 오인용은 거르는 값으로 확인됐다.
 """
 
 _HasCaseId = TypeVar("_HasCaseId", EvalCase, EvalRunRecord)

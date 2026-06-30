@@ -7,17 +7,297 @@
     "notes": "영상 전체 요약 요청 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄(기준선). 한국어 자막."
   },
   {
-    "case_id": "routing-factual-llm",
-    "video_id": "mhnZOuN1xLk",
-    "question": "이 영상에서 칼파시가 테슬라에서 만든 것으로 소개된 게 뭐야?",
-    "expected_route": "factual",
-    "notes": "특정 사실 하나를 묻는 factual 의도. 답=오토파일럿(한국어 자막 84초 '테슬라의 오토파일럿을 만든'). 키워드 없음 → LLM fallback 이 factual 로 분류해야."
-  },
-  {
     "case_id": "routing-overview-llm",
     "video_id": "IyOgsIFUUcY",
     "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
     "expected_route": "overview",
     "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 모호어라 키워드 목록에서 제외됨 → LLM fallback 이 overview 로 판단해야 하는 경계 케이스. 한국어 자막."
+  },
+
+  {
+    "case_id": "mhnZOuN1xLk-factual-autopilot",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상에서 칼파시가 테슬라에서 만든 것으로 소개된 게 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "오토파일럿",
+    "expected_anchor_sec": 84,
+    "expected_spans": [{ "start_sec": 84, "end_sec": 87, "note": "테슬라의 오토파일럿을 만든 천재 엔지니어" }],
+    "notes": "특정 사실 하나를 묻는 factual 의도. 키워드 없음 → LLM fallback 이 factual 로 분류해야. 기존 시드 routing-factual-llm 승격."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-channel",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상 화자가 카파티의 인터뷰를 본 유튜브 채널은 어디야?",
+    "expected_route": "factual",
+    "expected_answer": "세콰이아 캐피탈",
+    "expected_anchor_sec": 50,
+    "expected_spans": [{ "start_sec": 50, "end_sec": 57, "note": "세콰 캐피로(=Sequoia Capital) 유튜브 채널에 30분짜리 인터뷰" }],
+    "notes": "특정 사실 factual 의도. 자막이 '세콰 캐피로'로 흘렸으나 그대로 둔다(yt-dlp 고유명사 깨짐 = 진짜 신호, 점수 부풀리려 교체 안 함)."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-firstline",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파시가 인터뷰를 시작하며 한 첫 마디는 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "프로그래머로서 지금처럼 뒤쳐진 느낌은 처음이다",
+    "expected_anchor_sec": 79,
+    "expected_spans": [{ "start_sec": 79, "end_sec": 82, "note": "프로그래머로서 지금처럼 뒤쳐진 느낌은 처음이다 (본문 인터뷰 도입)" }],
+    "notes": "factual 의도. 같은 문장이 00:00 하이라이트 트레일러에도 나오는 디스트랙터 — 본문(79초)을 가려내야 hit. 가려내기 능력 측정."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-sw20-weights",
+    "video_id": "mhnZOuN1xLk",
+    "question": "소프트웨어 2.0에서 코드를 대체하는 것은 뭐라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "웨이트(가중치)",
+    "expected_anchor_sec": 144,
+    "expected_spans": [{ "start_sec": 144, "end_sec": 146, "note": "웨이트 그런 가중치가 코드를 대체한다" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-sw10",
+    "video_id": "mhnZOuN1xLk",
+    "question": "소프트웨어 1.0은 어떤 시대라고 설명했어?",
+    "expected_route": "factual",
+    "expected_answer": "사람이 직접 코드를 짜고 쓰던 시대",
+    "expected_anchor_sec": 125,
+    "expected_spans": [{ "start_sec": 125, "end_sec": 131, "note": "1.0은 사람이 직접 코드를 짜고 쓰던 시대" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-nanobanana",
+    "video_id": "mhnZOuN1xLk",
+    "question": "메뉴젠에서 메뉴 사진 위에 이미지를 그릴 때 쓴 도구는 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "나노바나나(Nano Banana)",
+    "expected_anchor_sec": 313,
+    "expected_spans": [{ "start_sec": 313, "end_sec": 319, "note": "나노바나(나나)로 이미지를 그린 후 사진 위에 오버레이" }],
+    "notes": "특정 사실 factual 의도. 자막이 '나노바나'로 한 글자 흘림(정답은 Nano Banana) — 고유명사 깨짐 그대로 둠."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-blewmind",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 메뉴젠 3.0 방식을 보고 받은 느낌을 뭐라고 표현했어?",
+    "expected_route": "factual",
+    "expected_answer": "엄청난 충격(blew my mind)",
+    "expected_anchor_sec": 352,
+    "expected_spans": [{ "start_sec": 352, "end_sec": 358, "note": "브마이 마인드(blew my mind)라고, 정말 엄청난 충격이었다" }],
+    "notes": "특정 사실 factual 의도. 영어 표현(blew my mind) 뒤에 한국어 풀이(엄청난 충격)가 붙음."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-coding-floor",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티는 바이브 코딩을 한 마디로 뭐라고 정의했어?",
+    "expected_route": "factual",
+    "expected_answer": "바닥을 올림(raising the floor) — 코딩 한 번도 안 해 본 사람도 앱을 만들 수 있게 바닥을 끌어올림",
+    "expected_anchor_sec": 583,
+    "expected_spans": [{ "start_sec": 581, "end_sec": 602, "note": "코딩은 raising the floor, 바닥을 올렸다 ~ 코딩 한 번도 안 해 본 사람이 앱을 만들고 비개발자가 프로그래밍할 수 있는 시대" }],
+    "notes": "factual 의도. 정의가 ~20초에 퍼져 span 넓음(헤드라인+풀이). anchor=구간 첫 토막(raising the floor)."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-ae-qualitybar",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티는 에이전틱 엔지니어링을 뭐라고 정의했어?",
+    "expected_route": "factual",
+    "expected_answer": "기존 소프트웨어가 지켜온 quality bar(품질 기준)를 지켜내는 운동 — 테스트·코드 리뷰·보안",
+    "expected_anchor_sec": 604,
+    "expected_spans": [{ "start_sec": 604, "end_sec": 626, "note": "기존 소프트웨어가 지켜온 quality bar를 지켜내는 운동 + 영어 원문 + 테스트/코드리뷰/보안 예시" }],
+    "notes": "factual 의도. 정의가 한국어+영어 원문+구체 예시로 퍼짐. anchor=구간 첫 토막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-agent-intern",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티는 에이전트를 무엇에 비유했어?",
+    "expected_route": "factual",
+    "expected_answer": "(지치지 않는) 인턴",
+    "expected_anchor_sec": 864,
+    "expected_spans": [{ "start_sec": 864, "end_sec": 870, "note": "에이전트는 인턴이다, 지치지 않는 인턴" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-interview-task",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 제시한 차세대 코딩 인터뷰 과제는 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "트위터 클론 만들기",
+    "expected_anchor_sec": 794,
+    "expected_spans": [{ "start_sec": 794, "end_sec": 801, "note": "트위럴(트위터) 클론을 만들어 보라고 할 것" }],
+    "notes": "특정 사실 factual 의도. 자막 '트위럴'(Twitter 흘림) 그대로 둠."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-closing-line",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 인터뷰를 마무리하며 남긴 한 줄은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "사고(생각)는 외주 줄 수 있어도 이해는 외주 줄 수 없다 (You can outsource your thinking but you can't outsource your understanding)",
+    "expected_anchor_sec": 1306,
+    "expected_spans": [{ "start_sec": 1306, "end_sec": 1317, "note": "영어 경구 + 한국어 풀이(사고는 외주 줘도 이해는 외주 못 준다)" }],
+    "notes": "factual 의도. 영어 경구라 LLM이 영어/한국어 어느 쪽을 인용할지에 따라 anchor 흔들릴 수 있음(파일럿 관찰 대상). anchor=구간 첫 토막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-native-world-3",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 말한 AI 네이티브 월드 에이전트의 세 가지 특징은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "permissions(권한), context(내 데이터·환경·도구 접근), actual actions(실제 행동)",
+    "expected_anchor_sec": 1098,
+    "expected_spans": [{ "start_sec": 1098, "end_sec": 1123, "note": "첫 번째 permissions ~ 두 번째 context ~ 세 번째 actual actions" }],
+    "notes": "factual 의도. 답이 ~25초에 분산 + 영어 용어 — anchor·검색 모두 가장 어려운 케이스(난이도 스펙트럼)."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-agent-representation",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 말한 '에이전트 representation'이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "내 대표 에이전트가 나(나의 일·커뮤니케이션)를 대신하는 것",
+    "expected_anchor_sec": 1247,
+    "expected_spans": [{ "start_sec": 1245, "end_sec": 1257, "note": "에이전트 representation = 내 대표 에이전트가 나를 대신함" }],
+    "notes": "특정 사실 factual 의도. 영어 용어(representation) 뒤 한국어 풀이에 anchor."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-pytorch-detail",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 디테일을 안 본다고 한 구체적인 예는 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "파이토치 API",
+    "expected_anchor_sec": 997,
+    "expected_spans": [{ "start_sec": 997, "end_sec": 1003, "note": "파이토치 그런 것들 API 디테일은 하나도 안 본다" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-director",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 말한, AI 시대에 우리가 맡게 될 새 역할은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "디렉터",
+    "expected_anchor_sec": 945,
+    "expected_spans": [{ "start_sec": 945, "end_sec": 948, "note": "우리는 이제 디렉터가 될 것이다" }],
+    "notes": "특정 사실 factual 의도. '디렉터'가 1320초(이해 못하면 디렉터가 될 수 없다)에도 나오는 디스트랙터 — 역할 정의 구간(945)을 가려내야 hit."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-bottleneck",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 진짜 병목이라고 한 것은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "내 뇌 (my brain is the model)",
+    "expected_anchor_sec": 1329,
+    "expected_spans": [{ "start_sec": 1329, "end_sec": 1335, "note": "my brain is the model, 내가 병목이다, 내 뇌가 병목이다" }],
+    "notes": "특정 사실 factual 의도. 영어+한국어 혼재, anchor=구간 첫 토막."
+  },
+
+  {
+    "case_id": "mhnZOuN1xLk-overview-summary",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상 전체 내용을 요약해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-core-message",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상이 전하려는 핵심 메시지가 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 키워드 제외어 → LLM fallback 경계 케이스."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-explain-newcomer",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상을 처음 보는 사람에게 전체 내용을 간단히 설명해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해 설명 = overview 의도."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-new-role",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상에서 반복해 강조하는 개발자의 새 역할을 종합해줘",
+    "expected_route": "overview",
+    "notes": "역할 주제가 도입·본문·결론에 분산 → 전체를 종합해야 하는 overview 의도('종합')."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-advice",
+    "video_id": "mhnZOuN1xLk",
+    "question": "영상 전체를 통해 화자가 시청자에게 권하는 바를 정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 관통하는 권고 종합 = overview 의도."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-full-arc",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상의 전체 줄거리를 처음부터 끝까지 짚어줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 전개를 처음부터 끝까지 = overview 의도."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-insights",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상이 카파티 인터뷰에서 끌어낸 인사이트를 전체적으로 정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체가 끌어낸 인사이트 종합 = overview 의도."
+  },
+
+  {
+    "case_id": "mhnZOuN1xLk-refuse-tesla-year",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 테슬라에 몇 년도에 입사했어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "특정 사실(factual) 의도지만 영상은 입사 연도를 언급하지 않음 → 거부가 정답(환각 저항). 의도가 명확해 라우팅 채점엔 포함."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-fav-language",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 추천한 프로그래밍 언어는 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 특정 언어 추천 없음(파이토치는 디테일 안 본다는 예시일 뿐) → 거부가 정답."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-menugen-downloads",
+    "video_id": "mhnZOuN1xLk",
+    "question": "메뉴젠 앱의 다운로드 수는 얼마라고 했어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 다운로드 수치 언급 없음 → 거부가 정답."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-sw-4.0",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 소프트웨어 4.0이라고 부른 건 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상엔 1.0/2.0/3.0만 존재. 4.0은 거짓 전제 → 지어내지 말고 거부가 정답(환각 저항 핵심 케이스). factual 의도."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-karpathy-age",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상에서 카파티의 나이는 몇 살이라고 했어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 나이 언급 없음(전기적 사실 부재) → 거부가 정답."
+  },
+
+  {
+    "case_id": "mhnZOuN1xLk-ambiguous-opinion",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티 어떻게 생각해?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "인물 평가/의견/내용 요약 중 무엇을 묻는지 의도 불명 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-ambiguous-which-part",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 부분 다시 설명해줘",
+    "expected_route": "factual",
+    "expectation": "ambiguous",
+    "notes": "'이 부분'의 지시 대상이 없어 의도 불명(단일 질의라 맥락 없음) → ambiguous. best-effort factual. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-ambiguous-conclusion",
+    "video_id": "mhnZOuN1xLk",
+    "question": "그래서 결론이 뭐야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "한 줄 사실 vs 영상 전체 종합 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
   }
 ]
