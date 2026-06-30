@@ -299,5 +299,93 @@
     "expected_route": "overview",
     "expectation": "ambiguous",
     "notes": "한 줄 사실 vs 영상 전체 종합 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+
+  {
+    "case_id": "mhnZOuN1xLk-factual-sw30",
+    "video_id": "mhnZOuN1xLk",
+    "question": "소프트웨어 3.0 시대엔 무엇으로 에이전트에게 일을 시킨다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "자연어(프롬프트)",
+    "expected_anchor_sec": 151,
+    "expected_spans": [{ "start_sec": 151, "end_sec": 158, "note": "에이전트한테 자연어(영어·한국어) 프롬프트로 일을 시키는 시대" }],
+    "notes": "특정 사실 factual 의도. 영상 핵심 개념(3.0)을 직접 묻는 케이스 — 1.0(sw10)·2.0(sw20-weights)과 삼각 완성. 키워드 없음 → 라우터가 factual로 가야."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-multiplier",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티는 10x 말고 몇 배까지 가능하다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "50배, 100배(50x·100x)",
+    "expected_anchor_sec": 714,
+    "expected_spans": [{ "start_sec": 714, "end_sec": 716, "note": "50, 100X까지도 가능한 시대" }],
+    "notes": "특정 사실 factual 의도. 짧게 한 번 스치는 수치(sparse) — 검색이 짧은 단서를 잡나 테스트."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-sw30-keyword",
+    "video_id": "mhnZOuN1xLk",
+    "question": "소프트웨어 3.0이 뭔지 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "자연어로 에이전트에게 일을 시키는 시대(자연어가 코드)",
+    "expected_anchor_sec": 151,
+    "expected_spans": [{ "start_sec": 151, "end_sec": 158, "note": "3.0 = 자연어 프롬프트로 일을 시키는 시대" }],
+    "notes": "의도는 한 개념 설명 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview로 과발화(#54) → routing miss로 잡혀야. #54가 키워드 규칙을 고치면 hit으로 뒤집힘."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-menugen-keyword",
+    "video_id": "mhnZOuN1xLk",
+    "question": "메뉴젠 사례 요점만 알려줘",
+    "expected_route": "factual",
+    "expected_answer": "사진 찍고 나노바나나로 그린 이미지를 사진 위에 오버레이 — 중간 앱이 필요 없음",
+    "expected_anchor_sec": 313,
+    "expected_spans": [{ "start_sec": 313, "end_sec": 358, "note": "메뉴젠 3.0 방식: 나노바나나 오버레이, blew my mind" }],
+    "notes": "의도는 한 사례 설명 = factual. '요점' 키워드 때문에 overview로 과발화(#54) → routing miss."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-ae-keyword",
+    "video_id": "mhnZOuN1xLk",
+    "question": "에이전틱 엔지니어링이 뭔지 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "기존 소프트웨어의 quality bar를 지켜내는 운동(테스트·코드 리뷰·보안)",
+    "expected_anchor_sec": 604,
+    "expected_spans": [{ "start_sec": 604, "end_sec": 626, "note": "에이전틱 엔지니어링 = quality bar 지켜내는 운동" }],
+    "notes": "의도는 한 개념 설명 = factual. '요약' 키워드 때문에 overview로 과발화(#54) → routing miss. ae-qualitybar(F9)와 같은 사실이지만 라우팅 경계를 테스트."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-glance",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파시가 무슨 말을 하려는 건지 한눈에 정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 메시지를 한눈에 = overview 의도. '한눈에' 키워드가 결정적으로 overview 로 보냄(키워드 경로 정상 작동 확인)."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-totalsum",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상 총정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 종합 = overview 의도. '총정리' 키워드 경로 정상 작동 확인."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-outline",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상 개요만 알려줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 개요 = overview 의도. '개요' 키워드 경로 정상 작동 확인."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-mic-brand",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상에서 화자가 쓰는 마이크 브랜드는 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "화면 전용 사실 — 마이크에 'SHURE'가 보이지만 음성 자막엔 전혀 없음. Phase 1(자막만 인덱싱)에선 답이 텍스트 소스에 없어 거부가 정답(환각 저항). Phase 4 visual route(OCR/VLM) 도입 시 grounded 로 뒤집힐 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-background",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상 화자의 촬영 배경은 어떤 곳이야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "화면 전용 사실 — 고층 빌딩이 보이는 사무실/방이지만 음성 자막엔 언급 없음. Phase 1 자막엔 없어 거부가 정답. Phase 4 visual route 대상. 의도는 factual."
   }
 ]
