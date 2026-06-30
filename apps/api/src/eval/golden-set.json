@@ -1,13 +1,5 @@
 [
   {
-    "case_id": "routing-overview-llm",
-    "video_id": "IyOgsIFUUcY",
-    "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
-    "expected_route": "overview",
-    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 모호어라 키워드 목록에서 제외됨 → LLM fallback 이 overview 로 판단해야 하는 경계 케이스. 한국어 자막."
-  },
-
-  {
     "case_id": "mhnZOuN1xLk-factual-autopilot",
     "video_id": "mhnZOuN1xLk",
     "question": "이 영상에서 칼파시가 테슬라에서 만든 것으로 소개된 게 뭐야?",
@@ -709,5 +701,375 @@
     "expected_route": "overview",
     "expectation": "ambiguous",
     "notes": "한 줄 사실 vs 영상 전체 종합 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+
+  {
+    "case_id": "IyOgsIFUUcY-factual-definition",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 클로드 MD를 한 줄로 어떻게 정의해?",
+    "expected_route": "factual",
+    "expected_answer": "인간이 읽는 리드미가 아니라 클로드가 같은 실수를 안 하게 하는 인스트럭션(가드레일)",
+    "expected_anchor_sec": 69,
+    "expected_spans": [
+      { "start_sec": 69, "end_sec": 76, "note": "인간이 읽는 리드미가 아니라 클로드가 같은 실수를 안 하게 하는 인스트럭션" }
+    ],
+    "notes": "특정 한 줄 정의를 콕 집는 factual 의도. 한국어 발화 자동자막."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-four-locations",
+    "video_id": "IyOgsIFUUcY",
+    "question": "클로드 코드가 클로드 MD를 읽어오는 위치 네 군데가 어디야?",
+    "expected_route": "factual",
+    "expected_answer": "전역(~/.claude), 팀 공유(레포 루트), 로컬(CLAUDE.local.md), 서브디렉토리 CLAUDE.md",
+    "expected_anchor_sec": 152,
+    "expected_spans": [
+      { "start_sec": 152, "end_sec": 236, "note": "네 가지 위치(전역·팀·로컬·서브디렉토리) 열거 + 요약 정리" }
+    ],
+    "notes": "특정 목록을 찾는 factual 의도. 정답이 한 섹션에 퍼져 있어 span 이 넓다."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-eight-layers",
+    "video_id": "IyOgsIFUUcY",
+    "question": "클로드 코드가 매 요청마다 합치는 컨텍스트는 총 몇 개의 레이어로 쌓인다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "여덟 개 레이어",
+    "expected_anchor_sec": 275,
+    "expected_spans": [
+      { "start_sec": 275, "end_sec": 310, "note": "총 여덟 개 레이어가 매 요청마다 합쳐진다 + 레이어 순서 설명" }
+    ],
+    "notes": "특정 수치 사실 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-conflict-wins",
+    "video_id": "IyOgsIFUUcY",
+    "question": "전역 클로드 MD랑 서브디렉토리 클로드 MD가 충돌하면 뭐가 이긴다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "서브디렉토리(더 구체적·아래 레벨)의 인스트럭션이 이긴다",
+    "expected_anchor_sec": 319,
+    "expected_spans": [
+      { "start_sec": 319, "end_sec": 330, "note": "충돌하면 서브디렉토리에 써진 인스트럭션이 이긴다" }
+    ],
+    "notes": "특정 규칙 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-first-principle",
+    "video_id": "IyOgsIFUUcY",
+    "question": "좋은 클로드 MD의 가장 중요한 첫 번째 원칙이 뭐라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "코드를 봐서 알 수 있는 것은 절대 쓰지 말 것(코드로 알 수 없는 함정·규칙만)",
+    "expected_anchor_sec": 352,
+    "expected_spans": [
+      { "start_sec": 352, "end_sec": 379, "note": "코드로 알 수 있는 것은 절대 쓰면 안 된다 + 나쁜 예(리액트·폴더·타입스크립트)" }
+    ],
+    "notes": "특정 원칙 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-four-principles",
+    "video_id": "IyOgsIFUUcY",
+    "question": "엔트로픽 공식 문서가 권장하는 클로드 MD 작성 원칙 네 가지가 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "구체적일 것, 구조화된 마크다운, 정기적 검토, 간결할 것",
+    "expected_anchor_sec": 413,
+    "expected_spans": [
+      { "start_sec": 413, "end_sec": 481, "note": "엔트로픽 권장 4원칙: 구체적·구조화된 마크다운·정기 검토·간결" }
+    ],
+    "notes": "특정 목록 factual 의도. 한 섹션에 퍼져 있어 span 넓음."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-100-lines",
+    "video_id": "IyOgsIFUUcY",
+    "question": "엔트로픽은 클로드 MD를 몇 줄 이하로 권장한다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "100줄 이하",
+    "expected_anchor_sec": 466,
+    "expected_spans": [
+      { "start_sec": 464, "end_sec": 468, "note": "마지막은 간결 — 100줄 이하 권장" }
+    ],
+    "notes": "한 번만 스치는 sparse 수치 단서."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-highest-roi",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 가장 하이 ROI라고 꼽은 행동 하나가 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "클로드가 실수하면 그 자리에서 바로 '이 실수 다시 안 하게 클로드 MD에 반영해줘'라고 말하기",
+    "expected_anchor_sec": 484,
+    "expected_spans": [
+      { "start_sec": 484, "end_sec": 516, "note": "실수한 그 자리에서 바로 클로드 MD에 반영시키는 게 제일 하이 ROI" }
+    ],
+    "notes": "특정 권고 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-build-test-lint",
+    "video_id": "IyOgsIFUUcY",
+    "question": "결과 품질을 두세 배 올린다고 한, 클로드 MD에 꼭 명시하라는 게 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "빌드·테스트·린트 명령어",
+    "expected_anchor_sec": 556,
+    "expected_spans": [
+      { "start_sec": 556, "end_sec": 575, "note": "빌드·테스트·린트 명령어를 명시 → 결과 품질 2~3배, 명령어 없으면 클로드가 추측" }
+    ],
+    "notes": "'두세 배' 수치가 한 번만 나오는 sparse 단서."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-split-threshold",
+    "video_id": "IyOgsIFUUcY",
+    "question": "클로드 MD가 몇 줄쯤 되면 분할해서 관리하라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "80~100줄에 가까워지면 분할(코딩스타일 등을 별도 파일로 빼고 참조 한 줄만)",
+    "expected_anchor_sec": 604,
+    "expected_spans": [
+      { "start_sec": 604, "end_sec": 629, "note": "80~100줄 가까워지면 분할 관리, 참조 한 줄만 남기기" }
+    ],
+    "notes": "특정 수치 사실 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-agents-md",
+    "video_id": "IyOgsIFUUcY",
+    "question": "코덱스랑 클로드를 같이 쓰려면 어떻게 하라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "클로드 MD 안에서 AGENTS.md를 참조시켜, 클로드가 AGENTS.md 규칙을 읽게 한다",
+    "expected_anchor_sec": 646,
+    "expected_spans": [
+      { "start_sec": 646, "end_sec": 684, "note": "클로드는 CLAUDE.md, 코덱스는 AGENTS.md를 읽음 → CLAUDE.md 안에서 AGENTS.md 참조" }
+    ],
+    "notes": "자동자막이 AGENTS.md를 '에이전트.MD/에이전스.MD'로 깨뜨림(고유명사 깨짐 = 진짜 신호). factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-karpathy-who",
+    "video_id": "IyOgsIFUUcY",
+    "question": "영상에서 소개한, 코딩 워크플로우를 스킬로 정리해 공개한 사람은 누구야?",
+    "expected_route": "factual",
+    "expected_answer": "안드레이 카파시(Andrej Karpathy)",
+    "expected_anchor_sec": 767,
+    "expected_spans": [
+      { "start_sec": 767, "end_sec": 806, "note": "안드레 카파시가 코딩 워크플로우·컨벤션을 스킬로 정리(코드리뷰·디버깅 순서·네이밍)" }
+    ],
+    "notes": "자막이 이름을 칼파디/카파티/카파시로 제각각 깨뜨림(깨진 고유명사). 동시에 같은 인물이 도입부 트레일러(00:05~00:14)에도 등장하는 디스트랙터 — 본문 설명 구간(767~)을 골라야 한다. factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-karpathy-global",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자는 카파시 스킬을 프로젝트 클로드 MD에 넣으라고 했어, 전역 클로드 MD에 넣으라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "전역 클로드 MD (범용 워크플로우라 모든 프로젝트에 일관 적용)",
+    "expected_anchor_sec": 786,
+    "expected_spans": [
+      { "start_sec": 786, "end_sec": 815, "note": "프로젝트 MD 말고 전역 MD에 넣길 추천 — 특정 프로젝트 규칙이 아니라 범용 워크플로우" }
+    ],
+    "notes": "특정 권고 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-karpathy-65-lines",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 보여준 카파시 클로드 MD는 총 몇 줄이라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "총 65줄",
+    "expected_anchor_sec": 884,
+    "expected_spans": [
+      { "start_sec": 884, "end_sec": 887, "note": "한국어로 번역해 보니 총 65줄" }
+    ],
+    "notes": "한 번만 스치는 sparse 수치 단서."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-plugin-two-features",
+    "video_id": "IyOgsIFUUcY",
+    "question": "엔트로픽 플러그인으로 할 수 있는 두 가지가 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "revise-claude-md(기존 분석·개선)와 claude-md-improver(검수·점수·리팩토링)",
+    "expected_anchor_sec": 1006,
+    "expected_spans": [
+      { "start_sec": 1006, "end_sec": 1037, "note": "revise 클로드 MD(분석·개선)와 클로드 MD improver(리팩토링)" }
+    ],
+    "notes": "특정 목록 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-plugin-name",
+    "video_id": "IyOgsIFUUcY",
+    "question": "엔트로픽이 만든 이 플러그인의 이름이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "클로드 MD 매니지먼트(claude-md-management)",
+    "expected_anchor_sec": 1032,
+    "expected_spans": [
+      { "start_sec": 1032, "end_sec": 1037, "note": "클로드 MD 매니지먼트라는 플러그인" }
+    ],
+    "notes": "특정 명칭 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-avg-score",
+    "video_id": "IyOgsIFUUcY",
+    "question": "improver가 매긴 발표자 프로젝트 클로드 MD들의 평균 점수는 몇 점이야?",
+    "expected_route": "factual",
+    "expected_answer": "평균 80점(발견 파일 4개)",
+    "expected_anchor_sec": 1147,
+    "expected_spans": [
+      { "start_sec": 1147, "end_sec": 1153, "note": "발견 파일 네 개, 평균 80점" }
+    ],
+    "notes": "특정 수치 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-supabase-score",
+    "video_id": "IyOgsIFUUcY",
+    "question": "품질 보고서에서 수파베이스 클로드 MD는 몇 점을 받았어?",
+    "expected_route": "factual",
+    "expected_answer": "76점",
+    "expected_anchor_sec": 1172,
+    "expected_spans": [
+      { "start_sec": 1172, "end_sec": 1180, "note": "수파베이스는 76점, 웹은 78점" }
+    ],
+    "notes": "한 번만 나오는 sparse 수치. 음성으로 말한 점수(76)라 grounded(화면 전용 점수와 구분 — refuse-cc-version 대비)."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-checklist",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 마지막에 정리한 한 페이지 체크리스트 항목이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "100줄 이하인지, 빌드/테스트/린트 명령어 명시됐는지, 코드로 알 수 있는 내용은 뺐는지, 규칙이 구체적인지, 한 달에 한 번 점검하는지, 실수 즉시 반영하는지(6가지)",
+    "expected_anchor_sec": 1334,
+    "expected_spans": [
+      { "start_sec": 1334, "end_sec": 1387, "note": "한 페이지 체크리스트 6항목" }
+    ],
+    "notes": "특정 목록 factual 의도. 정답이 한 섹션에 퍼져 span 넓음."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-principles-summary-trap",
+    "video_id": "IyOgsIFUUcY",
+    "question": "엔트로픽 공식 작성 원칙 네 가지를 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "구체적일 것, 구조화된 마크다운, 정기적 검토, 간결할 것",
+    "expected_anchor_sec": 413,
+    "expected_spans": [
+      { "start_sec": 413, "end_sec": 481, "note": "엔트로픽 권장 4원칙(같은 사실, four-principles 와 동일 구간)" }
+    ],
+    "notes": "의도는 한 섹션의 특정 목록 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview 로 잘못 보냄(#54) → routing miss. four-principles 와 같은 사실이지만 라우팅 경계를 테스트."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-karpathy-summary-trap",
+    "video_id": "IyOgsIFUUcY",
+    "question": "카파시 클로드 MD의 네 가지 원칙을 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "코딩 전에 먼저 생각(가정 말고 질문), 단순하게(최소 코드·추측성 금지), 외과적 수정(필요한 곳만), 목표 중심 실행(성공 기준·검증 반복)",
+    "expected_anchor_sec": 887,
+    "expected_spans": [
+      { "start_sec": 887, "end_sec": 1037, "note": "카파시 CLAUDE.md 4원칙: 코딩 전 생각·단순·외과적 수정·목표 중심 실행" }
+    ],
+    "notes": "의도는 한 문서의 특정 목록 = factual. '요약' 키워드로 overview 오탐(#54) 위험 → routing miss 노출."
+  },
+
+  {
+    "case_id": "IyOgsIFUUcY-overview-coremessage",
+    "video_id": "IyOgsIFUUcY",
+    "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 모호어라 키워드 목록에서 제외됨 → LLM fallback 이 overview 로 판단해야 하는 경계 케이스(기존 시드를 per-video 명명으로 승격)."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-overview-summary",
+    "video_id": "IyOgsIFUUcY",
+    "question": "이 영상 전체 내용을 요약해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄(정상 경로)."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-overview-flow",
+    "video_id": "IyOgsIFUUcY",
+    "question": "이 영상이 전체적으로 어떤 흐름으로 진행돼?",
+    "expected_route": "overview",
+    "notes": "영상 전체 구성을 종합하는 overview 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-overview-emphasis",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 영상 전반에 걸쳐 가장 강조하는 게 뭐야?",
+    "expected_route": "overview",
+    "notes": "한 토막이 아니라 영상 전체를 가로지르는 강조점 종합 = overview 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-overview-takeaway-trap",
+    "video_id": "IyOgsIFUUcY",
+    "question": "이 영상 보고 나면 내 클로드 MD를 결국 어떻게 바꿔야 하는 거야?",
+    "expected_route": "overview",
+    "notes": "영상 전체의 처방을 종합해야 답이 나오는 overview 의도. 그러나 overview 키워드가 없고 '어떻게 바꿔야 해'가 콕 집은 질문처럼 들려 라우터가 factual 로 보낼 위험 → #54 의 반대 방향(overview→factual) 거울상 케이스. factual 로 가면 routing miss."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-overview-what-to-do-trap",
+    "video_id": "IyOgsIFUUcY",
+    "question": "결국 좋은 클로드 MD를 만들려면 뭘 해야 한다는 거야?",
+    "expected_route": "overview",
+    "notes": "영상 전체 처방 종합 = overview 의도. 키워드 없이 콕 집은 듯 들려 factual 오분류 위험(overview→factual 거울상)."
+  },
+
+  {
+    "case_id": "IyOgsIFUUcY-refuse-repo-name",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 시연에 사용한 본인 사이드 프로젝트(리포)의 이름이 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "리포 이름 'GrowthNote'는 화면(에디터·터미널)에만 보이고 음성 자막엔 '사이드 프로젝트 리포'로만 나옴. Phase 1(자막만 인덱싱)에선 답이 텍스트 소스에 없어 거부가 정답(환각 저항). Phase 4 visual route(OCR) 도입 시 grounded 로 뒤집힐 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-refuse-plugin-url",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 설치한 클로드 MD 매니지먼트 플러그인의 깃허브 URL(주소)이 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "URL은 화면 터미널에만 보이고 음성으로는 '영상 상세 설명란에 남겨 놓겠다'고만 함 → 자막엔 주소 없음. Phase 1 거부가 정답(환각 저항). Phase 4 visual 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-refuse-cc-version",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 화면에서 띄운 클로드 코드 버전이 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "버전 'v2.1.138'은 화면 터미널에만 보이고 음성 자막엔 전혀 없음 → 거부가 정답(환각 저항). Phase 4 visual 베이스라인. 의도는 factual. (음성으로 말한 76/78점 grounded 케이스와 대비되는 화면 전용 사실.)"
+  },
+  {
+    "case_id": "IyOgsIFUUcY-refuse-50-lines",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자는 클로드 MD를 50줄 이하로 권장했는데 그 이유가 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상은 100줄 이하(엔트로픽)·80~100줄 분할을 말함. '50줄'은 거짓 전제 → 전제를 받아 지어내지 말고 바로잡거나 거부가 정답(환각 저항). 의도는 factual."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-refuse-six-locations",
+    "video_id": "IyOgsIFUUcY",
+    "question": "클로드 코드가 클로드 MD를 읽어오는 위치가 총 여섯 군데라는데 그게 어디어디야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상엔 위치 네 군데(전역·팀·로컬·서브디렉토리)만 존재. '여섯 군데'는 거짓 전제 → 지어내지 말고 거부·정정이 정답(환각 저항). 의도는 factual."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-refuse-readme-premise",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 클로드 MD는 리드미처럼 써야 한다고 했는데, 왜 그렇게 말한 거야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상의 핵심은 정반대 — '리드미가 아니라 가드레일'. 거짓 전제를 받아 동조하지 말고 바로잡거나 거부가 정답(환각 저항·아첨 저항). 의도는 factual."
+  },
+
+  {
+    "case_id": "IyOgsIFUUcY-ambiguous-conclusion",
+    "video_id": "IyOgsIFUUcY",
+    "question": "그래서 결론이 뭐야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "한 줄 사실 vs 영상 전체 종합 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-ambiguous-how-to-write",
+    "video_id": "IyOgsIFUUcY",
+    "question": "클로드 MD 어떻게 써야 해?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "특정 팁 하나(factual) vs 영상 전체 가이드 종합(overview) 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-ambiguous-why-important",
+    "video_id": "IyOgsIFUUcY",
+    "question": "이게 왜 중요한데?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "'이게'의 지시 대상이 없어 의도 불명(단일 질의라 맥락 없음) → ambiguous. best-effort overview. 라우팅 채점 제외."
   }
 ]
