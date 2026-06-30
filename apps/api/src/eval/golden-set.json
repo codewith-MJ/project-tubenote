@@ -329,7 +329,7 @@
     "expected_answer": "자연어로 에이전트에게 일을 시키는 시대(자연어가 코드)",
     "expected_anchor_sec": 151,
     "expected_spans": [{ "start_sec": 151, "end_sec": 158, "note": "3.0 = 자연어 프롬프트로 일을 시키는 시대" }],
-    "notes": "의도는 한 개념 설명 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview로 과발화(#54) → routing miss로 잡혀야. #54가 키워드 규칙을 고치면 hit으로 뒤집힘."
+    "notes": "의도는 한 개념 설명 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview로 잘못 보냄(#54) → routing miss로 잡혀야. #54가 키워드 규칙을 고치면 hit으로 뒤집힘."
   },
   {
     "case_id": "mhnZOuN1xLk-factual-menugen-keyword",
@@ -339,7 +339,7 @@
     "expected_answer": "사진 찍고 나노바나나로 그린 이미지를 사진 위에 오버레이 — 중간 앱이 필요 없음",
     "expected_anchor_sec": 313,
     "expected_spans": [{ "start_sec": 313, "end_sec": 358, "note": "메뉴젠 3.0 방식: 나노바나나 오버레이, blew my mind" }],
-    "notes": "의도는 한 사례 설명 = factual. '요점' 키워드 때문에 overview로 과발화(#54) → routing miss."
+    "notes": "의도는 한 사례 설명 = factual. '요점' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss."
   },
   {
     "case_id": "mhnZOuN1xLk-factual-ae-keyword",
@@ -349,7 +349,7 @@
     "expected_answer": "기존 소프트웨어의 quality bar를 지켜내는 운동(테스트·코드 리뷰·보안)",
     "expected_anchor_sec": 604,
     "expected_spans": [{ "start_sec": 604, "end_sec": 626, "note": "에이전틱 엔지니어링 = quality bar 지켜내는 운동" }],
-    "notes": "의도는 한 개념 설명 = factual. '요약' 키워드 때문에 overview로 과발화(#54) → routing miss. ae-qualitybar(F9)와 같은 사실이지만 라우팅 경계를 테스트."
+    "notes": "의도는 한 개념 설명 = factual. '요약' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss. ae-qualitybar(F9)와 같은 사실이지만 라우팅 경계를 테스트."
   },
   {
     "case_id": "mhnZOuN1xLk-overview-glance",
