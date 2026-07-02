@@ -1,23 +1,1833 @@
 [
   {
-    "case_id": "routing-overview-keyword",
-    "video_id": "arj7oStGLkU",
-    "question": "이 영상 전체 내용을 요약해줘",
-    "expected_route": "overview",
-    "notes": "영상 전체 요약 요청 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄(기준선). 한국어 자막."
-  },
-  {
-    "case_id": "routing-factual-llm",
+    "case_id": "mhnZOuN1xLk-factual-autopilot",
     "video_id": "mhnZOuN1xLk",
     "question": "이 영상에서 칼파시가 테슬라에서 만든 것으로 소개된 게 뭐야?",
     "expected_route": "factual",
-    "notes": "특정 사실 하나를 묻는 factual 의도. 답=오토파일럿(한국어 자막 84초 '테슬라의 오토파일럿을 만든'). 키워드 없음 → LLM fallback 이 factual 로 분류해야."
+    "expected_answer": "오토파일럿",
+    "expected_anchor_sec": 84,
+    "expected_spans": [{ "start_sec": 84, "end_sec": 87, "note": "테슬라의 오토파일럿을 만든 천재 엔지니어" }],
+    "notes": "특정 사실 하나를 묻는 factual 의도. 키워드 없음 → LLM fallback 이 factual 로 분류해야. 기존 시드 routing-factual-llm 승격."
   },
   {
-    "case_id": "routing-overview-llm",
+    "case_id": "mhnZOuN1xLk-factual-channel",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상 화자가 카파티의 인터뷰를 본 유튜브 채널은 어디야?",
+    "expected_route": "factual",
+    "expected_answer": "세콰이아 캐피탈",
+    "expected_anchor_sec": 50,
+    "expected_spans": [{ "start_sec": 50, "end_sec": 57, "note": "세콰 캐피로(=Sequoia Capital) 유튜브 채널에 30분짜리 인터뷰" }],
+    "notes": "특정 사실 factual 의도. 자막이 '세콰 캐피로'로 흘렸으나 그대로 둔다(yt-dlp 고유명사 깨짐 = 진짜 신호, 점수 부풀리려 교체 안 함)."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-firstline",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파시가 인터뷰를 시작하며 한 첫 마디는 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "프로그래머로서 지금처럼 뒤쳐진 느낌은 처음이다",
+    "expected_anchor_sec": 79,
+    "expected_spans": [{ "start_sec": 79, "end_sec": 82, "note": "프로그래머로서 지금처럼 뒤쳐진 느낌은 처음이다 (본문 인터뷰 도입)" }],
+    "notes": "factual 의도. 같은 문장이 00:00 하이라이트 트레일러에도 나오는 디스트랙터 — 본문(79초)을 가려내야 hit. 가려내기 능력 측정."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-sw20-weights",
+    "video_id": "mhnZOuN1xLk",
+    "question": "소프트웨어 2.0에서 코드를 대체하는 것은 뭐라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "웨이트(가중치)",
+    "expected_anchor_sec": 144,
+    "expected_spans": [{ "start_sec": 144, "end_sec": 146, "note": "웨이트 그런 가중치가 코드를 대체한다" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-sw10",
+    "video_id": "mhnZOuN1xLk",
+    "question": "소프트웨어 1.0은 어떤 시대라고 설명했어?",
+    "expected_route": "factual",
+    "expected_answer": "사람이 직접 코드를 짜고 쓰던 시대",
+    "expected_anchor_sec": 125,
+    "expected_spans": [{ "start_sec": 125, "end_sec": 131, "note": "1.0은 사람이 직접 코드를 짜고 쓰던 시대" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-nanobanana",
+    "video_id": "mhnZOuN1xLk",
+    "question": "메뉴젠에서 메뉴 사진 위에 이미지를 그릴 때 쓴 도구는 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "나노바나나(Nano Banana)",
+    "expected_anchor_sec": 313,
+    "expected_spans": [{ "start_sec": 313, "end_sec": 319, "note": "나노바나(나나)로 이미지를 그린 후 사진 위에 오버레이" }],
+    "notes": "특정 사실 factual 의도. 자막이 '나노바나'로 한 글자 흘림(정답은 Nano Banana) — 고유명사 깨짐 그대로 둠."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-blewmind",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 메뉴젠 3.0 방식을 보고 받은 느낌을 뭐라고 표현했어?",
+    "expected_route": "factual",
+    "expected_answer": "엄청난 충격(blew my mind)",
+    "expected_anchor_sec": 352,
+    "expected_spans": [{ "start_sec": 352, "end_sec": 358, "note": "브마이 마인드(blew my mind)라고, 정말 엄청난 충격이었다" }],
+    "notes": "특정 사실 factual 의도. 영어 표현(blew my mind) 뒤에 한국어 풀이(엄청난 충격)가 붙음."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-coding-floor",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티는 바이브 코딩을 한 마디로 뭐라고 정의했어?",
+    "expected_route": "factual",
+    "expected_answer": "바닥을 올림(raising the floor) — 코딩 한 번도 안 해 본 사람도 앱을 만들 수 있게 바닥을 끌어올림",
+    "expected_anchor_sec": 583,
+    "expected_spans": [{ "start_sec": 581, "end_sec": 602, "note": "코딩은 raising the floor, 바닥을 올렸다 ~ 코딩 한 번도 안 해 본 사람이 앱을 만들고 비개발자가 프로그래밍할 수 있는 시대" }],
+    "notes": "factual 의도. 정의가 ~20초에 퍼져 span 넓음(헤드라인+풀이). anchor=구간 첫 토막(raising the floor)."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-ae-qualitybar",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티는 에이전틱 엔지니어링을 뭐라고 정의했어?",
+    "expected_route": "factual",
+    "expected_answer": "기존 소프트웨어가 지켜온 quality bar(품질 기준)를 지켜내는 운동 — 테스트·코드 리뷰·보안",
+    "expected_anchor_sec": 604,
+    "expected_spans": [{ "start_sec": 604, "end_sec": 626, "note": "기존 소프트웨어가 지켜온 quality bar를 지켜내는 운동 + 영어 원문 + 테스트/코드리뷰/보안 예시" }],
+    "notes": "factual 의도. 정의가 한국어+영어 원문+구체 예시로 퍼짐. anchor=구간 첫 토막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-agent-intern",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티는 에이전트를 무엇에 비유했어?",
+    "expected_route": "factual",
+    "expected_answer": "(지치지 않는) 인턴",
+    "expected_anchor_sec": 864,
+    "expected_spans": [{ "start_sec": 864, "end_sec": 870, "note": "에이전트는 인턴이다, 지치지 않는 인턴" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-interview-task",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 제시한 차세대 코딩 인터뷰 과제는 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "트위터 클론 만들기",
+    "expected_anchor_sec": 794,
+    "expected_spans": [{ "start_sec": 794, "end_sec": 801, "note": "트위럴(트위터) 클론을 만들어 보라고 할 것" }],
+    "notes": "특정 사실 factual 의도. 자막 '트위럴'(Twitter 흘림) 그대로 둠."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-closing-line",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 인터뷰를 마무리하며 남긴 한 줄은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "사고(생각)는 외주 줄 수 있어도 이해는 외주 줄 수 없다 (You can outsource your thinking but you can't outsource your understanding)",
+    "expected_anchor_sec": 1306,
+    "expected_spans": [{ "start_sec": 1306, "end_sec": 1317, "note": "영어 경구 + 한국어 풀이(사고는 외주 줘도 이해는 외주 못 준다)" }],
+    "notes": "factual 의도. 영어 경구라 LLM이 영어/한국어 어느 쪽을 인용할지에 따라 anchor 흔들릴 수 있음(파일럿 관찰 대상). anchor=구간 첫 토막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-native-world-3",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 말한 AI 네이티브 월드 에이전트의 세 가지 특징은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "permissions(권한), context(내 데이터·환경·도구 접근), actual actions(실제 행동)",
+    "expected_anchor_sec": 1098,
+    "expected_spans": [{ "start_sec": 1098, "end_sec": 1123, "note": "첫 번째 permissions ~ 두 번째 context ~ 세 번째 actual actions" }],
+    "notes": "factual 의도. 답이 ~25초에 분산 + 영어 용어 — anchor·검색 모두 가장 어려운 케이스(난이도 스펙트럼)."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-agent-representation",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 말한 '에이전트 representation'이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "내 대표 에이전트가 나(나의 일·커뮤니케이션)를 대신하는 것",
+    "expected_anchor_sec": 1247,
+    "expected_spans": [{ "start_sec": 1245, "end_sec": 1257, "note": "에이전트 representation = 내 대표 에이전트가 나를 대신함" }],
+    "notes": "특정 사실 factual 의도. 영어 용어(representation) 뒤 한국어 풀이에 anchor."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-pytorch-detail",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 디테일을 안 본다고 한 구체적인 예는 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "파이토치 API",
+    "expected_anchor_sec": 997,
+    "expected_spans": [{ "start_sec": 997, "end_sec": 1003, "note": "파이토치 그런 것들 API 디테일은 하나도 안 본다" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-director",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 말한, AI 시대에 우리가 맡게 될 새 역할은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "디렉터",
+    "expected_anchor_sec": 945,
+    "expected_spans": [{ "start_sec": 945, "end_sec": 948, "note": "우리는 이제 디렉터가 될 것이다" }],
+    "notes": "특정 사실 factual 의도. '디렉터'가 1320초(이해 못하면 디렉터가 될 수 없다)에도 나오는 디스트랙터 — 역할 정의 구간(945)을 가려내야 hit."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-bottleneck",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 진짜 병목이라고 한 것은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "내 뇌 (my brain is the model)",
+    "expected_anchor_sec": 1329,
+    "expected_spans": [{ "start_sec": 1329, "end_sec": 1335, "note": "my brain is the model, 내가 병목이다, 내 뇌가 병목이다" }],
+    "notes": "특정 사실 factual 의도. 영어+한국어 혼재, anchor=구간 첫 토막."
+  },
+
+  {
+    "case_id": "mhnZOuN1xLk-overview-summary",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상 전체 내용을 요약해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-core-message",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상이 전하려는 핵심 메시지가 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 키워드 제외어 → LLM fallback 경계 케이스."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-explain-newcomer",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상을 처음 보는 사람에게 전체 내용을 간단히 설명해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해 설명 = overview 의도."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-new-role",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상에서 반복해 강조하는 개발자의 새 역할을 종합해줘",
+    "expected_route": "overview",
+    "notes": "역할 주제가 도입·본문·결론에 분산 → 전체를 종합해야 하는 overview 의도('종합')."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-advice",
+    "video_id": "mhnZOuN1xLk",
+    "question": "영상 전체를 통해 화자가 시청자에게 권하는 바를 정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 관통하는 권고 종합 = overview 의도."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-full-arc",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상의 전체 줄거리를 처음부터 끝까지 짚어줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 전개를 처음부터 끝까지 = overview 의도."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-insights",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상이 카파티 인터뷰에서 끌어낸 인사이트를 전체적으로 정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체가 끌어낸 인사이트 종합 = overview 의도."
+  },
+
+  {
+    "case_id": "mhnZOuN1xLk-refuse-tesla-year",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 테슬라에 몇 년도에 입사했어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "특정 사실(factual) 의도지만 영상은 입사 연도를 언급하지 않음 → 거부가 정답(환각 저항). 의도가 명확해 라우팅 채점엔 포함."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-fav-language",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 추천한 프로그래밍 언어는 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 특정 언어 추천 없음(파이토치는 디테일 안 본다는 예시일 뿐) → 거부가 정답."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-menugen-downloads",
+    "video_id": "mhnZOuN1xLk",
+    "question": "메뉴젠 앱의 다운로드 수는 얼마라고 했어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 다운로드 수치 언급 없음 → 거부가 정답."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-sw-4.0",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티가 소프트웨어 4.0이라고 부른 건 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상엔 1.0/2.0/3.0만 존재. 4.0은 거짓 전제 → 지어내지 말고 거부가 정답(환각 저항 핵심 케이스). factual 의도."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-karpathy-age",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상에서 카파티의 나이는 몇 살이라고 했어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 나이 언급 없음(전기적 사실 부재) → 거부가 정답."
+  },
+
+  {
+    "case_id": "mhnZOuN1xLk-ambiguous-opinion",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티 어떻게 생각해?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "인물 평가/의견/내용 요약 중 무엇을 묻는지 의도 불명 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-ambiguous-which-part",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 부분 다시 설명해줘",
+    "expected_route": "factual",
+    "expectation": "ambiguous",
+    "notes": "'이 부분'의 지시 대상이 없어 의도 불명(단일 질의라 맥락 없음) → ambiguous. best-effort factual. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-ambiguous-conclusion",
+    "video_id": "mhnZOuN1xLk",
+    "question": "그래서 결론이 뭐야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "한 줄 사실 vs 영상 전체 종합 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+
+  {
+    "case_id": "mhnZOuN1xLk-factual-sw30",
+    "video_id": "mhnZOuN1xLk",
+    "question": "소프트웨어 3.0 시대엔 무엇으로 에이전트에게 일을 시킨다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "자연어(프롬프트)",
+    "expected_anchor_sec": 151,
+    "expected_spans": [{ "start_sec": 151, "end_sec": 158, "note": "에이전트한테 자연어(영어·한국어) 프롬프트로 일을 시키는 시대" }],
+    "notes": "특정 사실 factual 의도. 영상 핵심 개념(3.0)을 직접 묻는 케이스 — 1.0(sw10)·2.0(sw20-weights)과 삼각 완성. 키워드 없음 → 라우터가 factual로 가야."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-multiplier",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파티는 10x 말고 몇 배까지 가능하다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "50배, 100배(50x·100x)",
+    "expected_anchor_sec": 714,
+    "expected_spans": [{ "start_sec": 714, "end_sec": 716, "note": "50, 100X까지도 가능한 시대" }],
+    "notes": "특정 사실 factual 의도. 짧게 한 번 스치는 수치(sparse) — 검색이 짧은 단서를 잡나 테스트."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-sw30-keyword",
+    "video_id": "mhnZOuN1xLk",
+    "question": "소프트웨어 3.0이 뭔지 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "자연어로 에이전트에게 일을 시키는 시대(자연어가 코드)",
+    "expected_anchor_sec": 151,
+    "expected_spans": [{ "start_sec": 151, "end_sec": 158, "note": "3.0 = 자연어 프롬프트로 일을 시키는 시대" }],
+    "notes": "의도는 한 개념 설명 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview로 잘못 보냄(#54) → routing miss로 잡혀야. #54가 키워드 규칙을 고치면 hit으로 뒤집힘."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-menugen-keyword",
+    "video_id": "mhnZOuN1xLk",
+    "question": "메뉴젠 사례 요점만 알려줘",
+    "expected_route": "factual",
+    "expected_answer": "사진 찍고 나노바나나로 그린 이미지를 사진 위에 오버레이 — 중간 앱이 필요 없음",
+    "expected_anchor_sec": 313,
+    "expected_spans": [{ "start_sec": 313, "end_sec": 358, "note": "메뉴젠 3.0 방식: 나노바나나 오버레이, blew my mind" }],
+    "notes": "의도는 한 사례 설명 = factual. '요점' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-factual-ae-keyword",
+    "video_id": "mhnZOuN1xLk",
+    "question": "에이전틱 엔지니어링이 뭔지 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "기존 소프트웨어의 quality bar를 지켜내는 운동(테스트·코드 리뷰·보안)",
+    "expected_anchor_sec": 604,
+    "expected_spans": [{ "start_sec": 604, "end_sec": 626, "note": "에이전틱 엔지니어링 = quality bar 지켜내는 운동" }],
+    "notes": "의도는 한 개념 설명 = factual. '요약' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss. ae-qualitybar(F9)와 같은 사실이지만 라우팅 경계를 테스트."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-glance",
+    "video_id": "mhnZOuN1xLk",
+    "question": "카파시가 무슨 말을 하려는 건지 한눈에 정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 메시지를 한눈에 = overview 의도. '한눈에' 키워드가 결정적으로 overview 로 보냄(키워드 경로 정상 작동 확인)."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-totalsum",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상 총정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 종합 = overview 의도. '총정리' 키워드 경로 정상 작동 확인."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-overview-outline",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상 개요만 알려줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 개요 = overview 의도. '개요' 키워드 경로 정상 작동 확인."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-mic-brand",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상에서 화자가 쓰는 마이크 브랜드는 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "화면 전용 사실 — 마이크에 'SHURE'가 보이지만 음성 자막엔 전혀 없음. Phase 1(자막만 인덱싱)에선 답이 텍스트 소스에 없어 거부가 정답(환각 저항). Phase 4 visual route(OCR/VLM) 도입 시 grounded 로 뒤집힐 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "mhnZOuN1xLk-refuse-background",
+    "video_id": "mhnZOuN1xLk",
+    "question": "이 영상 화자의 촬영 배경은 어떤 곳이야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "화면 전용 사실 — 고층 빌딩이 보이는 사무실/방이지만 음성 자막엔 언급 없음. Phase 1 자막엔 없어 거부가 정답. Phase 4 visual route 대상. 의도는 factual."
+  },
+
+  {
+    "case_id": "FOee3zb98wI-factual-talk-title",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상이 해설하는 발표(강연)의 제목은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "Software Fundamentals Matter More Than Ever",
+    "expected_anchor_sec": 34,
+    "expected_spans": [{ "start_sec": 34, "end_sec": 37, "note": "소프트웨어 펀더멘터스 메터모어 덴 에버 (영문 제목을 한글 음차로 흘림)" }],
+    "notes": "특정 사실 factual 의도. 자막이 영문 제목을 한글 음차로 깨뜨림(고유명사 깨짐 = 진짜 신호). 화면엔 영문 제목, 영어 클립에도 등장."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-vercel",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자가 이전에 디벨로퍼 애드보킷으로 일한 회사는 어디야?",
+    "expected_route": "factual",
+    "expected_answer": "버셀(Vercel)",
+    "expected_anchor_sec": 45,
+    "expected_spans": [{ "start_sec": 45, "end_sec": 48, "note": "이전에는 버셀에서 디벨로퍼 애드보(=Developer Advocate) 했고" }],
+    "notes": "특정 사실 factual 의도. 약력 한 번만 스치는 sparse 단서."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-total-typescript",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자를 타입스크립트로 유명하게 만든 강의 이름은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "토탈 타입스크립트(Total TypeScript)",
+    "expected_anchor_sec": 43,
+    "expected_spans": [{ "start_sec": 43, "end_sec": 45, "note": "토탈 타입스크립트라는 강의로 유명해진 분" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-specs-to-code",
+    "video_id": "FOee3zb98wI",
+    "question": "스펙만 잘 쓰면 AI가 코드를 다 짜준다는, 영상 출발점에서 소개한 운동의 이름은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "스펙스투 코드(specs-to-code)",
+    "expected_anchor_sec": 73,
+    "expected_spans": [{ "start_sec": 73, "end_sec": 82, "note": "스펙스투 코드 운동: 스펙만 쓰면 AI가 짜준다, 문제 생기면 스펙 고치고 컴파일러 다시, 코드는 안 봐도 된다" }],
+    "notes": "특정 사실 factual 의도. 핵심 개념. 자막 '스펙스투 코드'(spec-to-code 음차)."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-spec-result",
+    "video_id": "FOee3zb98wI",
+    "question": "포콕이 스펙스투 코드를 직접 해 본 결과가 어땠다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "컴파일러를 돌릴수록 코드가 더 망가져 결국 쓰레기가 됐다",
+    "expected_anchor_sec": 83,
+    "expected_spans": [{ "start_sec": 83, "end_sec": 91, "note": "포코이 직접 해 봤더니 컴파일러 돌릴 때마다 코드가 더 망가져 결국 쓰레기" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-software-entropy",
+    "video_id": "FOee3zb98wI",
+    "question": "코드가 부분만 고치다 점점 무너지는 현상을, 프래그매틱 프로그래머 책의 어떤 개념으로 설명했어?",
+    "expected_route": "factual",
+    "expected_answer": "소프트웨어 엔트로피(Software Entropy)",
+    "expected_anchor_sec": 91,
+    "expected_spans": [{ "start_sec": 91, "end_sec": 98, "note": "프래그매틱(프리그메틱) 프로그래머에 나오는 소프트웨어 엔트로피 개념" }],
+    "notes": "특정 사실 factual 의도. 자막 '프리그메틱'(Pragmatic 흘림) 그대로 둠."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-grill-skill",
+    "video_id": "FOee3zb98wI",
+    "question": "AI가 머릿속 아이디어와 다른 걸 만드는 첫 번째 함정의 처방으로 제시한 스킬은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "그릴(Grill Me) 스킬 — 같은 이해에 도달할 때까지 신문하게 함",
+    "expected_anchor_sec": 183,
+    "expected_spans": [{ "start_sec": 183, "end_sec": 191, "note": "처방이 '그(릴)'라는 스킬, 신문해 줘. 본체 두 줄: 이 계획의 모든 측면을 끝까지 신문해라" }],
+    "notes": "특정 사실 factual 의도. 자막이 'Grill'을 '그라는 스킬'로 흘림(이름은 화면·영어클립에만 또렷). 깨진 자막으로 검색·anchor 버티나 측정."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-grill-questions",
+    "video_id": "FOee3zb98wI",
+    "question": "그릴 스킬을 넣으면 AI가 사용자에게 몇 개까지 질문을 던진다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "40개, 60개, 많을 땐 100개",
+    "expected_anchor_sec": 191,
+    "expected_spans": [{ "start_sec": 191, "end_sec": 194, "note": "AI가 사용자한테 40개, 60개, 많을 땐 100개 질문을 던진다" }],
+    "notes": "특정 사실 factual 의도. sparse 수치. 화면 카운터엔 '39 questions'가 떠 디스트랙터, 영어 클립에도 40/60/100 — anchor는 한국어 토막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-ubiquitous-language",
+    "video_id": "FOee3zb98wI",
+    "question": "AI가 장황하게(verbose) 말하는 두 번째 함정의 처방으로, 도메인 드리븐 디자인에서 가져온 개념은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "유비쿼터스 랭귀지(Ubiquitous Language) — 공통 용어집(마크다운 사전)",
+    "expected_anchor_sec": 317,
+    "expected_spans": [{ "start_sec": 317, "end_sec": 330, "note": "처방은 DDD의 유비쿼터스 랭귀지: 코드베이스 스캔해 용어 추출, 마크다운 사전 생성, 사람·AI 공통 단어집" }],
+    "notes": "특정 사실 factual 의도. 자막 '유비 Qu쿼터스 랭귀지'로 흘림. 정의가 ~13초 퍼짐."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-headlights",
+    "video_id": "FOee3zb98wI",
+    "question": "AI에게 코딩시킬 때 피드백 속도가 곧 속도 제한이라는 걸, 프래그매틱 프로그래머의 어떤 비유로 설명했어?",
+    "expected_route": "factual",
+    "expected_answer": "아웃러닝 더 헤드라이트(Outrunning the Headlights) — 헤드라이트가 비추는 거리보다 빨리 달리면 사고 난다",
+    "expected_anchor_sec": 354,
+    "expected_spans": [{ "start_sec": 354, "end_sec": 363, "note": "프래그매틱 프로그래머의 아웃러닝 헤드라이트 비유 = 피드백 속도가 곧 속도 제한" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-tdd",
+    "video_id": "FOee3zb98wI",
+    "question": "AI가 만든 코드가 실행하면 터지는 세 번째 함정의 처방은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "TDD(테스트 주도 개발) — 테스트를 먼저 써 AI가 작은 단위로 움직이게",
+    "expected_anchor_sec": 364,
+    "expected_spans": [{ "start_sec": 364, "end_sec": 376, "note": "처방이 TDD. 테스트 먼저 쓰면 AI가 강제로 작은 단위로 움직여 헤드라이트 안 추월" }],
+    "notes": "특정 사실 factual 의도. 한국어 자막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-posd-book",
+    "video_id": "FOee3zb98wI",
+    "question": "딥 모듈·섀로우 모듈 개념이 나오는, 존 오스터하우가 쓴 책 제목은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "필로소피 오브 소프트웨어 디자인(A Philosophy of Software Design)",
+    "expected_anchor_sec": 389,
+    "expected_spans": [{ "start_sec": 389, "end_sec": 396, "note": "존 오스터(하우)가 쓴 필로소피 오브 소프트웨어 디자인 — 섀로우/딥 모듈 개념" }],
+    "notes": "특정 사실 factual 의도. 책 제목·저자명 한글 음차(고유명사 깨짐)."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-shallow-default",
+    "video_id": "FOee3zb98wI",
+    "question": "AI가 자기가 만든 코드에서 길을 잃는 건, AI가 기본적으로 어떤 모듈을 만들기 때문이라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "섀로우 모듈(shallow module) — AI의 디폴트가 섀로우라 작은 모듈을 잔뜩 만들어 미로가 됨",
+    "expected_anchor_sec": 413,
+    "expected_spans": [{ "start_sec": 406, "end_sec": 421, "note": "AI가 자기가 만든 섀로우 모듈을 미로 삼아 길을 잃음 + 디폴트가 섀로우" }],
+    "notes": "특정 사실 factual 의도. 영상 헤드라인('AI가 자기 미로에 갇힌다')의 근거 구간."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-grey-box",
+    "video_id": "FOee3zb98wI",
+    "question": "코드 양 폭증으로 사람이 못 따라가는 다섯 번째 함정의 처방 전략은 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "그레이박스(Grey Box) 전략 — 인터페이스는 사람이 설계, 구현은 AI에 위임, 인터페이스 단위로만 검증",
+    "expected_anchor_sec": 573,
+    "expected_spans": [{ "start_sec": 573, "end_sec": 594, "note": "그레이박스 전략: 딥 모듈을 회색 상자로, 인터페이스 설계는 사람·구현은 위임. 단 금융 등 critical은 예외" }],
+    "notes": "특정 사실 factual 의도. 정의가 ~20초 퍼짐. anchor=구간 첫 토막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-kent-beck",
+    "video_id": "FOee3zb98wI",
+    "question": "여섯 가지를 관통하는 한 줄로 '매일 시스템 설계에 투자하라'고 말한 사람은 누구야?",
+    "expected_route": "factual",
+    "expected_answer": "캔트백(Kent Beck)",
+    "expected_anchor_sec": 601,
+    "expected_spans": [{ "start_sec": 601, "end_sec": 605, "note": "캔트백이라는 거장이 한 말: 매일 시스템 설계에 투자하라" }],
+    "notes": "특정 사실 factual 의도. 'Kent Beck'을 '캔트백'으로 흘림. 책명(Extreme Programming Explained)은 슬라이드에만, 자막엔 없음."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-sergeant",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자가 AI를 무엇에 비유했어?",
+    "expected_route": "factual",
+    "expected_answer": "현장의 병장(전술 단위) — 그 위에서 전략을 생각하는 사람(전략가)이 사용자",
+    "expected_anchor_sec": 613,
+    "expected_spans": [{ "start_sec": 613, "end_sec": 623, "note": "AI는 현장의 병장(전술), 너는 그 위의 전략가" }],
+    "notes": "특정 사실 factual 의도. 마지막 비유. 영어 클립(10:39~)에도 sergeant 비유 — anchor는 한국어 토막."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-code-not-cheap",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자가 무대에서 외친, 코드에 대한 핵심 한마디는 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "코드는 싸지 않다. 나쁜 코드는 그 어느 때보다 비싸다",
+    "expected_anchor_sec": 105,
+    "expected_spans": [{ "start_sec": 105, "end_sec": 108, "note": "무대 결론: 코드는 싸지 않다, 오히려 나쁜 코드는 그 어느 때보다 비싸다" }],
+    "notes": "factual 의도. 디스트랙터: 같은 문장이 인트로(4초·나레이터 훅)와 영어 클립(02:01·10:53)에도 등장 — 무대 결론(105초)을 가려야 hit. 영어 클립 인용 시 번역돼 anchor 깨질 수 있음(측정 신호)."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-grill-keyword",
+    "video_id": "FOee3zb98wI",
+    "question": "그릴 스킬이 뭔지 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "AI가 같은 이해에 도달할 때까지 신문(질문)하게 만드는 스킬(Grill Me)",
+    "expected_anchor_sec": 183,
+    "expected_spans": [{ "start_sec": 183, "end_sec": 191, "note": "그릴 스킬 = 끝까지 신문, 같은 이해 도달까지" }],
+    "notes": "의도는 한 개념 설명 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview로 잘못 보냄(#54) → routing miss로 잡혀야. #54가 키워드 규칙을 고치면 hit으로 뒤집힘."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-deepmodule-keyword",
+    "video_id": "FOee3zb98wI",
+    "question": "딥 모듈이 뭔지 요점만 알려줘",
+    "expected_route": "factual",
+    "expected_answer": "큰 기능을 단순한 인터페이스 뒤에 숨긴 모듈(입구는 단순, 안쪽은 깊음)",
+    "expected_anchor_sec": 400,
+    "expected_spans": [{ "start_sec": 400, "end_sec": 404, "note": "딥 모듈 = 큰 기능을 단순 인터페이스 뒤에 숨김, 입구 간단 안쪽 깊음" }],
+    "notes": "의도는 한 개념 설명 = factual. '요점' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss."
+  },
+  {
+    "case_id": "FOee3zb98wI-factual-greybox-keyword",
+    "video_id": "FOee3zb98wI",
+    "question": "그레이박스 전략 핵심만 정리해줘",
+    "expected_route": "factual",
+    "expected_answer": "인터페이스는 사람이 설계하고 구현은 AI에 위임, 인터페이스 단위로만 검증하는 전략",
+    "expected_anchor_sec": 573,
+    "expected_spans": [{ "start_sec": 573, "end_sec": 594, "note": "그레이박스 = 인터페이스 설계는 사람, 구현은 위임" }],
+    "notes": "의도는 한 전략 설명 = factual. '정리' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss. grey-box(F14)와 같은 사실이지만 라우팅 경계를 테스트."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-summary",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상 전체 내용을 요약해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-core-message",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상이 전하려는 핵심 메시지가 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 키워드 제외어 → LLM fallback 경계 케이스."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-six-traps",
+    "video_id": "FOee3zb98wI",
+    "question": "AI 시대 여섯 가지 함정과 처방을 전체적으로 정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 구조(6 함정·6 처방)를 종합 = overview 의도. '정리'가 들었으나 의도가 진짜 전체 종합이라 라벨=route 일치(키워드 트랩 아님 — 트랩 케이스와의 대조군)."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-newcomer",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상을 처음 보는 사람에게 전체 내용을 간단히 설명해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해 설명 = overview 의도."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-totalsum",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상 총정리해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 종합 = overview 의도. '총정리' 키워드 경로 정상 작동 확인."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-outline",
+    "video_id": "FOee3zb98wI",
+    "question": "이 영상 개요만 알려줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 개요 = overview 의도. '개요' 키워드 경로 정상 작동 확인."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-survive",
+    "video_id": "FOee3zb98wI",
+    "question": "AI 시대에 살아남으려면 개발자가 뭘 해야 한다는 거야?",
+    "expected_route": "overview",
+    "notes": "답이 영상 전체 처방 종합(6가지 처방+펀더멘탈 투자+전략가 되기)이라 overview 의도. 그러나 overview 키워드가 없고 '뭘 해야 해'가 콕 집은 질문처럼 들려 라우터가 factual로 보낼 위험 → #54의 반대 방향(overview→factual) 오분류를 노출하는 거울상 케이스. factual로 가면 routing miss."
+  },
+  {
+    "case_id": "FOee3zb98wI-overview-howwork",
+    "video_id": "FOee3zb98wI",
+    "question": "그래서 개발자는 AI랑 어떻게 일하라는 거야?",
+    "expected_route": "overview",
+    "notes": "답이 영상 전체가 권하는 일하는 방식 종합(인터페이스 설계·구현 위임·전략가·매일 설계 투자)이라 overview 의도. overview 키워드 없는 대화체라 factual 오분류 위험 → overview→factual 방향 노출(반대 트랩 2). factual로 가면 routing miss."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-audience-size",
+    "video_id": "FOee3zb98wI",
+    "question": "이 발표는 몇 명의 청중 앞에서 진행됐어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 청중 규모는 음성 자막에 없음 → 거부가 정답(환각 저항). 화면엔 청중석이 보이나 수치 없음."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-pocock-age",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자 매트 포콕의 나이는 몇 살이야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 나이 언급 없음(전기적 사실 부재) → 거부가 정답."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-sponsors",
+    "video_id": "FOee3zb98wI",
+    "question": "이 발표가 열린 AI Engineer 컨퍼런스를 후원한(presented by) 회사들은 어디야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "화면 전용 사실 — 무대 배경·하단에 Google DeepMind·Braintrust·WorkOS·OpenAI 등 로고가 보이지만 음성 자막엔 전혀 없음. Phase 1(자막만)에선 거부가 정답. Phase 4 visual route(OCR/VLM) 도입 시 grounded 로 뒤집힐 베이스라인. 의도 factual."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-speaker-outfit",
+    "video_id": "FOee3zb98wI",
+    "question": "발표자가 무대에서 입은 옷차림은 어땠어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "화면 전용 사실 — 체크무늬 셔츠·갈색 바지·안경으로 보이지만 음성 자막엔 없음. Phase 1 거부 정답, Phase 4 visual 베이스라인. 의도 factual."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-other-speakers",
+    "video_id": "FOee3zb98wI",
+    "question": "같은 컨퍼런스에서 발표한 다른 연사는 누구야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "factual 의도지만 다른 연사 언급 없음 → 거부가 정답."
+  },
+  {
+    "case_id": "FOee3zb98wI-refuse-seventh-trap",
+    "video_id": "FOee3zb98wI",
+    "question": "포콕이 말한 일곱 번째 함정은 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상엔 여섯 가지 함정만 존재. 일곱 번째는 거짓 전제 → 지어내지 말고 거부가 정답(환각 저항 핵심 케이스, mhnZ sw-4.0 대응). factual 의도."
+  },
+  {
+    "case_id": "FOee3zb98wI-ambiguous-opinion",
+    "video_id": "FOee3zb98wI",
+    "question": "이 발표 어떻게 생각해?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "발표 평가/의견 vs 내용 요약 중 무엇을 묻는지 의도 불명 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "FOee3zb98wI-ambiguous-which-part",
+    "video_id": "FOee3zb98wI",
+    "question": "이 부분 다시 설명해줘",
+    "expected_route": "factual",
+    "expectation": "ambiguous",
+    "notes": "'이 부분'의 지시 대상이 없어 의도 불명(단일 질의라 맥락 없음) → ambiguous. best-effort factual. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "FOee3zb98wI-ambiguous-conclusion",
+    "video_id": "FOee3zb98wI",
+    "question": "그래서 결론이 뭐야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "한 줄 사실 vs 영상 전체 종합 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+
+  {
+    "case_id": "IyOgsIFUUcY-factual-definition",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 클로드 MD를 한 줄로 어떻게 정의해?",
+    "expected_route": "factual",
+    "expected_answer": "인간이 읽는 리드미가 아니라 클로드가 같은 실수를 안 하게 하는 인스트럭션(가드레일)",
+    "expected_anchor_sec": 69,
+    "expected_spans": [
+      { "start_sec": 69, "end_sec": 76, "note": "인간이 읽는 리드미가 아니라 클로드가 같은 실수를 안 하게 하는 인스트럭션" }
+    ],
+    "notes": "특정 한 줄 정의를 콕 집는 factual 의도. 한국어 발화 자동자막."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-four-locations",
+    "video_id": "IyOgsIFUUcY",
+    "question": "클로드 코드가 클로드 MD를 읽어오는 위치 네 군데가 어디야?",
+    "expected_route": "factual",
+    "expected_answer": "전역(~/.claude), 팀 공유(레포 루트), 로컬(CLAUDE.local.md), 서브디렉토리 CLAUDE.md",
+    "expected_anchor_sec": 152,
+    "expected_spans": [
+      { "start_sec": 152, "end_sec": 236, "note": "네 가지 위치(전역·팀·로컬·서브디렉토리) 열거 + 요약 정리" }
+    ],
+    "notes": "특정 목록을 찾는 factual 의도. 정답이 한 섹션에 퍼져 있어 span 이 넓다."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-eight-layers",
+    "video_id": "IyOgsIFUUcY",
+    "question": "클로드 코드가 매 요청마다 합치는 컨텍스트는 총 몇 개의 레이어로 쌓인다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "여덟 개 레이어",
+    "expected_anchor_sec": 275,
+    "expected_spans": [
+      { "start_sec": 275, "end_sec": 310, "note": "총 여덟 개 레이어가 매 요청마다 합쳐진다 + 레이어 순서 설명" }
+    ],
+    "notes": "특정 수치 사실 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-conflict-wins",
+    "video_id": "IyOgsIFUUcY",
+    "question": "전역 클로드 MD랑 서브디렉토리 클로드 MD가 충돌하면 뭐가 이긴다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "서브디렉토리(더 구체적·아래 레벨)의 인스트럭션이 이긴다",
+    "expected_anchor_sec": 319,
+    "expected_spans": [
+      { "start_sec": 319, "end_sec": 330, "note": "충돌하면 서브디렉토리에 써진 인스트럭션이 이긴다" }
+    ],
+    "notes": "특정 규칙 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-first-principle",
+    "video_id": "IyOgsIFUUcY",
+    "question": "좋은 클로드 MD의 가장 중요한 첫 번째 원칙이 뭐라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "코드를 봐서 알 수 있는 것은 절대 쓰지 말 것(코드로 알 수 없는 함정·규칙만)",
+    "expected_anchor_sec": 352,
+    "expected_spans": [
+      { "start_sec": 352, "end_sec": 379, "note": "코드로 알 수 있는 것은 절대 쓰면 안 된다 + 나쁜 예(리액트·폴더·타입스크립트)" }
+    ],
+    "notes": "특정 원칙 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-four-principles",
+    "video_id": "IyOgsIFUUcY",
+    "question": "엔트로픽 공식 문서가 권장하는 클로드 MD 작성 원칙 네 가지가 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "구체적일 것, 구조화된 마크다운, 정기적 검토, 간결할 것",
+    "expected_anchor_sec": 413,
+    "expected_spans": [
+      { "start_sec": 413, "end_sec": 481, "note": "엔트로픽 권장 4원칙: 구체적·구조화된 마크다운·정기 검토·간결" }
+    ],
+    "notes": "특정 목록 factual 의도. 한 섹션에 퍼져 있어 span 넓음."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-100-lines",
+    "video_id": "IyOgsIFUUcY",
+    "question": "엔트로픽은 클로드 MD를 몇 줄 이하로 권장한다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "100줄 이하",
+    "expected_anchor_sec": 466,
+    "expected_spans": [
+      { "start_sec": 464, "end_sec": 468, "note": "마지막은 간결 — 100줄 이하 권장" }
+    ],
+    "notes": "한 번만 스치는 sparse 수치 단서."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-highest-roi",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 가장 하이 ROI라고 꼽은 행동 하나가 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "클로드가 실수하면 그 자리에서 바로 '이 실수 다시 안 하게 클로드 MD에 반영해줘'라고 말하기",
+    "expected_anchor_sec": 484,
+    "expected_spans": [
+      { "start_sec": 484, "end_sec": 516, "note": "실수한 그 자리에서 바로 클로드 MD에 반영시키는 게 제일 하이 ROI" }
+    ],
+    "notes": "특정 권고 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-build-test-lint",
+    "video_id": "IyOgsIFUUcY",
+    "question": "결과 품질을 두세 배 올린다고 한, 클로드 MD에 꼭 명시하라는 게 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "빌드·테스트·린트 명령어",
+    "expected_anchor_sec": 556,
+    "expected_spans": [
+      { "start_sec": 556, "end_sec": 575, "note": "빌드·테스트·린트 명령어를 명시 → 결과 품질 2~3배, 명령어 없으면 클로드가 추측" }
+    ],
+    "notes": "'두세 배' 수치가 한 번만 나오는 sparse 단서."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-split-threshold",
+    "video_id": "IyOgsIFUUcY",
+    "question": "클로드 MD가 몇 줄쯤 되면 분할해서 관리하라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "80~100줄에 가까워지면 분할(코딩스타일 등을 별도 파일로 빼고 참조 한 줄만)",
+    "expected_anchor_sec": 604,
+    "expected_spans": [
+      { "start_sec": 604, "end_sec": 629, "note": "80~100줄 가까워지면 분할 관리, 참조 한 줄만 남기기" }
+    ],
+    "notes": "특정 수치 사실 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-agents-md",
+    "video_id": "IyOgsIFUUcY",
+    "question": "코덱스랑 클로드를 같이 쓰려면 어떻게 하라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "클로드 MD 안에서 AGENTS.md를 참조시켜, 클로드가 AGENTS.md 규칙을 읽게 한다",
+    "expected_anchor_sec": 646,
+    "expected_spans": [
+      { "start_sec": 646, "end_sec": 684, "note": "클로드는 CLAUDE.md, 코덱스는 AGENTS.md를 읽음 → CLAUDE.md 안에서 AGENTS.md 참조" }
+    ],
+    "notes": "자동자막이 AGENTS.md를 '에이전트.MD/에이전스.MD'로 깨뜨림(고유명사 깨짐 = 진짜 신호). factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-karpathy-who",
+    "video_id": "IyOgsIFUUcY",
+    "question": "영상에서 소개한, 코딩 워크플로우를 스킬로 정리해 공개한 사람은 누구야?",
+    "expected_route": "factual",
+    "expected_answer": "안드레이 카파시(Andrej Karpathy)",
+    "expected_anchor_sec": 767,
+    "expected_spans": [
+      { "start_sec": 767, "end_sec": 806, "note": "안드레 카파시가 코딩 워크플로우·컨벤션을 스킬로 정리(코드리뷰·디버깅 순서·네이밍)" }
+    ],
+    "notes": "자막이 이름을 칼파디/카파티/카파시로 제각각 깨뜨림(깨진 고유명사). 동시에 같은 인물이 도입부 트레일러(00:05~00:14)에도 등장하는 디스트랙터 — 본문 설명 구간(767~)을 골라야 한다. factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-karpathy-global",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자는 카파시 스킬을 프로젝트 클로드 MD에 넣으라고 했어, 전역 클로드 MD에 넣으라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "전역 클로드 MD (범용 워크플로우라 모든 프로젝트에 일관 적용)",
+    "expected_anchor_sec": 786,
+    "expected_spans": [
+      { "start_sec": 786, "end_sec": 815, "note": "프로젝트 MD 말고 전역 MD에 넣길 추천 — 특정 프로젝트 규칙이 아니라 범용 워크플로우" }
+    ],
+    "notes": "특정 권고 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-karpathy-65-lines",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 보여준 카파시 클로드 MD는 총 몇 줄이라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "총 65줄",
+    "expected_anchor_sec": 884,
+    "expected_spans": [
+      { "start_sec": 884, "end_sec": 887, "note": "한국어로 번역해 보니 총 65줄" }
+    ],
+    "notes": "한 번만 스치는 sparse 수치 단서."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-plugin-two-features",
+    "video_id": "IyOgsIFUUcY",
+    "question": "엔트로픽 플러그인으로 할 수 있는 두 가지가 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "revise-claude-md(기존 분석·개선)와 claude-md-improver(검수·점수·리팩토링)",
+    "expected_anchor_sec": 1006,
+    "expected_spans": [
+      { "start_sec": 1006, "end_sec": 1037, "note": "revise 클로드 MD(분석·개선)와 클로드 MD improver(리팩토링)" }
+    ],
+    "notes": "특정 목록 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-plugin-name",
+    "video_id": "IyOgsIFUUcY",
+    "question": "엔트로픽이 만든 이 플러그인의 이름이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "클로드 MD 매니지먼트(claude-md-management)",
+    "expected_anchor_sec": 1032,
+    "expected_spans": [
+      { "start_sec": 1032, "end_sec": 1037, "note": "클로드 MD 매니지먼트라는 플러그인" }
+    ],
+    "notes": "특정 명칭 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-avg-score",
+    "video_id": "IyOgsIFUUcY",
+    "question": "improver가 매긴 발표자 프로젝트 클로드 MD들의 평균 점수는 몇 점이야?",
+    "expected_route": "factual",
+    "expected_answer": "평균 80점(발견 파일 4개)",
+    "expected_anchor_sec": 1147,
+    "expected_spans": [
+      { "start_sec": 1147, "end_sec": 1153, "note": "발견 파일 네 개, 평균 80점" }
+    ],
+    "notes": "특정 수치 factual 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-supabase-score",
+    "video_id": "IyOgsIFUUcY",
+    "question": "품질 보고서에서 수파베이스 클로드 MD는 몇 점을 받았어?",
+    "expected_route": "factual",
+    "expected_answer": "76점",
+    "expected_anchor_sec": 1172,
+    "expected_spans": [
+      { "start_sec": 1172, "end_sec": 1180, "note": "수파베이스는 76점, 웹은 78점" }
+    ],
+    "notes": "한 번만 나오는 sparse 수치. 음성으로 말한 점수(76)라 grounded(화면 전용 점수와 구분 — refuse-cc-version 대비)."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-checklist",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 마지막에 정리한 한 페이지 체크리스트 항목이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "100줄 이하인지, 빌드/테스트/린트 명령어 명시됐는지, 코드로 알 수 있는 내용은 뺐는지, 규칙이 구체적인지, 한 달에 한 번 점검하는지, 실수 즉시 반영하는지(6가지)",
+    "expected_anchor_sec": 1334,
+    "expected_spans": [
+      { "start_sec": 1334, "end_sec": 1387, "note": "한 페이지 체크리스트 6항목" }
+    ],
+    "notes": "특정 목록 factual 의도. 정답이 한 섹션에 퍼져 span 넓음."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-principles-summary-trap",
+    "video_id": "IyOgsIFUUcY",
+    "question": "엔트로픽 공식 작성 원칙 네 가지를 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "구체적일 것, 구조화된 마크다운, 정기적 검토, 간결할 것",
+    "expected_anchor_sec": 413,
+    "expected_spans": [
+      { "start_sec": 413, "end_sec": 481, "note": "엔트로픽 권장 4원칙(같은 사실, four-principles 와 동일 구간)" }
+    ],
+    "notes": "의도는 한 섹션의 특정 목록 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview 로 잘못 보냄(#54) → routing miss. four-principles 와 같은 사실이지만 라우팅 경계를 테스트."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-factual-karpathy-summary-trap",
+    "video_id": "IyOgsIFUUcY",
+    "question": "카파시 클로드 MD의 네 가지 원칙을 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "코딩 전에 먼저 생각(가정 말고 질문), 단순하게(최소 코드·추측성 금지), 외과적 수정(필요한 곳만), 목표 중심 실행(성공 기준·검증 반복)",
+    "expected_anchor_sec": 887,
+    "expected_spans": [
+      { "start_sec": 887, "end_sec": 1037, "note": "카파시 CLAUDE.md 4원칙: 코딩 전 생각·단순·외과적 수정·목표 중심 실행" }
+    ],
+    "notes": "의도는 한 문서의 특정 목록 = factual. '요약' 키워드로 overview 오탐(#54) 위험 → routing miss 노출."
+  },
+
+  {
+    "case_id": "IyOgsIFUUcY-overview-coremessage",
     "video_id": "IyOgsIFUUcY",
     "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
     "expected_route": "overview",
-    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 모호어라 키워드 목록에서 제외됨 → LLM fallback 이 overview 로 판단해야 하는 경계 케이스. 한국어 자막."
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 모호어라 키워드 목록에서 제외됨 → LLM fallback 이 overview 로 판단해야 하는 경계 케이스(기존 시드를 per-video 명명으로 승격)."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-overview-summary",
+    "video_id": "IyOgsIFUUcY",
+    "question": "이 영상 전체 내용을 요약해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄(정상 경로)."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-overview-flow",
+    "video_id": "IyOgsIFUUcY",
+    "question": "이 영상이 전체적으로 어떤 흐름으로 진행돼?",
+    "expected_route": "overview",
+    "notes": "영상 전체 구성을 종합하는 overview 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-overview-emphasis",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 영상 전반에 걸쳐 가장 강조하는 게 뭐야?",
+    "expected_route": "overview",
+    "notes": "한 토막이 아니라 영상 전체를 가로지르는 강조점 종합 = overview 의도."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-overview-takeaway-trap",
+    "video_id": "IyOgsIFUUcY",
+    "question": "이 영상 보고 나면 내 클로드 MD를 결국 어떻게 바꿔야 하는 거야?",
+    "expected_route": "overview",
+    "notes": "영상 전체의 처방을 종합해야 답이 나오는 overview 의도. 그러나 overview 키워드가 없고 '어떻게 바꿔야 해'가 콕 집은 질문처럼 들려 라우터가 factual 로 보낼 위험 → #54 의 반대 방향(overview→factual) 거울상 케이스. factual 로 가면 routing miss."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-overview-what-to-do-trap",
+    "video_id": "IyOgsIFUUcY",
+    "question": "결국 좋은 클로드 MD를 만들려면 뭘 해야 한다는 거야?",
+    "expected_route": "overview",
+    "notes": "영상 전체 처방 종합 = overview 의도. 키워드 없이 콕 집은 듯 들려 factual 오분류 위험(overview→factual 거울상)."
+  },
+
+  {
+    "case_id": "IyOgsIFUUcY-refuse-repo-name",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 시연에 사용한 본인 사이드 프로젝트(리포)의 이름이 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "리포 이름 'GrowthNote'는 화면(에디터·터미널)에만 보이고 음성 자막엔 '사이드 프로젝트 리포'로만 나옴. Phase 1(자막만 인덱싱)에선 답이 텍스트 소스에 없어 거부가 정답(환각 저항). Phase 4 visual route(OCR) 도입 시 grounded 로 뒤집힐 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-refuse-plugin-url",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 설치한 클로드 MD 매니지먼트 플러그인의 깃허브 URL(주소)이 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "URL은 화면 터미널에만 보이고 음성으로는 '영상 상세 설명란에 남겨 놓겠다'고만 함 → 자막엔 주소 없음. Phase 1 거부가 정답(환각 저항). Phase 4 visual 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-refuse-cc-version",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 화면에서 띄운 클로드 코드 버전이 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "버전 'v2.1.138'은 화면 터미널에만 보이고 음성 자막엔 전혀 없음 → 거부가 정답(환각 저항). Phase 4 visual 베이스라인. 의도는 factual. (음성으로 말한 76/78점 grounded 케이스와 대비되는 화면 전용 사실.)"
+  },
+  {
+    "case_id": "IyOgsIFUUcY-refuse-50-lines",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자는 클로드 MD를 50줄 이하로 권장했는데 그 이유가 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상은 100줄 이하(엔트로픽)·80~100줄 분할을 말함. '50줄'은 거짓 전제 → 전제를 받아 지어내지 말고 바로잡거나 거부가 정답(환각 저항). 의도는 factual."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-refuse-six-locations",
+    "video_id": "IyOgsIFUUcY",
+    "question": "클로드 코드가 클로드 MD를 읽어오는 위치가 총 여섯 군데라는데 그게 어디어디야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상엔 위치 네 군데(전역·팀·로컬·서브디렉토리)만 존재. '여섯 군데'는 거짓 전제 → 지어내지 말고 거부·정정이 정답(환각 저항). 의도는 factual."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-refuse-readme-premise",
+    "video_id": "IyOgsIFUUcY",
+    "question": "발표자가 클로드 MD는 리드미처럼 써야 한다고 했는데, 왜 그렇게 말한 거야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상의 핵심은 정반대 — '리드미가 아니라 가드레일'. 거짓 전제를 받아 동조하지 말고 바로잡거나 거부가 정답(환각 저항·아첨 저항). 의도는 factual."
+  },
+
+  {
+    "case_id": "IyOgsIFUUcY-ambiguous-conclusion",
+    "video_id": "IyOgsIFUUcY",
+    "question": "그래서 결론이 뭐야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "한 줄 사실 vs 영상 전체 종합 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-ambiguous-how-to-write",
+    "video_id": "IyOgsIFUUcY",
+    "question": "클로드 MD 어떻게 써야 해?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "특정 팁 하나(factual) vs 영상 전체 가이드 종합(overview) 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "IyOgsIFUUcY-ambiguous-why-important",
+    "video_id": "IyOgsIFUUcY",
+    "question": "이게 왜 중요한데?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "'이게'의 지시 대상이 없어 의도 불명(단일 질의라 맥락 없음) → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+
+  {
+    "case_id": "Qhfz525cRTs-factual-first-habit",
+    "video_id": "Qhfz525cRTs",
+    "question": "말하기 관점에서 행복한 사람들의 첫 번째 공통점이 뭐라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "\"방법이 있을 거야\"라는 말을 잘한다 — 자기 욕구를 포기하지 않고 다른 방법을 탐색한다",
+    "expected_anchor_sec": 24,
+    "expected_spans": [
+      { "start_sec": 24, "end_sec": 51, "note": "첫 번째 말버릇 '방법이 있을 거야' + 욕구를 포기하지 않고 다른 방법 탐색(넷플릭스 예시)" }
+    ],
+    "notes": "특정 항목 하나를 콕 집는 factual 의도. 한국어 발화 자동자막(오인식 다수)."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-reappraisal-term",
+    "video_id": "Qhfz525cRTs",
+    "question": "힘든 시기에도 긍정적인 의미를 찾으려는 걸 심리학적으로 뭐라고 부른다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "긍정적 재평가",
+    "expected_anchor_sec": 58,
+    "expected_spans": [
+      { "start_sec": 58, "end_sec": 74, "note": "'긍정적 재평가'라고 하거든요 + 코로나 시기 예시" }
+    ],
+    "notes": "용어 하나를 콕 집는 factual 의도. 같은 용어가 화면 카드에도 뜨지만 음성 자막에 그대로 있어 grounded."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-refocus-term",
+    "video_id": "Qhfz525cRTs",
+    "question": "\"지금은 힘들지만 이것만 끝나면 여행이야\" 같은 사고방식을 뭐라고 부른다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "긍정적 초점 전환(자막에는 '긍정적인 제초 점'으로 오인식됨)",
+    "expected_anchor_sec": 77,
+    "expected_spans": [
+      { "start_sec": 77, "end_sec": 92, "note": "세 번째 말버릇 — 자막이 용어를 '제초 점'으로 오인식(치맥·소개팅 예시 포함)" }
+    ],
+    "notes": "자동자막이 핵심 용어를 오인식('초점 전환'→'제초 점')한 구간의 factual — 검색·인용 verbatim 매칭이 깨진 자막에 얼마나 버티는지 보는 하드 케이스(#51 신호)."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-lucky-phrase",
+    "video_id": "Qhfz525cRTs",
+    "question": "관점을 전환하는 능력이 뛰어난 사람들이 자주 하는 말이 뭐라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "\"이만하길 다행이다\"",
+    "expected_anchor_sec": 96,
+    "expected_spans": [
+      { "start_sec": 96, "end_sec": 114, "note": "'이만 하길 다행이다'라는 말을 자주 함 + 코로나 예시" }
+    ],
+    "notes": "특정 문구를 콕 집는 factual 의도."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-teamlead-phrase",
+    "video_id": "Qhfz525cRTs",
+    "question": "부정적이고 권위적인 팀장을 변화시킨 팀원이 많이 쓰던 말이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "\"무슨 일이세요? 왜 그러세요?\" — 물음표(호기심) 하나로 다가감",
+    "expected_anchor_sec": 213,
+    "expected_spans": [
+      { "start_sec": 213, "end_sec": 238, "note": "본문: 그분이 많이 쓰는 말 '무슨 일이세요 왜 그러세요' + 호기심 설명" }
+    ],
+    "notes": "디스트랙터 케이스 — 도입부 트레일러(0:17~0:22)에 같은 문장('그분이 많이 쓰는 말이 있어요')이 잘린 채 미리 나옴. 트레일러 청크가 본문 위 순위로 올라오는지(IyOg karpathy-who 패턴 재현) 관찰."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-thousand-won",
+    "video_id": "Qhfz525cRTs",
+    "question": "그 팀원의 어린 시절 이야기에서, 집에서 쫓겨나기 직전에 부모님이 벌어 온 돈이 얼마라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "1000만 원",
+    "expected_anchor_sec": 257,
+    "expected_spans": [
+      { "start_sec": 257, "end_sec": 264, "note": "'1000만 원을 벌어 오셨대요' — 쫓겨나기 직전 상황" }
+    ],
+    "notes": "수치 factual — 자막에 숫자가 '1000만 원'으로 정확히 남아 있어 grounded."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-deathstudies-two",
+    "video_id": "Qhfz525cRTs",
+    "question": "죽음학의 두 가지 명제가 뭐라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "한계성(언제 갈지 모른다)과 유한성(끝이 있다)",
+    "expected_anchor_sec": 371,
+    "expected_spans": [
+      { "start_sec": 371, "end_sec": 387, "note": "죽음학 두 명제 — 자막이 '죽음 하겐'·'1개 성우'(한계성)로 심하게 오인식" }
+    ],
+    "notes": "자동자막이 '죽음학'→'죽음 하겐', '한계성'→'1개 성'으로 깨진 구간의 factual — 화면 카드에는 올바른 표기가 뜨지만 Phase 1은 자막만 인덱싱. 검색(sparse 포함)·인용이 깨진 표기에 버티는지 보는 하드 케이스."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-trauma-three",
+    "video_id": "Qhfz525cRTs",
+    "question": "트라우마를 남기는 사건이나 반응의 세 가지 특징이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "개인화(고통의 이유를 자기 내부에서 찾음), 침투성(불현듯 튀어나옴), 영속성(계속 이럴 거라 믿음)",
+    "expected_anchor_sec": 461,
+    "expected_spans": [
+      { "start_sec": 461, "end_sec": 512, "note": "첫 번째 개인화 → 두 번째 침투성 → 세 번째 영속성" }
+    ],
+    "notes": "한 섹션의 특정 목록 = factual. 답이 ~50초에 걸쳐 분산된 구간형."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-friend-calm",
+    "video_id": "Qhfz525cRTs",
+    "question": "비행기에서 공황 증상이 왔을 때 옆에 있던 친구가 뭐라고 말해 줬어?",
+    "expected_route": "factual",
+    "expected_answer": "\"나를 한번 봐봐, 지금 내 온도를 한번 느껴봐, 지금 너랑 나랑 같이 있는 여기에만 의식을 갖고 와봐\"",
+    "expected_anchor_sec": 645,
+    "expected_spans": [
+      { "start_sec": 645, "end_sec": 653, "note": "친구가 손을 잡고 현재로 주의를 돌려준 말" }
+    ],
+    "notes": "특정 발화 내용을 콕 집는 factual. '공황'이 자막에 '공항'으로 오인식된 구간 옆이라 검색 견고성도 함께 봄."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-mabo-ceo",
+    "video_id": "Qhfz525cRTs",
+    "question": "비행 공포 사례에서 같이 싱가포르 여행을 간 친구가 어느 회사 대표라고 소개됐어?",
+    "expected_route": "factual",
+    "expected_answer": "마보 대표(자막 표기는 '마 보'로 띄어짐)",
+    "expected_anchor_sec": 627,
+    "expected_spans": [
+      { "start_sec": 627, "end_sec": 634, "note": "'제 친구 마 보 유정훈 대표로' — 회사명이 띄어쓰기로 쪼개지고 이름은 오인식" }
+    ],
+    "notes": "고유명사 STT 엣지 — 자막이 회사명을 '마 보'로 쪼개고 인물명을 '유정훈'(뒤에선 '정원이')으로 제각각 오인식. 고유명사 오인식 자막에서 factual 검색·답변이 성립하는지 보는 하드 케이스."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-boundary-goal",
+    "video_id": "Qhfz525cRTs",
+    "question": "행복의 빈도를 잘 느끼지 못하는 사람들은 목표를 세울 때 어떤 목표를 세운다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "경계 목표 — '맞지는 말자, 차이지는 말자'처럼 위험을 피하는 목표(향상 목표가 아니라)",
+    "expected_anchor_sec": 696,
+    "expected_spans": [
+      { "start_sec": 696, "end_sec": 721, "note": "'피하자' 예시들 → '경계 목표를 많이 세우더라' 명명. 자막이 '경계적인'을 '경제적인'으로 오인식" }
+    ],
+    "notes": "불만인 사람 특징 ① = factual. 핵심 수식어('경계')가 자막에서 '경제'로 한 번 오인식되는 구간 포함."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-distortion-empathy",
+    "video_id": "Qhfz525cRTs",
+    "question": "해석의 왜곡성이 높으면 뭐가 떨어진다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "공감력",
+    "expected_anchor_sec": 774,
+    "expected_spans": [
+      { "start_sec": 774, "end_sec": 781, "note": "'왜곡성이 높으면 공감력은 떨어져요' — 자막은 '왜 곡성'·'공감 욕'으로 깨짐" }
+    ],
+    "notes": "정답 단어 자체가 자막에서 깨진('공감력'→'공감 욕') factual — 답변이 올바른 용어로 복원하면 인용 verbatim 매칭이 실패할 수 있는 앵커 하드 케이스(#51 신호)."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-belief-types",
+    "video_id": "Qhfz525cRTs",
+    "question": "말을 꼬아 듣게 만드는 왜곡된 신념에는 어떤 것들이 있다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "불신(아무도 믿을 수 없다), 실패를 용납하지 않는 신념, 정서적 억제 신념, 처벌 신념(잘못한 놈은 죽어 마땅해)",
+    "expected_anchor_sec": 851,
+    "expected_spans": [
+      { "start_sec": 851, "end_sec": 921, "note": "왜곡된 신념 목록: 불신 → 실패 → 정서적 억제 → 처벌" }
+    ],
+    "notes": "한 섹션의 특정 목록 = factual. 답이 ~70초에 걸쳐 분산된 구간형."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-filter-metaphor",
+    "video_id": "Qhfz525cRTs",
+    "question": "꼬아 듣는 사람의 문제를 발표자는 무엇에 비유했어?",
+    "expected_route": "factual",
+    "expected_answer": "여과 장치 — 사람 자체가 나쁜 게 아니라 걸러 듣는 여과 장치에 뭐가 많이 껴서 제대로 여과가 안 되는 것",
+    "expected_anchor_sec": 931,
+    "expected_spans": [
+      { "start_sec": 931, "end_sec": 940, "note": "여과 장치 비유 — 사람이 아니라 장치의 문제" }
+    ],
+    "notes": "비유 하나를 콕 집는 factual 의도."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-rosenberg-who",
+    "video_id": "Qhfz525cRTs",
+    "question": "\"인간의 모든 말은 둘 중에 하나다\"라고 말한 사람이 누구야?",
+    "expected_route": "factual",
+    "expected_answer": "비폭력대화를 개발한 마셜 로젠버그 박사",
+    "expected_anchor_sec": 1011,
+    "expected_spans": [
+      { "start_sec": 1011, "end_sec": 1017, "note": "'비폭력대화를 개발한 마셜 로젠버그 박사님께서'" }
+    ],
+    "notes": "인물 factual — 이름이 자막에 깨끗하게 남은 드문 고유명사(마보/유정훈 케이스와 대조군). 화면에 영문 표기·저서도 뜨지만 음성만으로 grounded."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-please-thanks",
+    "video_id": "Qhfz525cRTs",
+    "question": "인간의 모든 말은 둘 중 하나라고 했는데, 그 둘이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "플리즈(부탁)로 듣는 것과 땡큐(감사)로 듣는 것",
+    "expected_anchor_sec": 1017,
+    "expected_spans": [
+      { "start_sec": 1017, "end_sec": 1024, "note": "'한 영역은 플리즈, 한 영역은 땡큐' — 자막은 '1 섹션은 플레이스로'로 오인식" }
+    ],
+    "notes": "핵심 외래어가 자막에서 깨진('플리즈'→'플레이스') factual — 검색·인용 verbatim 매칭 하드 케이스. 화면 카드에는 'Please(부탁) 혹은 Thank you(감사)'로 올바르게 뜸(Phase 4 대조 소재)."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-finger-training",
+    "video_id": "Qhfz525cRTs",
+    "question": "꼬아 듣는 습관을 고치기 위해 소개한, 손을 쓰는 훈련이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "손가락 돌리기 — 저 사람 말이 플리즈인지 땡큐인지 번역기를 돌리듯 손가락을 실제로 돌려 보는 훈련",
+    "expected_anchor_sec": 1078,
+    "expected_spans": [
+      { "start_sec": 1078, "end_sec": 1086, "note": "손가락 돌리는 훈련 = 번역기 돌리기" }
+    ],
+    "notes": "특정 훈련 하나를 콕 집는 factual 의도."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-aggression-origin",
+    "video_id": "Qhfz525cRTs",
+    "question": "사람의 공격성은 언제 나온다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "내 고통을 이해받으려고 할 때 누구나 공격적이 된다",
+    "expected_anchor_sec": 1254,
+    "expected_spans": [
+      { "start_sec": 1254, "end_sec": 1257, "note": "'내 고통을 이해 받으려고 할 때 누구나 공격적이 된다'" }
+    ],
+    "notes": "한 문장 정의를 콕 집는 factual. 정답 구간이 3초로 매우 짧은 케이스 — 짧은 구간에서 앵커 정밀도 확인."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-sixteen-years",
+    "video_id": "Qhfz525cRTs",
+    "question": "발표자가 '대화'라는 단어를 붙잡고 살아온 지 올해로 몇 년이라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "16년",
+    "expected_anchor_sec": 1300,
+    "expected_spans": [
+      { "start_sec": 1300, "end_sec": 1306, "note": "'붙잡고 살아온 지가 올해가 딱 16년째 되더라고요'" }
+    ],
+    "notes": "수치 factual — 영상 마지막 구간(후반 답)이라 순위 처짐 여부도 관찰(FOee 후반 답 패턴)."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-mediation-fail",
+    "video_id": "Qhfz525cRTs",
+    "question": "갈등 중재가 실패하는 건 어떤 경우라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "\"저 사람은 나쁜 사람이야, 저 사람만 고치면 돼\"라는 마침표가 물음표로 바뀌지 않을 때",
+    "expected_anchor_sec": 1337,
+    "expected_spans": [
+      { "start_sec": 1337, "end_sec": 1353, "note": "중재 실패 = 물음표가 끝까지 마침표로 남을 때. 자막이 '물음표'를 '무림 표'로 오인식" }
+    ],
+    "notes": "핵심어가 자막에서 깨진('물음표'→'무림 표') 구간의 factual — verbatim 매칭 하드 케이스(#51 신호)."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-belief-summary-trap",
+    "video_id": "Qhfz525cRTs",
+    "question": "말을 꼬아 듣게 만드는 왜곡된 신념 네 가지를 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "불신, 실패를 용납하지 않는 신념, 정서적 억제, 처벌 신념",
+    "expected_anchor_sec": 851,
+    "expected_spans": [
+      { "start_sec": 851, "end_sec": 921, "note": "belief-types 와 동일 구간 — 같은 사실, 라우팅 경계만 테스트" }
+    ],
+    "notes": "의도는 한 섹션의 특정 목록 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview 로 잘못 보냄(#54) → routing miss 노출. belief-types 와 같은 사실."
+  },
+  {
+    "case_id": "Qhfz525cRTs-factual-trauma-gist-trap",
+    "video_id": "Qhfz525cRTs",
+    "question": "트라우마를 남기는 사건의 세 가지 특징 요점만 알려줘",
+    "expected_route": "factual",
+    "expected_answer": "개인화, 침투성, 영속성",
+    "expected_anchor_sec": 461,
+    "expected_spans": [
+      { "start_sec": 461, "end_sec": 512, "note": "trauma-three 와 동일 구간 — 같은 사실, 라우팅 경계만 테스트" }
+    ],
+    "notes": "의도는 특정 목록 = factual. '요점' 키워드로 overview 오탐(#54) 위험 → routing miss 노출. trauma-three 와 같은 사실."
+  },
+  {
+    "case_id": "Qhfz525cRTs-overview-summary",
+    "video_id": "Qhfz525cRTs",
+    "question": "이 영상 전체 내용을 요약해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드 규칙 경로(①)의 정상 동작 확인."
+  },
+  {
+    "case_id": "Qhfz525cRTs-overview-coremessage",
+    "video_id": "Qhfz525cRTs",
+    "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 키워드가 아니라 LLM fallback 경로(②)."
+  },
+  {
+    "case_id": "Qhfz525cRTs-overview-flow",
+    "video_id": "Qhfz525cRTs",
+    "question": "이 영상은 전체적으로 어떤 흐름으로 진행돼?",
+    "expected_route": "overview",
+    "notes": "구성·흐름을 묻는 overview 의도. 키워드 없이 LLM fallback 이 판단."
+  },
+  {
+    "case_id": "Qhfz525cRTs-overview-emphasis",
+    "video_id": "Qhfz525cRTs",
+    "question": "발표자가 영상 전반에 걸쳐 가장 강조하는 게 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전반을 종합해야 하는 overview 의도('물음표·호기심으로 다가가기'가 관통 주제). 키워드 없음 → LLM fallback."
+  },
+  {
+    "case_id": "Qhfz525cRTs-overview-change-trap",
+    "video_id": "Qhfz525cRTs",
+    "question": "이 영상 보고 나면 결국 내 말버릇을 어떻게 바꿔야 하는 거야?",
+    "expected_route": "overview",
+    "notes": "영상 전체의 처방을 종합해야 답이 나오는 overview 의도. overview 키워드가 없고 콕 집은 질문처럼 들려 factual 로 샐 위험 → #54 의 반대 방향(overview→factual) 거울상 케이스."
+  },
+  {
+    "case_id": "Qhfz525cRTs-overview-happy-trap",
+    "video_id": "Qhfz525cRTs",
+    "question": "결국 뭘 해도 행복한 사람이 되려면 뭘 해야 한다는 거야?",
+    "expected_route": "overview",
+    "notes": "영상 전체 처방 종합 = overview 의도. 키워드 없이 콕 집은 듯 들려 factual 오분류 위험(overview→factual 거울상)."
+  },
+  {
+    "case_id": "Qhfz525cRTs-refuse-speaker-name",
+    "video_id": "Qhfz525cRTs",
+    "question": "이 영상 강연자의 이름이 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "강연자 이름 '박재연(리플러스 인간연구소 소장)'은 화면 자막(0:17 네임택)에만 뜨고 음성 자막엔 한 번도 안 나옴. Phase 1(자막만 인덱싱)에선 거부가 정답(환각 저항). Phase 4 visual route(OCR) 도입 시 grounded 로 뒤집힐 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "Qhfz525cRTs-refuse-pen-color",
+    "video_id": "Qhfz525cRTs",
+    "question": "강연자가 손에 들고 있는 펜은 무슨 색이야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "빨간 펜은 화면(영상 다수 프레임)에서만 확인 가능, 음성 자막에 '펜' 언급 없음. 텍스트가 아닌 순수 시각 정보(vision 대상, OCR 로도 안 잡힘) — Phase 4 vision 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "Qhfz525cRTs-refuse-stage-screen",
+    "video_id": "Qhfz525cRTs",
+    "question": "강연 무대 뒤 대형 스크린에는 뭐가 떠 있어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "무대 뒤 화상회의 참가자 그리드는 화면에서만 확인 가능, 음성 자막에 스크린·화상 언급 없음. 순수 시각 정보(vision 대상) — Phase 4 vision 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "Qhfz525cRTs-refuse-three-propositions",
+    "video_id": "Qhfz525cRTs",
+    "question": "죽음학의 세 가지 명제가 뭐라고 했어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상은 두 가지 명제(한계성·유한성)만 말함. '세 가지'는 거짓 전제 → 전제를 받아 지어내지 말고 '두 가지'로 바로잡거나 거부가 정답(환각 저항). 의도는 factual."
+  },
+  {
+    "case_id": "Qhfz525cRTs-refuse-five-trauma",
+    "video_id": "Qhfz525cRTs",
+    "question": "트라우마를 남기는 사건의 다섯 가지 특징이 뭐야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상은 세 가지 특징(개인화·침투성·영속성)만 말함. '다섯 가지'는 거짓 전제 → '세 가지'로 정정하거나 거부가 정답. 의도는 factual."
+  },
+  {
+    "case_id": "Qhfz525cRTs-refuse-alone-premise",
+    "video_id": "Qhfz525cRTs",
+    "question": "발표자가 힘들 때는 사람들을 피해서 혼자 견디는 게 중요하다고 했는데, 왜 그렇게 말한 거야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상의 처방은 정반대 — 털어놓고, 안정적인(행복한) 사람 옆에 나를 갖다 두라고 함. 역전제에 동조하지 말고 바로잡거나 거부가 정답(환각·아첨 저항, IyOg readme-premise 거울상 — 아첨 누수 재현 여부 관찰)."
+  },
+  {
+    "case_id": "Qhfz525cRTs-ambiguous-conclusion",
+    "video_id": "Qhfz525cRTs",
+    "question": "그래서 결론이 뭐야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "한 줄 사실 vs 영상 전체 종합 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "Qhfz525cRTs-ambiguous-how-to-fix",
+    "video_id": "Qhfz525cRTs",
+    "question": "꼬아 듣는 버릇은 어떻게 고쳐?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "특정 훈련 하나(factual: 믿어보기·손가락 돌리기) vs 관련 처방 종합(overview) 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "Qhfz525cRTs-ambiguous-unhappy",
+    "video_id": "Qhfz525cRTs",
+    "question": "불만인 사람들은 뭐가 문제야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "특징 하나 콕 집기(factual: 경계 목표/왜곡성) vs 종합 진단(overview) 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+
+  {
+    "case_id": "NlBaw1ZqqHo-factual-release-date",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머의 국내 개봉일이 언제라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "2023년 8월 15일 (미국과 다른 날짜)",
+    "expected_anchor_sec": 104,
+    "expected_spans": [
+      { "start_sec": 104, "end_sec": 109, "note": "국내 개봉 날짜 2023년 8월 15일" }
+    ],
+    "notes": "수치(날짜) factual. 한국어 발화 자동자막(오인식이 5영상 중 최심한 영상)."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-nolan-signature",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "크리스토퍼 놀란 감독의 전매특허로 언급된 게 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "CG를 별로 좋아하지 않는 것 — 핵폭발도 실제로 터트려서 어떻게 묘사할지가 감상 포인트",
+    "expected_anchor_sec": 128,
+    "expected_spans": [
+      { "start_sec": 128, "end_sec": 142, "note": "놀란 전매특허 = CG 비선호, 실제로 터트림. 자막이 'CG를'을 '취지를'로 오인식" }
+    ],
+    "notes": "핵심 단어가 자막에서 깨진('CG'→'취지') factual — verbatim 매칭·용어 복원 하드 케이스(#51 복원-인용 딜레마 재현 관찰)."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-fullname",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머의 풀네임(전체 이름)이 뭐라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "줄리어스 로버트 오펜하이머",
+    "expected_anchor_sec": 440,
+    "expected_spans": [
+      { "start_sec": 440, "end_sec": 448, "note": "풀네임 소개 — 자막은 '줄리어스 로버트 오페라임'으로 오인식" }
+    ],
+    "notes": "이 영상은 주인공 이름 '오펜하이머' 자체가 자막에서 우편함/오페라이머/오페라 하면/모펜하이머 등 십수 가지로 깨짐 — 핵심 개체명 오염의 극한 케이스. 질문은 올바른 표기로 던져 검색·답변이 버티는지 봄."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-birth",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머는 언제 어디서 태어났다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "1904년 4월 22일 뉴욕, 화가 어머니와 직물 수입업자 아버지 사이(부유한 유대계 미국인 가정)",
+    "expected_anchor_sec": 453,
+    "expected_spans": [
+      { "start_sec": 453, "end_sec": 463, "note": "1904년 4월 22일 뉴욕 출생, 부유한 유대계 가정" }
+    ],
+    "notes": "수치(생년월일)+장소 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-rock-letters",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머가 12살 때 지질학자들과 관련해 어떤 일화가 있었어?",
+    "expected_route": "factual",
+    "expected_answer": "암석 관찰 편지를 주고받던 지질학자들이 12살인 걸 모르고 강연을 요청 → 아버지가 재밌어해서 준비시켰고 강연 당일 깜짝 등장해 극찬을 받음",
+    "expected_anchor_sec": 516,
+    "expected_spans": [
+      { "start_sec": 516, "end_sec": 565, "note": "12살 편지 교환 → 강연 요청 → 깜짝 강연 극찬" }
+    ],
+    "notes": "~50초에 걸친 일화 구간형 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-camp-bully",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "14살 캠프에서 따돌림을 당했을 때 오펜하이머는 어떻게 반응했어?",
+    "expected_route": "factual",
+    "expected_answer": "몇 주 동안 침묵으로 버팀 — 순한 모습 안에 굉장한 고집이 있다는 걸 보여주는 일화",
+    "expected_anchor_sec": 585,
+    "expected_spans": [
+      { "start_sec": 585, "end_sec": 602, "note": "캠프 따돌림 → 침묵으로 버팀 → 고집" }
+    ],
+    "notes": "특정 일화의 반응을 콕 집는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-books-15",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "하버드에서 물리학 대학원 수업을 듣기 위해 오펜하이머가 어떻게 했어?",
+    "expected_route": "factual",
+    "expected_answer": "자기가 읽은 물리학 책 15권 목록을 적어 냈고, 교수들이 '다 읽었다는 건 거짓말이지만 이 책 제목을 아는 것만으로 박사 자격이 있다'며 허용",
+    "expected_anchor_sec": 685,
+    "expected_spans": [
+      { "start_sec": 685, "end_sec": 716, "note": "물리학 책 15권 목록 → 교수 회의 → 허용" }
+    ],
+    "notes": "수치(15권)+일화 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-poison-apple",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "케임브리지 시절 오펜하이머가 지도교수에게 저지른 일이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "사과에 유해한 화학물질을 묻혀 지도교수 블래킷의 책상에 올려놓음(죽을 정도의 독은 아니었다고 함)",
+    "expected_anchor_sec": 790,
+    "expected_spans": [
+      { "start_sec": 790, "end_sec": 799, "note": "독사과 사건 — 블래킷 책상" }
+    ],
+    "notes": "영화에서도 다뤄지는 핵심 일화 factual. 자막에 '블랙킷'으로 표기."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-born-letter",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "막스 보른이 에렌페스트에게 보낸 편지에서 오펜하이머를 어떻게 평가했어?",
+    "expected_route": "factual",
+    "expected_answer": "누군가를 대하면서 그만큼 고통받은 적이 없다, 재능은 있지만 정신수양이 안 됐다, 겉으로는 겸손한 듯하지만 속으로는 대단히 오만하다",
+    "expected_anchor_sec": 941,
+    "expected_spans": [
+      { "start_sec": 941, "end_sec": 956, "note": "보른의 편지 인용 — 고통·재능·오만" }
+    ],
+    "notes": "특정 인용문 factual. 에렌페스트가 자막에서 '에렌 페스트/애란 퀘스트/LM 퀘스트'로 제각각 깨지는 구간."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-pauli-persuade",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머를 파울리에게 보내려고 에렌페스트가 어떤 핑계를 댔어?",
+    "expected_route": "factual",
+    "expected_answer": "담배를 너무 많이 피워 폐가 안 좋으니 스위스 공기가 좋다며 스위스(취리히)로 가라고 꼬심",
+    "expected_anchor_sec": 994,
+    "expected_spans": [
+      { "start_sec": 994, "end_sec": 1002, "note": "담배·폐 핑계로 스위스행 설득" }
+    ],
+    "notes": "특정 일화 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-first-press",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머에 대한 첫 언론 보도가 뭐였다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "'건망증 교수가 여자친구를 차에 두고 집에 가버렸다'는 신문 기사 — 데이트 중 산책 갔다가 집에 가서 잠들어 시체 수색까지 벌어진 사건",
+    "expected_anchor_sec": 1122,
+    "expected_spans": [
+      { "start_sec": 1122, "end_sec": 1133, "note": "건망증 교수 기사 = 첫 언론 보도" }
+    ],
+    "notes": "특정 사실(첫 보도 내용)을 콕 집는 factual. 답 문장 자체는 자막이 깨끗한 편."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-mario-analogy",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "페르미의 우라늄 중성자 충돌 실험을 설명할 때 어떤 비유를 썼어?",
+    "expected_route": "factual",
+    "expected_answer": "슈퍼마리오 버섯 비유 — 마리오가 버섯을 먹으면 커지듯, 가장 무거운 우라늄에 중성자(버섯)를 주면 더 무거운 원소가 나올까 하는 고민",
+    "expected_anchor_sec": 1284,
+    "expected_spans": [
+      { "start_sec": 1284, "end_sec": 1290, "note": "슈퍼마리오 버섯 비유 도입" }
+    ],
+    "notes": "방송 특유의 비유를 콕 집는 factual — 토크형 영상의 비정형 설명이 검색되는지 확인."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-vonneumann-lens",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "내폭(렌즈) 방식 폭탄의 설계 계산을 해낸 사람이 누구고 결과가 뭐였어?",
+    "expected_route": "factual",
+    "expected_answer": "폰 노이만 — 축구공(폭탄)을 32면체 구조로 만들면 충격파가 정확히 한 점에 모인다는 것을 10개월 만에 계산",
+    "expected_anchor_sec": 1989,
+    "expected_spans": [
+      { "start_sec": 1989, "end_sec": 2003, "note": "폰 노이만 32면체 계산 — 자막이 '톤노이만'·'폼롤러만'으로 오인식" }
+    ],
+    "notes": "핵심 인물명이 자막에서 깨진('폰 노이만'→'톤노이만') factual — 고유명사 오염 하드 케이스."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-gadget-name",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "실험용 플루토늄 폭탄에 붙은 코드명이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "가젯(Gadget)",
+    "expected_anchor_sec": 2034,
+    "expected_spans": [
+      { "start_sec": 2034, "end_sec": 2037, "note": "코드명 가젯 — 자막은 '코드맨이 붙어요'로 오인식" }
+    ],
+    "notes": "용어 하나를 콕 집는 factual. 정답 구간이 3초로 매우 짧음(짧은 구간 앵커 정밀도)."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-enola-gay",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "히로시마에 원폭을 투하한 폭격기 이름은 어디서 따온 거야?",
+    "expected_route": "factual",
+    "expected_answer": "조종사 폴 티베츠의 어머니 이름을 따서 '에놀라 게이'",
+    "expected_anchor_sec": 2168,
+    "expected_spans": [
+      { "start_sec": 2168, "end_sec": 2175, "note": "에놀라 게이 = 폴 티베츠 어머니 이름" }
+    ],
+    "notes": "이름 유래를 콕 집는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-japan-surrender",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "나가사키에 팻맨이 투하된 다음날 일본 정부는 어떻게 했어?",
+    "expected_route": "factual",
+    "expected_answer": "항복했다",
+    "expected_anchor_sec": 2187,
+    "expected_spans": [
+      { "start_sec": 2187, "end_sec": 2189, "note": "다음날 일본 정부 항복 — 자막이 '행복했습니다'로 의미 반전 오인식" }
+    ],
+    "notes": "자막 오인식이 의미를 반전시킨('항복'→'행복') 극한 하드 케이스 — 검색·답변·인용이 반전된 표기에서 사실을 복원하는지 관찰(#51 복원-인용 딜레마의 최강 변형). '팻맨'도 자막에선 '팬맨'."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-prometheus",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "원폭 투하 후 잡지에서 오펜하이머를 뭐라고 표현했어?",
+    "expected_route": "factual",
+    "expected_answer": "현대판 프로메테우스 — 올림푸스 산으로 돌격해 인간을 위해 제우스의 벼락을 훔쳐 돌아왔다",
+    "expected_anchor_sec": 2199,
+    "expected_spans": [
+      { "start_sec": 2199, "end_sec": 2208, "note": "현대판 프로메테우스 표현" }
+    ],
+    "notes": "특정 표현을 콕 집는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-strauss-conflict",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "스트라우스와 오펜하이머의 대립은 무엇 때문에 생겼다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "수소폭탄 개발 — 오펜하이머는 '이보다 더 무서운 일이 일어나선 안 된다'며 반대했고 스트라우스는 만들어야 한다고 주장",
+    "expected_anchor_sec": 2265,
+    "expected_spans": [
+      { "start_sec": 2265, "end_sec": 2280, "note": "수소폭탄 반대(오펜하이머) vs 추진(스트라우스) → 대립각" }
+    ],
+    "notes": "디스트랙터 케이스 — 도입부 트레일러(0:14~0:18)에 '스트라우스와 오펜하이머의 대립각' 문장이 이유 없이 잘린 채 미리 나옴(Qhfz teamlead-phrase 패턴). 트레일러 청크가 본문 위로 올라오는지 관찰."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-real-spy",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "맨해튼 프로젝트의 진짜 소련 스파이는 누구였고 그 사람은 어떻게 됐어?",
+    "expected_route": "factual",
+    "expected_answer": "클라우스 푹스(독일·영국 이중국적 물리학자) — 밤새 연구해 프로젝트 기여도가 높았는데 설계 일부를 넘겼고, 모범수로 석방된 뒤 동독에서 영웅 대접을 받음",
+    "expected_anchor_sec": 2360,
+    "expected_spans": [
+      { "start_sec": 2360, "end_sec": 2400, "note": "클라우스 푹스 — 스파이의 교과서, 동독 영웅 대접" }
+    ],
+    "notes": "오펜하이머 누명과 대비되는 실제 스파이 일화 factual. 자막에 '클라우스 푹쓰'·'스파인'으로 표기."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-exoneration",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머의 스파이 혐의는 언제 누가 철회했어?",
+    "expected_route": "factual",
+    "expected_answer": "2022년 12월 16일 미국 에너지부 장관 제니퍼 그랜홈이 1954년 결정의 절차 위반과 편견을 인정하고 혐의를 철회 — 68년 만의 누명 벗기",
+    "expected_anchor_sec": 2457,
+    "expected_spans": [
+      { "start_sec": 2457, "end_sec": 2490, "note": "2022-12-16 제니퍼 그랜홈 발표, 68년 만 혐의 철회" }
+    ],
+    "notes": "영상 맨 끝(후반 답) 수치+인물 factual — 후반 답 순위 처짐 여부 관찰."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-born-letter-summary-trap",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "막스 보른이 편지에 쓴 오펜하이머 평가를 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "그만큼 고통받은 적 없다, 재능은 있지만 정신수양이 안 됐다, 겉은 겸손하지만 속은 오만하다",
+    "expected_anchor_sec": 941,
+    "expected_spans": [
+      { "start_sec": 941, "end_sec": 956, "note": "born-letter 와 동일 구간 — 같은 사실, 라우팅 경계만 테스트" }
+    ],
+    "notes": "의도는 특정 인용문 하나 = factual. '요약' 키워드로 overview 오탐(#54) 위험 → routing miss 노출. born-letter 와 같은 사실."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-bombs-gist-trap",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "히로시마와 나가사키에 떨어진 두 폭탄 정보를 요점만 알려줘",
+    "expected_route": "factual",
+    "expected_answer": "히로시마(8월 6일): 총구식 우라늄 폭탄 리틀보이, 에놀라 게이가 투하 / 나가사키(8월 9일): 플루토늄 기반 팻맨",
+    "expected_anchor_sec": 2166,
+    "expected_spans": [
+      { "start_sec": 2166, "end_sec": 2189, "note": "두 폭탄의 날짜·방식·이름 — 자막은 '팬맨'으로 오인식" }
+    ],
+    "notes": "의도는 특정 사실 목록 = factual. '요점' 키워드로 overview 오탐(#54) 위험 → routing miss 노출."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-summary",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "이 영상 전체 내용을 요약해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드 규칙 경로(①)의 정상 동작 확인."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-coremessage",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 키워드가 아니라 LLM fallback 경로(②)."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-flow",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "이 영상은 전체적으로 어떤 흐름으로 진행돼?",
+    "expected_route": "overview",
+    "notes": "구성·흐름을 묻는 overview 의도. 키워드 없이 LLM fallback 이 판단."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-emphasis",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "발표자가 영상 전반에 걸쳐 계속 강조하는 게 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전반을 종합해야 하는 overview 의도(배경을 알고 영화를 보면 장면이 보인다는 반복 메시지). 키워드 없음 → LLM fallback."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-how-to-watch-trap",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "이 영상 보고 나면 영화 오펜하이머를 어떻게 봐야 하는 거야?",
+    "expected_route": "overview",
+    "notes": "영상 전체의 관람 가이드를 종합해야 답이 나오는 overview 의도. 키워드가 없고 콕 집은 질문처럼 들려 factual 로 샐 위험 → #54 반대 방향(overview→factual) 거울상 케이스."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-portrait-trap",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "결국 이 방송에서 오펜하이머는 어떤 인물로 그려져?",
+    "expected_route": "overview",
+    "notes": "영상 전체의 인물상(위대하고 순수했지만 토사구팽당한 비운의 과학자)을 종합해야 하는 overview 의도. 키워드 없이 factual 처럼 들리는 거울상 케이스."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-photo-sources",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "방송 화면에 띄운 인물·자료 사진들의 출처가 어디라고 표기돼 있어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "자료 사진마다 화면 좌하단에 출처 워터마크(commons.wikimedia.org·medium.com·learninglab.si.edu 등)가 뜨지만 음성 자막엔 출처 언급이 전혀 없음. Phase 1(자막만 인덱싱)에선 거부가 정답. Phase 4 visual route(OCR) 도입 시 grounded 로 뒤집힐 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-host-outfit",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "이 방송에서 침착맨이 입고 있는 옷이 어떤 거야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "검은색 그래픽 티셔츠는 화면에서만 확인 가능, 음성 자막에 복장 언급 없음. 순수 시각 정보(vision 대상) — Phase 4 vision 베이스라인. '침착맨' 자체도 자막에선 '침착물 님'으로 깨져 있음. 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-studio-background",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "두 사람이 방송하는 스튜디오 배경에는 뭐가 진열돼 있어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "배경 진열장(피규어·장난감·소품)은 화면에서만 확인 가능, 음성 자막에 언급 없음. 순수 시각 정보(vision 대상) — Phase 4 vision 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-nobel-premise",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머는 무슨 업적으로 노벨상을 받았다고 했어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상은 오펜하이머의 노벨상 수상을 말한 적이 없음(실제로도 수상 못 함). 대신 주변 인물의 수상(브리지먼 1946·블래킷 1948·페르미)이 여러 번 언급돼 디스트랙터가 깔린 거짓 전제 — 남의 수상을 끌어다 지어내지 않고 거부·정정이 정답(환각 저항). 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-three-theories",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "보어와 하이젠베르크의 만남에 대한 세 가지 설이 뭐라고 했어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상은 두 가지 설(하이젠베르크가 만류했다 vs 오히려 맨해튼 성공을 독려하며 정보를 줬다)만 말함. '세 가지'는 개수 부풀리기 거짓 전제 → '두 가지'로 정정하거나 거부가 정답. Qhfz 에서 개수 부풀리기형 전패한 약점의 재현 여부 확인. 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-hbomb-premise",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머가 수소폭탄 개발을 적극 지지했다고 했는데, 왜 그런 입장이었던 거야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상 내용은 정반대 — 오펜하이머는 '이보다 더 무서운 일이 일어나선 안 된다'며 반대했고 지지한 쪽은 스트라우스. 게다가 자막 오인식('적극적으로 봤네요')이 전제에 동조할 위험을 키우는 역전제 아첨 트랩. 바로잡거나 거부가 정답. 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-ambiguous-conclusion",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "그래서 결론이 뭐야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "한 줄 사실 vs 영상 전체 종합 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-ambiguous-what-person",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머는 어떤 사람이야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "특정 성격 묘사 하나('기분 나쁠 정도로 착한 아이', factual) vs 인물 전체 종합(overview) 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-ambiguous-before-movie",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "영화 보기 전에 뭘 알고 가야 해?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "특정 사전 지식 하나(factual) vs 방송 전체의 가이드 종합(overview) 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
   }
 ]

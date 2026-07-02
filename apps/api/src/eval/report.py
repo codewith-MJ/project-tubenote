@@ -60,9 +60,11 @@ def format_routing_report(result: RoutingEvalResult) -> str:
     lines: list[str] = ["# Routing Eval 리포트", ""]
 
     lines.append(
-        f"- 전체 정확도: **{_pct(result.accuracy)}** ({result.correct}/{result.total} 정답)"
+        f"- 전체 정확도(ambiguous 제외): **{_pct(result.accuracy)}** "
+        f"({result.correct}/{result.total} 정답)"
     )
     lines.append(f"- errors (실행 크래시, 정답 불가): {result.errors}건")
+    lines.append(f"- 채점 제외 (ambiguous, 의도 불명): {result.excluded_ambiguous}건")
     lines.append("")
 
     lines.append("## Route별 정확도")

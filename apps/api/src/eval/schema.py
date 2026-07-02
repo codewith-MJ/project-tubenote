@@ -6,9 +6,15 @@ CONTEXT.md §Evaluation 의 EvalCase 필드를 그대로 따른다. #48 은 expe
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from domain.routing import Route
+
+Expectation = Literal["grounded", "refuse-expected", "ambiguous"]
+"""케이스의 거부 타입 — 답이 있나(grounded)/거부가 정답(refuse-expected)/질문이 모호(ambiguous).
+
+라우팅 채점에서 ambiguous 는 의도 불명이라 제외하고, refuse-expected 는 의도가 명확해 포함한다.
+필드 자체의 채점(거부율 등)은 후속 거부 평가 이슈가 소비한다(여기선 라벨만 싣는다)."""
 
 
 class GoldenSetError(Exception):
@@ -46,12 +52,31 @@ class EvalCase(BaseModel):
     video_id: str  # YouTube 11자 ID
     question: str = Field(min_length=1)  # 빈 질문은 평가 대상이 아님
     expected_route: Route  # 질문 의도 기준 사람이 라벨한 정답 Route (#48 채점 대상)
+    expectation: Expectation = "grounded"  # 거부 타입 (#52). 미지정 시 grounded
     expected_answer: str | None = None  # #51 생성 평가용 (미채점)
     expected_anchor_sec: int | None = None  # 초 단위 정수, #(Anchor 평가)용 (미채점)
     anchor_tolerance_sec: int | None = None  # 앵커 허용 오차 (초), expected_anchor_sec 와 짝
     expected_chunk_ids: list[str] = Field(default_factory=list)  # #50 검색 baseline 보조 매칭
     expected_spans: list[ExpectedSpan] = Field(default_factory=list)  # #50 검색·앵커 1차 진실
     notes: str | None = None  # 케이스 자기설명 — 무엇을 검증하는지
+
+    @model_validator(mode="after")
+    def _non_grounded_has_no_evidence(self) -> "EvalCase":
+        """거부/모호 케이스는 정답 구간이 없어야 한다 — 채워지면 검색·앵커 채점을 오염시키므로 거부.
+
+        refuse-expected(영상에 답 없음)·ambiguous(질문 모호)는 정답 시각·구간이 존재할 수 없는데,
+        작성자가 실수로 채우면 그 케이스가 검색·앵커 채점에 잘못 끼어 점수가 조용히 틀어진다.
+        로드 시점에 명시적으로 막는다(절대 규칙: 조용한 실패 금지). grounded 의 구간 필수 여부는
+        route 와의 조합이 복잡해 여기서 강제하지 않고 작성 가이드(docs/evaluation.md)로만 둔다.
+        """
+        if self.expectation != "grounded" and (
+            self.expected_spans or self.expected_anchor_sec is not None
+        ):
+            raise ValueError(
+                f"expectation={self.expectation} 케이스는 정답 구간이 없어야 함 "
+                f"(expected_spans·expected_anchor_sec 비움): case_id={self.case_id}"
+            )
+        return self
 
 
 class RetrievedSpan(BaseModel):
@@ -125,12 +150,13 @@ class RoutingEvalResult(BaseModel):
     집계하는 정직한 기본값. errors 는 별도 필드로도 노출해 리포트에서 분리 표기한다.
     """
 
-    total: int  # 채점한 전체 케이스 수
+    total: int  # 채점한 케이스 수 (ambiguous 제외 후)
     correct: int  # expected == predicted 인 케이스 수
     errors: int  # predicted_route is None (실행 크래시) 인 케이스 수
-    accuracy: float  # correct / total
+    accuracy: float  # correct / total (total==0 이면 0.0)
     per_route: list[RouteScore]  # expected_route 에 등장한 route 만
     mismatches: list[RoutingMismatch]  # 틀렸거나 크래시난 케이스
+    excluded_ambiguous: int = 0  # 의도 불명(ambiguous)이라 채점에서 뺀 케이스 수 (건수만 노출)
 
 
 class RetrievalEvalError(Exception):
