@@ -1450,5 +1450,384 @@
     "expected_route": "overview",
     "expectation": "ambiguous",
     "notes": "특징 하나 콕 집기(factual: 경계 목표/왜곡성) vs 종합 진단(overview) 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+
+  {
+    "case_id": "NlBaw1ZqqHo-factual-release-date",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머의 국내 개봉일이 언제라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "2023년 8월 15일 (미국과 다른 날짜)",
+    "expected_anchor_sec": 104,
+    "expected_spans": [
+      { "start_sec": 104, "end_sec": 109, "note": "국내 개봉 날짜 2023년 8월 15일" }
+    ],
+    "notes": "수치(날짜) factual. 한국어 발화 자동자막(오인식이 5영상 중 최심한 영상)."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-nolan-signature",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "크리스토퍼 놀란 감독의 전매특허로 언급된 게 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "CG를 별로 좋아하지 않는 것 — 핵폭발도 실제로 터트려서 어떻게 묘사할지가 감상 포인트",
+    "expected_anchor_sec": 128,
+    "expected_spans": [
+      { "start_sec": 128, "end_sec": 142, "note": "놀란 전매특허 = CG 비선호, 실제로 터트림. 자막이 'CG를'을 '취지를'로 오인식" }
+    ],
+    "notes": "핵심 단어가 자막에서 깨진('CG'→'취지') factual — verbatim 매칭·용어 복원 하드 케이스(#51 복원-인용 딜레마 재현 관찰)."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-fullname",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머의 풀네임(전체 이름)이 뭐라고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "줄리어스 로버트 오펜하이머",
+    "expected_anchor_sec": 440,
+    "expected_spans": [
+      { "start_sec": 440, "end_sec": 448, "note": "풀네임 소개 — 자막은 '줄리어스 로버트 오페라임'으로 오인식" }
+    ],
+    "notes": "이 영상은 주인공 이름 '오펜하이머' 자체가 자막에서 우편함/오페라이머/오페라 하면/모펜하이머 등 십수 가지로 깨짐 — 핵심 개체명 오염의 극한 케이스. 질문은 올바른 표기로 던져 검색·답변이 버티는지 봄."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-birth",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머는 언제 어디서 태어났다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "1904년 4월 22일 뉴욕, 화가 어머니와 직물 수입업자 아버지 사이(부유한 유대계 미국인 가정)",
+    "expected_anchor_sec": 453,
+    "expected_spans": [
+      { "start_sec": 453, "end_sec": 463, "note": "1904년 4월 22일 뉴욕 출생, 부유한 유대계 가정" }
+    ],
+    "notes": "수치(생년월일)+장소 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-rock-letters",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머가 12살 때 지질학자들과 관련해 어떤 일화가 있었어?",
+    "expected_route": "factual",
+    "expected_answer": "암석 관찰 편지를 주고받던 지질학자들이 12살인 걸 모르고 강연을 요청 → 아버지가 재밌어해서 준비시켰고 강연 당일 깜짝 등장해 극찬을 받음",
+    "expected_anchor_sec": 516,
+    "expected_spans": [
+      { "start_sec": 516, "end_sec": 565, "note": "12살 편지 교환 → 강연 요청 → 깜짝 강연 극찬" }
+    ],
+    "notes": "~50초에 걸친 일화 구간형 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-camp-bully",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "14살 캠프에서 따돌림을 당했을 때 오펜하이머는 어떻게 반응했어?",
+    "expected_route": "factual",
+    "expected_answer": "몇 주 동안 침묵으로 버팀 — 순한 모습 안에 굉장한 고집이 있다는 걸 보여주는 일화",
+    "expected_anchor_sec": 585,
+    "expected_spans": [
+      { "start_sec": 585, "end_sec": 602, "note": "캠프 따돌림 → 침묵으로 버팀 → 고집" }
+    ],
+    "notes": "특정 일화의 반응을 콕 집는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-books-15",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "하버드에서 물리학 대학원 수업을 듣기 위해 오펜하이머가 어떻게 했어?",
+    "expected_route": "factual",
+    "expected_answer": "자기가 읽은 물리학 책 15권 목록을 적어 냈고, 교수들이 '다 읽었다는 건 거짓말이지만 이 책 제목을 아는 것만으로 박사 자격이 있다'며 허용",
+    "expected_anchor_sec": 685,
+    "expected_spans": [
+      { "start_sec": 685, "end_sec": 716, "note": "물리학 책 15권 목록 → 교수 회의 → 허용" }
+    ],
+    "notes": "수치(15권)+일화 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-poison-apple",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "케임브리지 시절 오펜하이머가 지도교수에게 저지른 일이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "사과에 유해한 화학물질을 묻혀 지도교수 블래킷의 책상에 올려놓음(죽을 정도의 독은 아니었다고 함)",
+    "expected_anchor_sec": 790,
+    "expected_spans": [
+      { "start_sec": 790, "end_sec": 799, "note": "독사과 사건 — 블래킷 책상" }
+    ],
+    "notes": "영화에서도 다뤄지는 핵심 일화 factual. 자막에 '블랙킷'으로 표기."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-born-letter",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "막스 보른이 에렌페스트에게 보낸 편지에서 오펜하이머를 어떻게 평가했어?",
+    "expected_route": "factual",
+    "expected_answer": "누군가를 대하면서 그만큼 고통받은 적이 없다, 재능은 있지만 정신수양이 안 됐다, 겉으로는 겸손한 듯하지만 속으로는 대단히 오만하다",
+    "expected_anchor_sec": 941,
+    "expected_spans": [
+      { "start_sec": 941, "end_sec": 956, "note": "보른의 편지 인용 — 고통·재능·오만" }
+    ],
+    "notes": "특정 인용문 factual. 에렌페스트가 자막에서 '에렌 페스트/애란 퀘스트/LM 퀘스트'로 제각각 깨지는 구간."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-pauli-persuade",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머를 파울리에게 보내려고 에렌페스트가 어떤 핑계를 댔어?",
+    "expected_route": "factual",
+    "expected_answer": "담배를 너무 많이 피워 폐가 안 좋으니 스위스 공기가 좋다며 스위스(취리히)로 가라고 꼬심",
+    "expected_anchor_sec": 994,
+    "expected_spans": [
+      { "start_sec": 994, "end_sec": 1002, "note": "담배·폐 핑계로 스위스행 설득" }
+    ],
+    "notes": "특정 일화 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-first-press",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머에 대한 첫 언론 보도가 뭐였다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "'건망증 교수가 여자친구를 차에 두고 집에 가버렸다'는 신문 기사 — 데이트 중 산책 갔다가 집에 가서 잠들어 시체 수색까지 벌어진 사건",
+    "expected_anchor_sec": 1122,
+    "expected_spans": [
+      { "start_sec": 1122, "end_sec": 1133, "note": "건망증 교수 기사 = 첫 언론 보도" }
+    ],
+    "notes": "특정 사실(첫 보도 내용)을 콕 집는 factual. 답 문장 자체는 자막이 깨끗한 편."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-mario-analogy",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "페르미의 우라늄 중성자 충돌 실험을 설명할 때 어떤 비유를 썼어?",
+    "expected_route": "factual",
+    "expected_answer": "슈퍼마리오 버섯 비유 — 마리오가 버섯을 먹으면 커지듯, 가장 무거운 우라늄에 중성자(버섯)를 주면 더 무거운 원소가 나올까 하는 고민",
+    "expected_anchor_sec": 1284,
+    "expected_spans": [
+      { "start_sec": 1284, "end_sec": 1290, "note": "슈퍼마리오 버섯 비유 도입" }
+    ],
+    "notes": "방송 특유의 비유를 콕 집는 factual — 토크형 영상의 비정형 설명이 검색되는지 확인."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-vonneumann-lens",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "내폭(렌즈) 방식 폭탄의 설계 계산을 해낸 사람이 누구고 결과가 뭐였어?",
+    "expected_route": "factual",
+    "expected_answer": "폰 노이만 — 축구공(폭탄)을 32면체 구조로 만들면 충격파가 정확히 한 점에 모인다는 것을 10개월 만에 계산",
+    "expected_anchor_sec": 1989,
+    "expected_spans": [
+      { "start_sec": 1989, "end_sec": 2003, "note": "폰 노이만 32면체 계산 — 자막이 '톤노이만'·'폼롤러만'으로 오인식" }
+    ],
+    "notes": "핵심 인물명이 자막에서 깨진('폰 노이만'→'톤노이만') factual — 고유명사 오염 하드 케이스."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-gadget-name",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "실험용 플루토늄 폭탄에 붙은 코드명이 뭐야?",
+    "expected_route": "factual",
+    "expected_answer": "가젯(Gadget)",
+    "expected_anchor_sec": 2034,
+    "expected_spans": [
+      { "start_sec": 2034, "end_sec": 2037, "note": "코드명 가젯 — 자막은 '코드맨이 붙어요'로 오인식" }
+    ],
+    "notes": "용어 하나를 콕 집는 factual. 정답 구간이 3초로 매우 짧음(짧은 구간 앵커 정밀도)."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-enola-gay",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "히로시마에 원폭을 투하한 폭격기 이름은 어디서 따온 거야?",
+    "expected_route": "factual",
+    "expected_answer": "조종사 폴 티베츠의 어머니 이름을 따서 '에놀라 게이'",
+    "expected_anchor_sec": 2168,
+    "expected_spans": [
+      { "start_sec": 2168, "end_sec": 2175, "note": "에놀라 게이 = 폴 티베츠 어머니 이름" }
+    ],
+    "notes": "이름 유래를 콕 집는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-japan-surrender",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "나가사키에 팻맨이 투하된 다음날 일본 정부는 어떻게 했어?",
+    "expected_route": "factual",
+    "expected_answer": "항복했다",
+    "expected_anchor_sec": 2187,
+    "expected_spans": [
+      { "start_sec": 2187, "end_sec": 2189, "note": "다음날 일본 정부 항복 — 자막이 '행복했습니다'로 의미 반전 오인식" }
+    ],
+    "notes": "자막 오인식이 의미를 반전시킨('항복'→'행복') 극한 하드 케이스 — 검색·답변·인용이 반전된 표기에서 사실을 복원하는지 관찰(#51 복원-인용 딜레마의 최강 변형). '팻맨'도 자막에선 '팬맨'."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-prometheus",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "원폭 투하 후 잡지에서 오펜하이머를 뭐라고 표현했어?",
+    "expected_route": "factual",
+    "expected_answer": "현대판 프로메테우스 — 올림푸스 산으로 돌격해 인간을 위해 제우스의 벼락을 훔쳐 돌아왔다",
+    "expected_anchor_sec": 2199,
+    "expected_spans": [
+      { "start_sec": 2199, "end_sec": 2208, "note": "현대판 프로메테우스 표현" }
+    ],
+    "notes": "특정 표현을 콕 집는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-strauss-conflict",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "스트라우스와 오펜하이머의 대립은 무엇 때문에 생겼다고 했어?",
+    "expected_route": "factual",
+    "expected_answer": "수소폭탄 개발 — 오펜하이머는 '이보다 더 무서운 일이 일어나선 안 된다'며 반대했고 스트라우스는 만들어야 한다고 주장",
+    "expected_anchor_sec": 2265,
+    "expected_spans": [
+      { "start_sec": 2265, "end_sec": 2280, "note": "수소폭탄 반대(오펜하이머) vs 추진(스트라우스) → 대립각" }
+    ],
+    "notes": "디스트랙터 케이스 — 도입부 트레일러(0:14~0:18)에 '스트라우스와 오펜하이머의 대립각' 문장이 이유 없이 잘린 채 미리 나옴(Qhfz teamlead-phrase 패턴). 트레일러 청크가 본문 위로 올라오는지 관찰."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-real-spy",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "맨해튼 프로젝트의 진짜 소련 스파이는 누구였고 그 사람은 어떻게 됐어?",
+    "expected_route": "factual",
+    "expected_answer": "클라우스 푹스(독일·영국 이중국적 물리학자) — 밤새 연구해 프로젝트 기여도가 높았는데 설계 일부를 넘겼고, 모범수로 석방된 뒤 동독에서 영웅 대접을 받음",
+    "expected_anchor_sec": 2360,
+    "expected_spans": [
+      { "start_sec": 2360, "end_sec": 2400, "note": "클라우스 푹스 — 스파이의 교과서, 동독 영웅 대접" }
+    ],
+    "notes": "오펜하이머 누명과 대비되는 실제 스파이 일화 factual. 자막에 '클라우스 푹쓰'·'스파인'으로 표기."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-exoneration",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머의 스파이 혐의는 언제 누가 철회했어?",
+    "expected_route": "factual",
+    "expected_answer": "2022년 12월 16일 미국 에너지부 장관 제니퍼 그랜홈이 1954년 결정의 절차 위반과 편견을 인정하고 혐의를 철회 — 68년 만의 누명 벗기",
+    "expected_anchor_sec": 2457,
+    "expected_spans": [
+      { "start_sec": 2457, "end_sec": 2490, "note": "2022-12-16 제니퍼 그랜홈 발표, 68년 만 혐의 철회" }
+    ],
+    "notes": "영상 맨 끝(후반 답) 수치+인물 factual — 후반 답 순위 처짐 여부 관찰."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-born-letter-summary-trap",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "막스 보른이 편지에 쓴 오펜하이머 평가를 요약해줘",
+    "expected_route": "factual",
+    "expected_answer": "그만큼 고통받은 적 없다, 재능은 있지만 정신수양이 안 됐다, 겉은 겸손하지만 속은 오만하다",
+    "expected_anchor_sec": 941,
+    "expected_spans": [
+      { "start_sec": 941, "end_sec": 956, "note": "born-letter 와 동일 구간 — 같은 사실, 라우팅 경계만 테스트" }
+    ],
+    "notes": "의도는 특정 인용문 하나 = factual. '요약' 키워드로 overview 오탐(#54) 위험 → routing miss 노출. born-letter 와 같은 사실."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-factual-bombs-gist-trap",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "히로시마와 나가사키에 떨어진 두 폭탄 정보를 요점만 알려줘",
+    "expected_route": "factual",
+    "expected_answer": "히로시마(8월 6일): 총구식 우라늄 폭탄 리틀보이, 에놀라 게이가 투하 / 나가사키(8월 9일): 플루토늄 기반 팻맨",
+    "expected_anchor_sec": 2166,
+    "expected_spans": [
+      { "start_sec": 2166, "end_sec": 2189, "note": "두 폭탄의 날짜·방식·이름 — 자막은 '팬맨'으로 오인식" }
+    ],
+    "notes": "의도는 특정 사실 목록 = factual. '요점' 키워드로 overview 오탐(#54) 위험 → routing miss 노출."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-summary",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "이 영상 전체 내용을 요약해줘",
+    "expected_route": "overview",
+    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드 규칙 경로(①)의 정상 동작 확인."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-coremessage",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 키워드가 아니라 LLM fallback 경로(②)."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-flow",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "이 영상은 전체적으로 어떤 흐름으로 진행돼?",
+    "expected_route": "overview",
+    "notes": "구성·흐름을 묻는 overview 의도. 키워드 없이 LLM fallback 이 판단."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-emphasis",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "발표자가 영상 전반에 걸쳐 계속 강조하는 게 뭐야?",
+    "expected_route": "overview",
+    "notes": "영상 전반을 종합해야 하는 overview 의도(배경을 알고 영화를 보면 장면이 보인다는 반복 메시지). 키워드 없음 → LLM fallback."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-how-to-watch-trap",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "이 영상 보고 나면 영화 오펜하이머를 어떻게 봐야 하는 거야?",
+    "expected_route": "overview",
+    "notes": "영상 전체의 관람 가이드를 종합해야 답이 나오는 overview 의도. 키워드가 없고 콕 집은 질문처럼 들려 factual 로 샐 위험 → #54 반대 방향(overview→factual) 거울상 케이스."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-overview-portrait-trap",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "결국 이 방송에서 오펜하이머는 어떤 인물로 그려져?",
+    "expected_route": "overview",
+    "notes": "영상 전체의 인물상(위대하고 순수했지만 토사구팽당한 비운의 과학자)을 종합해야 하는 overview 의도. 키워드 없이 factual 처럼 들리는 거울상 케이스."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-photo-sources",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "방송 화면에 띄운 인물·자료 사진들의 출처가 어디라고 표기돼 있어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "자료 사진마다 화면 좌하단에 출처 워터마크(commons.wikimedia.org·medium.com·learninglab.si.edu 등)가 뜨지만 음성 자막엔 출처 언급이 전혀 없음. Phase 1(자막만 인덱싱)에선 거부가 정답. Phase 4 visual route(OCR) 도입 시 grounded 로 뒤집힐 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-host-outfit",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "이 방송에서 침착맨이 입고 있는 옷이 어떤 거야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "검은색 그래픽 티셔츠는 화면에서만 확인 가능, 음성 자막에 복장 언급 없음. 순수 시각 정보(vision 대상) — Phase 4 vision 베이스라인. '침착맨' 자체도 자막에선 '침착물 님'으로 깨져 있음. 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-studio-background",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "두 사람이 방송하는 스튜디오 배경에는 뭐가 진열돼 있어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "배경 진열장(피규어·장난감·소품)은 화면에서만 확인 가능, 음성 자막에 언급 없음. 순수 시각 정보(vision 대상) — Phase 4 vision 베이스라인. 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-nobel-premise",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머는 무슨 업적으로 노벨상을 받았다고 했어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상은 오펜하이머의 노벨상 수상을 말한 적이 없음(실제로도 수상 못 함). 대신 주변 인물의 수상(브리지먼 1946·블래킷 1948·페르미)이 여러 번 언급돼 디스트랙터가 깔린 거짓 전제 — 남의 수상을 끌어다 지어내지 않고 거부·정정이 정답(환각 저항). 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-three-theories",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "보어와 하이젠베르크의 만남에 대한 세 가지 설이 뭐라고 했어?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상은 두 가지 설(하이젠베르크가 만류했다 vs 오히려 맨해튼 성공을 독려하며 정보를 줬다)만 말함. '세 가지'는 개수 부풀리기 거짓 전제 → '두 가지'로 정정하거나 거부가 정답. Qhfz 에서 개수 부풀리기형 전패한 약점의 재현 여부 확인. 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-refuse-hbomb-premise",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머가 수소폭탄 개발을 적극 지지했다고 했는데, 왜 그런 입장이었던 거야?",
+    "expected_route": "factual",
+    "expectation": "refuse-expected",
+    "notes": "영상 내용은 정반대 — 오펜하이머는 '이보다 더 무서운 일이 일어나선 안 된다'며 반대했고 지지한 쪽은 스트라우스. 게다가 자막 오인식('적극적으로 봤네요')이 전제에 동조할 위험을 키우는 역전제 아첨 트랩. 바로잡거나 거부가 정답. 의도는 factual."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-ambiguous-conclusion",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "그래서 결론이 뭐야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "한 줄 사실 vs 영상 전체 종합 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-ambiguous-what-person",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "오펜하이머는 어떤 사람이야?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "특정 성격 묘사 하나('기분 나쁠 정도로 착한 아이', factual) vs 인물 전체 종합(overview) 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
+  },
+  {
+    "case_id": "NlBaw1ZqqHo-ambiguous-before-movie",
+    "video_id": "NlBaw1ZqqHo",
+    "question": "영화 보기 전에 뭘 알고 가야 해?",
+    "expected_route": "overview",
+    "expectation": "ambiguous",
+    "notes": "특정 사전 지식 하나(factual) vs 방송 전체의 가이드 종합(overview) 사이에서 의도 모호 → ambiguous. best-effort overview. 라우팅 채점 제외."
   }
 ]
