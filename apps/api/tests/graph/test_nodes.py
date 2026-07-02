@@ -70,7 +70,9 @@ class _FakeLLM:
         self._citations = citations
         self.seen_messages: list[Message] | None = None
 
-    def complete(self, messages: list[Message], schema: Any = None) -> Any:  # pragma: no cover
+    def complete(  # pragma: no cover
+        self, messages: list[Message], schema: Any = None, *, temperature: float | None = None
+    ) -> Any:
         raise AssertionError("answer_node 는 stream_structured 만 사용해야 함")
 
     def stream_structured(
@@ -98,7 +100,13 @@ class _FakeRouterLLM:
         self._route = route
         self.complete_called = False
 
-    def complete(self, messages: list[Message], schema: type[BaseModel]) -> BaseModel:
+    def complete(
+        self,
+        messages: list[Message],
+        schema: type[BaseModel],
+        *,
+        temperature: float | None = None,
+    ) -> BaseModel:
         self.complete_called = True
         return schema(route=self._route)
 

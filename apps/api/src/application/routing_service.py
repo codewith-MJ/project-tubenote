@@ -23,6 +23,9 @@ from ports.llm_client import LLMClient, Message
 
 logger = logging.getLogger(__name__)
 
+# 라우터 판정은 결정적이어야 한다(같은 질의 → 같은 Route). 0 = 최빈 토큰만 선택.
+_ROUTER_TEMPERATURE = 0.0
+
 
 class _LlmRoute(BaseModel):
     route: Literal["factual", "overview"]
@@ -59,7 +62,7 @@ def classify_route(query: str, llm: LLMClient) -> Route:
         logger.info("route=%s path=keyword", by_keyword)
         return by_keyword
 
-    result = llm.complete(_build_messages(query), _LlmRoute)
+    result = llm.complete(_build_messages(query), _LlmRoute, temperature=_ROUTER_TEMPERATURE)
     logger.info("route=%s path=llm", result.route)
     return result.route
 

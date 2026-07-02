@@ -22,9 +22,13 @@ class FakeLLMClient:
         self._route = route
         self._error = error
         self.calls: list[list[Message]] = []
+        self.temperatures: list[float | None] = []
 
-    def complete(self, messages: list[Message], schema: Any = None) -> Any:
+    def complete(
+        self, messages: list[Message], schema: Any = None, *, temperature: float | None = None
+    ) -> Any:
         self.calls.append(messages)
+        self.temperatures.append(temperature)
         if self._error is not None:
             raise self._error
         return schema(route=self._route)
@@ -52,6 +56,13 @@ def test_llm_fallback_can_return_overview() -> None:
     llm = FakeLLMClient(route="overview")
     assert classify_route("이 영상 핵심 3가지 알려줘", llm) == "overview"
     assert len(llm.calls) == 1
+
+
+def test_router_llm_call_uses_temperature_zero() -> None:
+    """라우터 LLM 호출은 temperature=0 으로 결정성을 확보한다(키워드 제거 대비)."""
+    llm = FakeLLMClient(route="factual")
+    classify_route("저자가 추천한 책은?", llm)  # 신호어 없음 → LLM 경유
+    assert llm.temperatures == [0.0]
 
 
 @pytest.mark.parametrize("query", ["", "   ", "\n\t"])

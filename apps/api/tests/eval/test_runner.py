@@ -28,7 +28,9 @@ class _FakeLLM:
         self._route = route
         self._raise = raise_on_complete
 
-    def complete(self, messages: list[Message], schema: Any = None) -> Any:
+    def complete(
+        self, messages: list[Message], schema: Any = None, *, temperature: float | None = None
+    ) -> Any:
         if self._raise:
             raise RuntimeError("LLM down")
         return schema(route=self._route)

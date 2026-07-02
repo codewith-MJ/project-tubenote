@@ -73,7 +73,13 @@ class _FakeChapterLLM:
     schema 로 부르므로 출력 필드로 분기한다 — summary 필드가 있으면 요약(목차 1개당 1회),
     아니면 목차 초안(목차 1개)을 돌려준다."""
 
-    def complete(self, messages: list[Message], schema: type | None = None):  # type: ignore[no-untyped-def]
+    def complete(
+        self,
+        messages: list[Message],
+        schema: type | None = None,
+        *,
+        temperature: float | None = None,
+    ):  # type: ignore[no-untyped-def]
         if "summary" in schema.model_fields:  # type: ignore[union-attr]
             return schema(summary=_SUMMARY_TEXT)  # type: ignore[misc]
         return schema(chapters=[{"title": "인트로", "start_sec": 0}])  # type: ignore[misc]
@@ -118,7 +124,13 @@ class _FakeStreamingLLM:
     overview 는 `[청크 id] [mm:ss-mm:ss] 요약` 줄에서 quote 를 뽑는다. answer 는 몇 조각으로
     emit 해 스트리밍 계약(델타 합 == 전체)을 만족시킨다."""
 
-    def complete(self, messages: list[Message], schema: type | None = None):  # type: ignore[no-untyped-def]
+    def complete(
+        self,
+        messages: list[Message],
+        schema: type | None = None,
+        *,
+        temperature: float | None = None,
+    ):  # type: ignore[no-untyped-def]
         # router 의 LLM fallback 용(신호어 없는 factual 질의). answer 는 stream_structured 만 사용.
         return schema(route="factual")
 

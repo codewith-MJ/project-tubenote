@@ -55,7 +55,9 @@ class _FakeLLM:
         self._answer = answer
         self._citations = citations
 
-    def complete(self, messages: list[Message], schema: Any = None) -> Any:
+    def complete(
+        self, messages: list[Message], schema: Any = None, *, temperature: float | None = None
+    ) -> Any:
         # router 의 LLM fallback 용(신호어 없는 factual 질의). answer 는 stream_structured 만 사용.
         return schema(route="factual")
 

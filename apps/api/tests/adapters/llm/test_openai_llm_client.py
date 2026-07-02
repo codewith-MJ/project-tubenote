@@ -113,6 +113,39 @@ def test_structured_completion_returns_parsed_and_passes_schema() -> None:
     assert parse.kwargs["model"] == "gpt-4o-mini"
 
 
+def test_text_completion_passes_temperature_when_given() -> None:
+    create = _Recorder(_completion(content="x"))
+    client = _client(create=create)
+
+    client.complete([Message("user", "U")], temperature=0.0)
+
+    assert create.kwargs is not None
+    assert create.kwargs["temperature"] == 0.0
+
+
+def test_structured_completion_passes_temperature_when_given() -> None:
+    parse = _Recorder(_completion(parsed=_Chapters(titles=[])))
+    client = _client(parse=parse)
+
+    client.complete([Message("user", "U")], _Chapters, temperature=0.0)
+
+    assert parse.kwargs is not None
+    assert parse.kwargs["temperature"] == 0.0
+
+
+def test_temperature_omitted_when_not_given() -> None:
+    """미전달 시 kwargs 에 temperature 부재 — OpenAI 기본값 유지(기존 동작 보존)."""
+    create = _Recorder(_completion(content="x"))
+    parse = _Recorder(_completion(parsed=_Chapters(titles=[])))
+    client = _client(create=create, parse=parse)
+
+    client.complete([Message("user", "U")])
+    client.complete([Message("user", "U")], _Chapters)
+
+    assert create.kwargs is not None and "temperature" not in create.kwargs
+    assert parse.kwargs is not None and "temperature" not in parse.kwargs
+
+
 def test_empty_text_response_raises() -> None:
     client = _client(create=_Recorder(_completion(content=None)))
 
