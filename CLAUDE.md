@@ -71,7 +71,7 @@ api → application → domain ← ports ← adapters
 | DB 스키마 (Postgres + Qdrant payload) | `docs/db-schema.md` | (예정) |
 | API 명세 (REST + SSE) | [docs/api-spec.md](./docs/api-spec.md) | v0.1 (Phase 1 — 에러 계약) |
 | LangGraph State·노드 시그니처 | `docs/agent-state.md` | (예정) |
-| 프롬프트 템플릿 (Router·Answer·Critic) | [docs/prompts.md](./docs/prompts.md) | v0.2 (Summary·Router·Answer factual/overview) |
+| 프롬프트 템플릿 (Router·Answer·Critic) | [docs/prompts.md](./docs/prompts.md) | v0.3 (Summary·Router LLM 단독·Answer factual/overview) |
 | 평가 메트릭·Golden Set 포맷 | [docs/evaluation.md](./docs/evaluation.md) | v0.1 (Routing Eval) |
 
 ---
@@ -124,7 +124,7 @@ api → application → domain ← ports ← adapters
 
 | 서비스 | 용도 | 키 위치 | 도입 Phase |
 |---|---|---|---|
-| OpenAI (GPT-4o-mini) | LLM (Router fallback·Answer·Summary) | `.env` `OPENAI_API_KEY` | Phase 1 |
+| OpenAI (GPT-4o-mini) | LLM (Router·Answer·Summary) | `.env` `OPENAI_API_KEY` | Phase 1 |
 | YouTube (yt-dlp) | 자막 수집 | API 키 불필요 | Phase 1 |
 | bge-m3 | 임베딩 (KO+EN, 8K 컨텍스트) | 로컬 모델 | Phase 1 |
 | bge-reranker-v2-m3 | 재정렬 (factual Route Rerank) | 로컬 모델 (인프로세스) | Phase 1 |

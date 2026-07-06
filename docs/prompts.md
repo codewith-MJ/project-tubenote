@@ -3,7 +3,7 @@
 > Ask 그래프·인덱싱에서 사용하는 LLM 프롬프트의 단일 출처. 프롬프트를 바꾸면 이 문서와 코드를
 > 같은 PR 에서 갱신한다. 모델·파라미터·튜닝 근거는 [ai-quality-log](./ai-quality-log/decisions.md).
 
-상태: v0.2 (Phase 1 — 인덱싱 chapter_split·chapter_summarize + Ask Router·Answer factual/overview)
+상태: v0.3 (Phase 1 — 인덱싱 chapter_split·chapter_summarize + Ask Router(LLM 단독)·Answer factual/overview)
 
 ---
 
@@ -96,15 +96,7 @@ Chapter 제목: <title>
 
 ## Router (Route 분류)
 
-질의를 Route(`factual`/`overview`)로 분류한다. **키워드 규칙 우선 → 놓치면 LLM few-shot** 의 2단 구조다.
-
-### 1단계 — 키워드 규칙 (도메인, LLM 없음)
-
-`domain/routing.py::classify_route_by_keywords` 가 overview 신호어(부분문자열: `요약`·`총정리`·`개요`·`요점`·`summary`·`overview`·`tldr` 등)를 만나면 `overview` 로 결정한다. **factual 은 절대 반환하지 않는다** — 신호어가 없으면 None 을 돌려 LLM 에 위임한다. `정리`·`핵심`·`개념` 같은 모호어는 뒤 명사에 따라 의미가 갈려 일부러 목록에서 뺀다(오탐 회피).
-
-### 2단계 — LLM fallback (application)
-
-`application/routing_service.py::classify_route` 가 키워드 miss 시 few-shot 으로 분류한다. 빈 질의는 LLM 호출 없이 factual.
+질의를 Route(`factual`/`overview`)로 분류한다. `application/routing_service.py::classify_route` 가 모든 질의를 **LLM few-shot 단독(temperature=0)** 으로 분류한다. 빈 질의만 LLM 호출 없이 factual.
 
 #### 출력 schema
 
@@ -118,18 +110,21 @@ Chapter 제목: <title>
 당신은 영상 Q&A 시스템의 라우터입니다. 사용자 질의를 정확히 두 갈래 중 하나로 분류하세요.
 
 - factual: 영상 속 특정 대상(용어·인물·사실·특정 개념·세부 내용)을 묻는 질문.
-- overview: 영상 전체를 종합·요약하는 질문. 전체 흐름이나 핵심을 한꺼번에 원함.
+- overview: 영상 전체를 아우르는 종합을 원하는 질문. 전체 흐름이나 핵심을 한꺼번에 원함.
 
-핵심 판단: '특정 대상 하나'에 한정되면 factual, '전체를 아우르는 종합'이면 overview.
-'핵심', '정리', '중요' 같은 말이 있어도, 뒤에 특정 대상이 붙으면(예: "핵심 개념 A") factual입니다.
+핵심 판단: 질문이 가리키는 '대상의 범위'로 가르세요. 특정 대상 하나에 한정되면 factual, 영상 전체를 아우르면 overview.
+'핵심', '정리', '중요', '요약' 같은 단어의 유무는 판단 기준이 아닙니다 — 이 단어들은 factual·overview 양쪽 질문에 모두 나타납니다. 대상이 특정되면(예: "핵심 개념 A", "X를 요약") factual, 영상 전체를 가리키면 overview입니다.
 판단이 애매하면 factual로 분류하세요(특정 검색이 더 안전합니다).
 
 예시:
 - "이 영상에서 추천한 책 제목이 뭐야?" → factual
 - "핵심 개념 A가 뭐야?" → factual
 - "X 개념 정리해줘" → factual
+- "X 개념을 요약해줘" → factual
+- "X가 말한 세 가지 원칙을 요약해줘" → factual
 - "정리해고가 뭐야?" → factual
 - "이 영상 핵심 3가지 알려줘" → overview
+- "이 영상 요약해줘" → overview
 - "결론이 뭐야?" → overview
 - "이 사람이 결국 하고 싶은 말이 뭐야?" → overview
 - "what's the key concept of X?" → factual
@@ -142,12 +137,13 @@ User 메시지는 사용자 질의 원문 그대로.
 
 | 결정 | 이유 |
 |---|---|
-| 키워드 + LLM 2단 (LLM-only 아님) | 신호어가 명확한 구간은 LLM 과 정확도 동급이면서 결정적·무비용. eval ablation 으로 경로별 기여를 측정할 베이스라인 (D-008) |
-| 모호어를 키워드에서 제외 | `X 개념 정리해줘`(factual)가 `정리`로 오탐되지 않게 — 단어 선택으로 정밀도 확보, 회색지대는 LLM 에 위임 |
+| LLM 단독 (키워드 규칙 없음) | 표면어 부분문자열 규칙은 문장의 목적어를 보지 못해 `X 개념을 요약해줘`(factual)를 overview 로 오분류하는 구조적 결함 — 골든셋 189건 측정에서 라우팅 오답 전부가 이 유형(키워드 경로 57.7% vs LLM 경로 100%) (D-017) |
+| temperature=0 | 라우팅 100%가 LLM 경로이므로 같은 질의 → 같은 Route 를 보장하는 결정성 스위치 |
+| 판단 기준 = '대상의 범위' | `요약`·`정리` 같은 표면어는 factual·overview 양쪽에 다 나타난다 — 단어가 아니라 질문이 가리키는 범위(특정 대상 vs 영상 전체)로 가르도록 프롬프트에 명시 (R-012) |
 | 판단 애매 시 factual | 특정 검색이 종합 검색보다 안전(빗나가도 관련 구간은 잡힌다) |
-| few-shot 을 제외어 분별 쌍에 집중 | LLM 이 실제로 받는 건 키워드를 놓친 질의뿐 — 그 경계를 정확히 가르치는 게 목적 |
+| few-shot 을 경계쌍에 집중 | 같은 표면어가 양쪽으로 갈리는 최소쌍(`X 개념을 요약해줘` ↔ `이 영상 요약해줘`)이 표면 패턴 과적합 없이 경계를 가르친다 (R-012, B3) |
 
-> 라우팅 결정성(temperature=0)·정밀도 점검 세트는 평가 단계에서 (D-008 연결).
+> 프롬프트 문구는 골든셋 189건 98.9% 를 측정한 B3 확정본 — 변경 시 재측정 필요 (R-012 연결).
 
 ---
 

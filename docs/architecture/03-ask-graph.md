@@ -15,7 +15,7 @@
 stateDiagram-v2
   direction TB
 
-  Router: 🧭 Router  (impl: router_node)<br/>키워드 규칙 → LLM 2-class fallback (Phase 1)
+  Router: 🧭 Router  (impl: router_node)<br/>LLM 2-class 분류, temperature=0 (Phase 1)
   Retrieve: 🔍 Retrieve  (impl: retrieve_node)<br/>Dense (Qdrant) + Sparse (BM25)<br/>RRF k=60 (baseline)
   Rerank: 🔀 Rerank  (impl: rerank_node, 조건부)<br/>bge-reranker-v2-m3 (Reranker 포트)
   Answer: ✍️ Answer  (impl: answer_node)<br/>JSON {answer, citations[]}
@@ -80,13 +80,8 @@ sequenceDiagram
 
   rect rgba(255, 243, 205, 0.4)
     Note over G,LLM: ① Router  (impl: router_node, ADR 0002)
-    G->>G: 키워드 규칙 매칭 시도<br/>(예: "요약"·"전체" → overview)
-    alt 규칙 hit
-      G-->>G: route 결정
-    else fallback
-      G->>LLM: few-shot 2-class 분류 (Phase 1)<br/>※ Phase 4+: +visual / Phase 5+: +note_recall
-      LLM-->>G: route ∈ {factual, overview}
-    end
+    G->>LLM: few-shot 2-class 분류, temperature=0 (Phase 1)<br/>※ Phase 4+: +visual / Phase 5+: +note_recall
+    LLM-->>G: route ∈ {factual, overview}
   end
 
   rect rgba(204, 229, 255, 0.4)
@@ -234,9 +229,9 @@ flowchart LR
 
 ## SPOF · 레이턴시 노트
 
-- **LLM 호출 횟수 (Phase 1)**: Router fallback 0~1회(키워드 규칙 hit 시 0회) + Answer 1~2회 (citations 비면 1회 재호출) = 1~3회
+- **LLM 호출 횟수 (Phase 1)**: Router 1회(빈 질의만 0회) + Answer 1~2회 (citations 비면 1회 재호출) = 2~3회
 - **레이턴시 기여**: Embedding(~50ms) + Qdrant(~30ms) + BM25(~10ms) + Reranker factual만(~200ms) + Answer LLM(스트리밍 시작 ~500ms) ≈ 첫 토큰 ~600~800ms 목표 (overview Route는 rerank 우회로 더 빠름)
-- **SPOF**: OpenAI 다운 시 Router LLM fallback·Answer 정지 (단, 키워드 규칙 hit 경로는 Router 정상 동작 — Answer만 차단됨). Phase 3+에서 fallback 모델 검토 — LLMClient 포트 경유로 격리되어 있어 어댑터 교체만 필요
+- **SPOF**: OpenAI 다운 시 Router·Answer 정지 (Answer 가 어차피 OpenAI 의존이라 실질 가용성은 동일). Phase 3+에서 fallback 모델 검토 — LLMClient 포트 경유로 격리되어 있어 어댑터 교체만 필요
 - **Citation 검증 비용**: 순수 함수, 비용 무시할 수 있음 (factual top_K=5, overview top_K=3)
 
 ---
