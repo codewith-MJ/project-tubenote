@@ -107,7 +107,7 @@ class AnswerOutput(BaseModel):
 
 
 def make_router_node(llm: LLMClient) -> "StateNode[AgentState, None]":
-    """LLMClient 를 바인딩한 router 노드를 만든다. 키워드 우선 → 놓치면 LLM few-shot 분류."""
+    """LLMClient 를 바인딩한 router 노드를 만든다. LLM few-shot 2-class 분류(temperature=0)."""
 
     def router_node(state: AgentState) -> AgentState:
         return {"route": classify_route(state["query"], llm)}

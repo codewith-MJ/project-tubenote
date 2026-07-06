@@ -94,7 +94,7 @@ class _FakeLLM:
 
 
 class _FakeRouterLLM:
-    """router 의 LLM fallback 용. complete 가 호출되면 정해진 route 를 schema 로 돌려준다."""
+    """router 의 LLM 분류용. complete 가 호출되면 정해진 route 를 schema 로 돌려준다."""
 
     def __init__(self, route: str) -> None:
         self._route = route
@@ -162,16 +162,16 @@ def _summary_chunk(chunk_id: str, *, start: int, end: int, text: str) -> Retriev
 # --- router / retrieve / gate / rerank --------------------------------------
 
 
-def test_router_node_keyword_overview_skips_llm() -> None:
-    llm = _FakeRouterLLM(route="factual")  # 호출되면 안 됨
+def test_router_node_llm_classifies_overview() -> None:
+    llm = _FakeRouterLLM(route="overview")
     out = make_router_node(llm)({"query": OVERVIEW_QUERY})
     assert out == {"route": "overview"}
-    assert llm.complete_called is False
+    assert llm.complete_called is True  # 모든 질의가 LLM 분류를 거친다(#54)
 
 
-def test_router_node_llm_fallback_classifies_factual() -> None:
+def test_router_node_llm_classifies_factual() -> None:
     llm = _FakeRouterLLM(route="factual")
-    out = make_router_node(llm)({"query": QUERY})  # 신호어 없음 → LLM 경유
+    out = make_router_node(llm)({"query": QUERY})
     assert out == {"route": "factual"}
     assert llm.complete_called is True
 

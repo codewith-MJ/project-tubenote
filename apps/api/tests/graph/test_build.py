@@ -52,7 +52,7 @@ class _FakeLLM:
     def complete(
         self, messages: list[Message], schema: Any = None, *, temperature: float | None = None
     ) -> Any:
-        # router 의 LLM fallback 용(신호어 없는 질의). answer 노드는 stream_structured 만 사용.
+        # router 의 LLM 분류용. answer 노드는 stream_structured 만 사용.
         return schema(route=self._route)
 
     def stream_structured(
@@ -186,14 +186,14 @@ def _summary_hit(chunk_id: str, *, start: int, end: int, text: str) -> SearchHit
 
 
 def test_ask_graph_runs_overview_path_bypassing_rerank() -> None:
-    """overview 질의(키워드)는 summary 를 검색하고 rerank 를 우회해 곧장 answer 로 간다."""
+    """overview 질의는 summary 를 검색하고 rerank 를 우회해 곧장 answer 로 간다."""
     answer = "이 영상은 세 가지 핵심을 다룬다"
     reranker = _SpyReranker()
     graph = build_ask_graph(
         embedder=_FakeEmbedder(),
         vector_store=_FakeVectorStore([_summary_hit("s0", start=0, end=90, text="핵심 요약")]),
         sparse_index=_FakeSparseIndex([]),
-        llm=_FakeLLM(answer=answer, citations=[("s0", "핵심 요약")]),
+        llm=_FakeLLM(answer=answer, citations=[("s0", "핵심 요약")], route="overview"),
         reranker=reranker,
     )
 
@@ -214,13 +214,13 @@ def test_ask_graph_runs_overview_path_bypassing_rerank() -> None:
 
 def test_routing_graph_runs_router_only() -> None:
     """라우터 전용 그래프(#48 Routing Eval)는 router 만 돌아 route 를 채우고 검색은 미실행."""
-    graph = build_routing_graph(_FakeLLM(answer="X", citations=[("c1", "X")]))
+    graph = build_routing_graph(_FakeLLM(answer="X", citations=[("c1", "X")], route="overview"))
 
     final = graph.invoke(
         {"query": "이 영상 요약해줘", "user_id": "u1", "video_id": VIDEO_ID},
         config={"configurable": {"emit": None}},
     )
 
-    assert final["route"] == "overview"  # 키워드("요약") 경로
+    assert final["route"] == "overview"  # LLM 분류 결과
     assert "retrieved_chunks" not in final  # retrieve 노드 미경유
     assert "draft_answer" not in final  # answer 노드 미경유

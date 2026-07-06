@@ -1,37 +1,13 @@
-import pytest
+"""domain.routing 테스트 — Route 타입 계약 검증.
 
-from domain.routing import classify_route_by_keywords
+eval 의 route별 분해 집계(score_routing)가 get_args(Route)에 의존하므로, Route 구성이
+바뀌면 여기서 먼저 드러나야 한다. 분류 로직 자체는 application(test_routing_service)이 검증.
+"""
 
+from typing import get_args
 
-@pytest.mark.parametrize(
-    "query",
-    [
-        "전체 내용을 요약해줘",  # 요약
-        "한눈에 보게 정리",  # 한눈에
-        "이 영상 개요 알려줘",  # 개요
-        "핵심 요점만",  # 요점 (핵심은 제외어지만 요점이 신호)
-        "무슨 내용이야?",  # 무슨 내용
-        "summarize this video",  # summarize
-        "give me a tldr",  # tldr
-        "what are the key takeaways?",  # key takeaways
-    ],
-)
-def test_keyword_overview_signal_matches(query: str) -> None:
-    """overview 신호어(KO·EN)가 들어있으면 overview로 분류한다."""
-    assert classify_route_by_keywords(query) == "overview"
+from domain.routing import Route
 
 
-@pytest.mark.parametrize(
-    "query",
-    [
-        "X 개념을 정리해줘",  # '정리'는 제외어 → 미매칭
-        "핵심 개념 A가 뭐야?",  # '핵심'·'개념' 제외어 → 미매칭
-        "정리해고가 뭐야?",  # '정리' 부분문자열이지만 제외어 → 미매칭
-        "what's the key concept of X?",  # 'key' 제외어, 'key takeaways' 아님 → 미매칭
-        "저자가 추천한 책은?",  # 신호어 없음
-        "",  # 빈 질의
-    ],
-)
-def test_keyword_miss_returns_none(query: str) -> None:
-    """모호어(정리·핵심·개념·key)나 신호어 없는 질의는 None(LLM 위임)."""
-    assert classify_route_by_keywords(query) is None
+def test_route_contract_is_factual_and_overview() -> None:
+    assert get_args(Route) == ("factual", "overview")

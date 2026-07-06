@@ -51,15 +51,18 @@ class _FakeSparseIndex:
 
 
 class _FakeLLM:
-    def __init__(self, *, answer: str, citations: list[tuple[str, str]]) -> None:
+    def __init__(
+        self, *, answer: str, citations: list[tuple[str, str]], route: str = "factual"
+    ) -> None:
         self._answer = answer
         self._citations = citations
+        self._route = route
 
     def complete(
         self, messages: list[Message], schema: Any = None, *, temperature: float | None = None
     ) -> Any:
-        # router 의 LLM fallback 용(신호어 없는 factual 질의). answer 는 stream_structured 만 사용.
-        return schema(route="factual")
+        # router 의 LLM 분류용. answer 는 stream_structured 만 사용.
+        return schema(route=self._route)
 
     def stream_structured(
         self,
@@ -236,7 +239,7 @@ def test_emit_none_still_returns_result() -> None:
     assert result.citations[0].anchor_sec == 18
 
 
-# overview Route — 요약 신호어("요약")로 키워드 분기되어 router LLM 미호출.
+# overview Route — router LLM(fake)이 overview 로 분류하는 질의.
 OVERVIEW_QUERY = "이 영상 요약해줘"
 SUMMARY_TEXT = "이 영상은 상태 관리의 핵심 패턴을 단계별로 설명한다"
 SUMMARY_QUOTE = "상태 관리의 핵심 패턴"
@@ -248,7 +251,7 @@ def test_overview_anchors_citation_to_chapter_start() -> None:
     graph = _graph(
         hits=[_summary_hit("dQw:summary:1", start=300, end=600, text=SUMMARY_TEXT)],
         sparse=[],  # overview 는 dense-only(use_sparse=False) — sparse 무시
-        llm=_FakeLLM(answer=ANSWER, citations=[("dQw:summary:1", SUMMARY_QUOTE)]),
+        llm=_FakeLLM(answer=ANSWER, citations=[("dQw:summary:1", SUMMARY_QUOTE)], route="overview"),
     )
     result = ask(
         graph,
@@ -274,7 +277,11 @@ def test_overview_quote_mismatch_gives_no_grounding() -> None:
     graph = _graph(
         hits=[_summary_hit("dQw:summary:1", start=300, end=600, text=SUMMARY_TEXT)],
         sparse=[],
-        llm=_FakeLLM(answer=ANSWER, citations=[("dQw:summary:1", "요약에 없는 엉뚱한 인용")]),
+        llm=_FakeLLM(
+            answer=ANSWER,
+            citations=[("dQw:summary:1", "요약에 없는 엉뚱한 인용")],
+            route="overview",
+        ),
     )
     result = ask(
         graph,
