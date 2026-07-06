@@ -45,7 +45,7 @@ VIDEO_ID = "dQw4w9WgXcQ"
 DURATION_SEC = 120
 EMBEDDING_DIM = 1024
 QUERY = "데코레이터란 무엇인가"
-# "요약" 신호어 → 키워드 규칙이 LLM 없이 overview 로 분류(결정적). LLM fallback 미경유.
+# router LLM(fake)이 질의 분기로 overview 를 반환하는 질의 (아래 _FakeStreamingLLM.complete).
 OVERVIEW_QUERY = "이 영상 요약해줘"
 
 # seed 자막. quote 매칭·anchor 도출의 원천 — text 로 start_sec 을 역인덱싱해 anchor 를 단언한다.
@@ -73,7 +73,13 @@ class _FakeChapterLLM:
     schema 로 부르므로 출력 필드로 분기한다 — summary 필드가 있으면 요약(목차 1개당 1회),
     아니면 목차 초안(목차 1개)을 돌려준다."""
 
-    def complete(self, messages: list[Message], schema: type | None = None):  # type: ignore[no-untyped-def]
+    def complete(
+        self,
+        messages: list[Message],
+        schema: type | None = None,
+        *,
+        temperature: float | None = None,
+    ):  # type: ignore[no-untyped-def]
         if "summary" in schema.model_fields:  # type: ignore[union-attr]
             return schema(summary=_SUMMARY_TEXT)  # type: ignore[misc]
         return schema(chapters=[{"title": "인트로", "start_sec": 0}])  # type: ignore[misc]
@@ -118,9 +124,17 @@ class _FakeStreamingLLM:
     overview 는 `[청크 id] [mm:ss-mm:ss] 요약` 줄에서 quote 를 뽑는다. answer 는 몇 조각으로
     emit 해 스트리밍 계약(델타 합 == 전체)을 만족시킨다."""
 
-    def complete(self, messages: list[Message], schema: type | None = None):  # type: ignore[no-untyped-def]
-        # router 의 LLM fallback 용(신호어 없는 factual 질의). answer 는 stream_structured 만 사용.
-        return schema(route="factual")
+    def complete(
+        self,
+        messages: list[Message],
+        schema: type | None = None,
+        *,
+        temperature: float | None = None,
+    ):  # type: ignore[no-untyped-def]
+        # router 의 LLM 분류용 — 한 fake 를 factual·overview 테스트가 공유하므로 질의로 분기.
+        # answer 는 stream_structured 만 사용.
+        route = "overview" if "요약" in messages[-1].content else "factual"
+        return schema(route=route)
 
     def stream_structured(
         self,

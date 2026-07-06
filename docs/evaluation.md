@@ -110,8 +110,8 @@
 - **ambiguous 제외**: `expectation=="ambiguous"` 케이스는 정답 route 를 정할 수 없어 분모(전체 케이스
   수)에서 빼고 `excluded_ambiguous`로 건수만 노출한다. `refuse-expected`는 의도가 명확하므로 포함한다.
 - **route별 분해**: 전체 정확도 한 숫자로는 "어느 방향으로 틀리는지"가 안 보인다(알려진 실패 모드:
-  "요약" 같은 키워드 오탐으로 factual 질문이 overview 로 새는 쏠림). 그래서 `expected_route` 기준으로
-  factual·overview 각각의 정확도를 따로 낸다.
+  "요약" 같은 키워드 오탐으로 factual 질문이 overview 로 새는 쏠림 — #54 에서 키워드 계층 제거로
+  해소). 그래서 `expected_route` 기준으로 factual·overview 각각의 정확도를 따로 낸다.
 - **errors**: `predicted_route`가 비어 있는(`None`) 케이스 = 라우팅 단계 전에 실행이 크래시난 경우.
   분모(전체 케이스 수)에는 포함해 라우팅 실패로 집계하되, 별도 `errors` 필드로 노출해 "분류를 틀린 것"과
   "실행이 터진 것"을 리포트에서 구분한다.

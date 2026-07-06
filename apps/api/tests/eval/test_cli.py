@@ -19,13 +19,20 @@ VIDEO_ID = "dQw4w9WgXcQ"
 
 
 class _FakeLLM:
-    """router 의 LLM fallback 만 흉내낸다(키워드 없는 질문만 complete 를 탄다)."""
+    """router 의 LLM 분류만 흉내낸다 — 모든 질의가 complete 를 탄다(#54).
+
+    한 fake 로 overview·factual 케이스를 함께 돌리기 위해 '요약' 질의는 overview,
+    나머지는 생성자 route 로 응답한다(실 LLM 의 분류를 결정적으로 흉내).
+    """
 
     def __init__(self, *, route: str = "factual") -> None:
         self._route = route
 
-    def complete(self, messages: list[Message], schema: Any = None) -> Any:
-        return schema(route=self._route)
+    def complete(
+        self, messages: list[Message], schema: Any = None, *, temperature: float | None = None
+    ) -> Any:
+        route = "overview" if "요약" in messages[-1].content else self._route
+        return schema(route=route)
 
 
 def _case(case_id: str, question: str, expected_route: Route) -> EvalCase:
@@ -77,8 +84,8 @@ def test_evaluate_routing_all_correct_reports_full_accuracy() -> None:
     """예측이 모두 정답과 일치하면 리포트에 100% 정확도가 드러난다."""
     graph = build_routing_graph(_FakeLLM(route="factual"))
     cases = [
-        _case("kw", "이 영상 요약해줘", "overview"),  # 키워드 → overview, 정답 일치
-        _case("llm", "칼파시가 만든 게 뭐야?", "factual"),  # LLM → factual, 정답 일치
+        _case("ov", "이 영상 요약해줘", "overview"),  # LLM → overview, 정답 일치
+        _case("fa", "칼파시가 만든 게 뭐야?", "factual"),  # LLM → factual, 정답 일치
     ]
 
     report = evaluate_routing(graph, cases)
@@ -93,7 +100,7 @@ def test_evaluate_routing_all_correct_reports_full_accuracy() -> None:
 def test_evaluate_routing_reports_mismatch_case() -> None:
     """예측이 정답과 엇갈리면 틀린 case_id 와 0% 가 리포트에 드러난다."""
     graph = build_routing_graph(_FakeLLM(route="factual"))
-    # "요약" 키워드 → overview 로 예측되지만 정답은 factual 로 라벨 → 불일치.
+    # fake LLM 이 overview 로 예측하지만 정답은 factual 로 라벨 → 불일치.
     cases = [_case("miss", "이 영상 요약해줘", "factual")]
 
     report = evaluate_routing(graph, cases)

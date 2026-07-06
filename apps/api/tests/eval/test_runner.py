@@ -22,14 +22,28 @@ VIDEO_ID = "dQw4w9WgXcQ"
 
 
 class _FakeLLM:
-    """router 의 LLM fallback 만 흉내낸다. answer 노드는 라우터 그래프에 없어 미사용."""
+    """router 의 LLM 분류만 흉내낸다. answer 노드는 라우터 그래프에 없어 미사용.
 
-    def __init__(self, *, route: str = "factual", raise_on_complete: bool = False) -> None:
+    raise_on_query_substring 이 주어지면 그 부분문자열이 든 질의에서만 raise 한다
+    (부분 실패 시나리오 — 특정 케이스만 크래시).
+    """
+
+    def __init__(
+        self,
+        *,
+        route: str = "factual",
+        raise_on_complete: bool = False,
+        raise_on_query_substring: str | None = None,
+    ) -> None:
         self._route = route
         self._raise = raise_on_complete
+        self._raise_substring = raise_on_query_substring
 
-    def complete(self, messages: list[Message], schema: Any = None) -> Any:
-        if self._raise:
+    def complete(
+        self, messages: list[Message], schema: Any = None, *, temperature: float | None = None
+    ) -> Any:
+        query = messages[-1].content
+        if self._raise or (self._raise_substring is not None and self._raise_substring in query):
             raise RuntimeError("LLM down")
         return schema(route=self._route)
 
@@ -43,9 +57,9 @@ def _case(case_id: str, question: str, expected_route: Route) -> EvalCase:
     )
 
 
-def test_run_eval_keyword_case_routes_overview() -> None:
-    """'요약' 키워드 → LLM 없이 overview 로 분류, 레코드에 case_id·predicted_route 가 채워진다."""
-    graph = build_routing_graph(_FakeLLM())
+def test_run_eval_overview_case_recorded() -> None:
+    """LLM 이 overview 로 분류한 결과가 레코드에 case_id·predicted_route 로 채워진다."""
+    graph = build_routing_graph(_FakeLLM(route="overview"))
     records = run_eval(graph, [_case("c1", "이 영상 요약해줘", "overview")])
 
     assert len(records) == 1
@@ -56,8 +70,8 @@ def test_run_eval_keyword_case_routes_overview() -> None:
     assert rec.langsmith_run_id is None or isinstance(rec.langsmith_run_id, str)
 
 
-def test_run_eval_llm_fallback_case_routes_factual() -> None:
-    """키워드 없는 질문 → LLM fallback 이 분류한 route(factual)가 그대로 기록된다."""
+def test_run_eval_factual_case_recorded() -> None:
+    """LLM 이 분류한 route(factual)가 그대로 기록된다."""
     graph = build_routing_graph(_FakeLLM(route="factual"))
     records = run_eval(graph, [_case("c2", "칼파시가 만든 게 뭐야?", "factual")])
 
@@ -78,7 +92,6 @@ def test_run_eval_leaves_downstream_fields_default() -> None:
 def test_run_eval_records_none_on_crash() -> None:
     """invoke 가 예외로 터지면 predicted_route=None 으로 기록하고 예외를 밖으로 흘리지 않는다."""
     graph = build_routing_graph(_FakeLLM(raise_on_complete=True))
-    # 키워드 없는 질문 → LLM 경로 강제 → complete 가 raise
     rec = run_eval(graph, [_case("boom", "칼파시가 만든 게 뭐야?", "factual")])[0]
 
     assert rec.case_id == "boom"
@@ -89,11 +102,11 @@ def test_run_eval_records_none_on_crash() -> None:
 
 def test_run_eval_partial_failure_preserves_other_cases() -> None:
     """한 건이 크래시해도 나머지 케이스는 정상 기록되고 길이·순서가 보존된다."""
-    graph = build_routing_graph(_FakeLLM(raise_on_complete=True))
+    graph = build_routing_graph(_FakeLLM(route="overview", raise_on_query_substring="칼파시"))
     cases = [
-        _case("ok1", "이 영상 요약해줘", "overview"),  # 키워드 → LLM 미호출 → 통과
-        _case("boom", "칼파시가 만든 게 뭐야?", "factual"),  # 키워드 없음 → LLM raise → 크래시
-        _case("ok2", "전체적으로 무슨 내용이야?", "overview"),  # 키워드 → 통과
+        _case("ok1", "이 영상 요약해줘", "overview"),  # LLM overview → 통과
+        _case("boom", "칼파시가 만든 게 뭐야?", "factual"),  # 이 질의만 LLM raise → 크래시
+        _case("ok2", "전체적으로 무슨 내용이야?", "overview"),  # LLM overview → 통과
     ]
 
     records = run_eval(graph, cases)

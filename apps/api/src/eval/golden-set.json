@@ -7,7 +7,7 @@
     "expected_answer": "오토파일럿",
     "expected_anchor_sec": 84,
     "expected_spans": [{ "start_sec": 84, "end_sec": 87, "note": "테슬라의 오토파일럿을 만든 천재 엔지니어" }],
-    "notes": "특정 사실 하나를 묻는 factual 의도. 키워드 없음 → LLM fallback 이 factual 로 분류해야. 기존 시드 routing-factual-llm 승격."
+    "notes": "특정 사실 하나를 묻는 factual 의도. 라우터 LLM 이 factual 로 분류해야. 기존 시드 routing-factual-llm 승격."
   },
   {
     "case_id": "mhnZOuN1xLk-factual-channel",
@@ -175,14 +175,14 @@
     "video_id": "mhnZOuN1xLk",
     "question": "이 영상 전체 내용을 요약해줘",
     "expected_route": "overview",
-    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄."
+    "notes": "영상 전체 요약 = overview 의도. 라우터 LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "mhnZOuN1xLk-overview-core-message",
     "video_id": "mhnZOuN1xLk",
     "question": "이 영상이 전하려는 핵심 메시지가 뭐야?",
     "expected_route": "overview",
-    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 키워드 제외어 → LLM fallback 경계 케이스."
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 양쪽 route 에 다 나오는 모호어 — LLM 이 전체 종합 의도를 읽어 overview 로 분류해야 하는 경계 케이스."
   },
   {
     "case_id": "mhnZOuN1xLk-overview-explain-newcomer",
@@ -294,7 +294,7 @@
     "expected_answer": "자연어(프롬프트)",
     "expected_anchor_sec": 151,
     "expected_spans": [{ "start_sec": 151, "end_sec": 158, "note": "에이전트한테 자연어(영어·한국어) 프롬프트로 일을 시키는 시대" }],
-    "notes": "특정 사실 factual 의도. 영상 핵심 개념(3.0)을 직접 묻는 케이스 — 1.0(sw10)·2.0(sw20-weights)과 삼각 완성. 키워드 없음 → 라우터가 factual로 가야."
+    "notes": "특정 사실 factual 의도. 영상 핵심 개념(3.0)을 직접 묻는 케이스 — 1.0(sw10)·2.0(sw20-weights)과 삼각 완성. 라우터가 factual로 가야."
   },
   {
     "case_id": "mhnZOuN1xLk-factual-multiplier",
@@ -314,7 +314,7 @@
     "expected_answer": "자연어로 에이전트에게 일을 시키는 시대(자연어가 코드)",
     "expected_anchor_sec": 151,
     "expected_spans": [{ "start_sec": 151, "end_sec": 158, "note": "3.0 = 자연어 프롬프트로 일을 시키는 시대" }],
-    "notes": "의도는 한 개념 설명 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview로 잘못 보냄(#54) → routing miss로 잡혀야. #54가 키워드 규칙을 고치면 hit으로 뒤집힘."
+    "notes": "의도는 한 개념 설명 = factual. 과거 '요약' 키워드 트랩(#54에서 키워드 계층 제거로 해소) — 라우터가 표면어에 속지 않고 factual 로 분류해야."
   },
   {
     "case_id": "mhnZOuN1xLk-factual-menugen-keyword",
@@ -324,7 +324,7 @@
     "expected_answer": "사진 찍고 나노바나나로 그린 이미지를 사진 위에 오버레이 — 중간 앱이 필요 없음",
     "expected_anchor_sec": 313,
     "expected_spans": [{ "start_sec": 313, "end_sec": 358, "note": "메뉴젠 3.0 방식: 나노바나나 오버레이, blew my mind" }],
-    "notes": "의도는 한 사례 설명 = factual. '요점' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss."
+    "notes": "의도는 한 사례 설명 = factual. 과거 '요점' 키워드 트랩(#54에서 해소) — factual 로 분류해야."
   },
   {
     "case_id": "mhnZOuN1xLk-factual-ae-keyword",
@@ -334,28 +334,28 @@
     "expected_answer": "기존 소프트웨어의 quality bar를 지켜내는 운동(테스트·코드 리뷰·보안)",
     "expected_anchor_sec": 604,
     "expected_spans": [{ "start_sec": 604, "end_sec": 626, "note": "에이전틱 엔지니어링 = quality bar 지켜내는 운동" }],
-    "notes": "의도는 한 개념 설명 = factual. '요약' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss. ae-qualitybar(F9)와 같은 사실이지만 라우팅 경계를 테스트."
+    "notes": "의도는 한 개념 설명 = factual. 과거 '요약' 키워드 트랩(#54에서 해소) — factual 로 분류해야. ae-qualitybar(F9)와 같은 사실이지만 라우팅 경계를 테스트."
   },
   {
     "case_id": "mhnZOuN1xLk-overview-glance",
     "video_id": "mhnZOuN1xLk",
     "question": "카파시가 무슨 말을 하려는 건지 한눈에 정리해줘",
     "expected_route": "overview",
-    "notes": "영상 전체 메시지를 한눈에 = overview 의도. '한눈에' 키워드가 결정적으로 overview 로 보냄(키워드 경로 정상 작동 확인)."
+    "notes": "영상 전체 메시지를 한눈에 = overview 의도. 라우터 LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "mhnZOuN1xLk-overview-totalsum",
     "video_id": "mhnZOuN1xLk",
     "question": "이 영상 총정리해줘",
     "expected_route": "overview",
-    "notes": "영상 전체 종합 = overview 의도. '총정리' 키워드 경로 정상 작동 확인."
+    "notes": "영상 전체 종합 = overview 의도. 라우터 LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "mhnZOuN1xLk-overview-outline",
     "video_id": "mhnZOuN1xLk",
     "question": "이 영상 개요만 알려줘",
     "expected_route": "overview",
-    "notes": "영상 전체 개요 = overview 의도. '개요' 키워드 경로 정상 작동 확인."
+    "notes": "영상 전체 개요 = overview 의도. 라우터 LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "mhnZOuN1xLk-refuse-mic-brand",
@@ -552,7 +552,7 @@
     "expected_answer": "AI가 같은 이해에 도달할 때까지 신문(질문)하게 만드는 스킬(Grill Me)",
     "expected_anchor_sec": 183,
     "expected_spans": [{ "start_sec": 183, "end_sec": 191, "note": "그릴 스킬 = 끝까지 신문, 같은 이해 도달까지" }],
-    "notes": "의도는 한 개념 설명 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview로 잘못 보냄(#54) → routing miss로 잡혀야. #54가 키워드 규칙을 고치면 hit으로 뒤집힘."
+    "notes": "의도는 한 개념 설명 = factual. 과거 '요약' 키워드 트랩(#54에서 키워드 계층 제거로 해소) — 라우터가 표면어에 속지 않고 factual 로 분류해야."
   },
   {
     "case_id": "FOee3zb98wI-factual-deepmodule-keyword",
@@ -562,7 +562,7 @@
     "expected_answer": "큰 기능을 단순한 인터페이스 뒤에 숨긴 모듈(입구는 단순, 안쪽은 깊음)",
     "expected_anchor_sec": 400,
     "expected_spans": [{ "start_sec": 400, "end_sec": 404, "note": "딥 모듈 = 큰 기능을 단순 인터페이스 뒤에 숨김, 입구 간단 안쪽 깊음" }],
-    "notes": "의도는 한 개념 설명 = factual. '요점' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss."
+    "notes": "의도는 한 개념 설명 = factual. 과거 '요점' 키워드 트랩(#54에서 해소) — factual 로 분류해야."
   },
   {
     "case_id": "FOee3zb98wI-factual-greybox-keyword",
@@ -572,28 +572,28 @@
     "expected_answer": "인터페이스는 사람이 설계하고 구현은 AI에 위임, 인터페이스 단위로만 검증하는 전략",
     "expected_anchor_sec": 573,
     "expected_spans": [{ "start_sec": 573, "end_sec": 594, "note": "그레이박스 = 인터페이스 설계는 사람, 구현은 위임" }],
-    "notes": "의도는 한 전략 설명 = factual. '정리' 키워드 때문에 overview로 잘못 보냄(#54) → routing miss. grey-box(F14)와 같은 사실이지만 라우팅 경계를 테스트."
+    "notes": "의도는 한 전략 설명 = factual. '정리'는 모호어(키워드였던 적 없음) — 라우터 LLM 이 factual 로 가르는 경계 케이스. grey-box(F14)와 같은 사실이지만 라우팅 경계를 테스트."
   },
   {
     "case_id": "FOee3zb98wI-overview-summary",
     "video_id": "FOee3zb98wI",
     "question": "이 영상 전체 내용을 요약해줘",
     "expected_route": "overview",
-    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄."
+    "notes": "영상 전체 요약 = overview 의도. 라우터 LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "FOee3zb98wI-overview-core-message",
     "video_id": "FOee3zb98wI",
     "question": "이 영상이 전하려는 핵심 메시지가 뭐야?",
     "expected_route": "overview",
-    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 키워드 제외어 → LLM fallback 경계 케이스."
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 양쪽 route 에 다 나오는 모호어 — LLM 이 전체 종합 의도를 읽어 overview 로 분류해야 하는 경계 케이스."
   },
   {
     "case_id": "FOee3zb98wI-overview-six-traps",
     "video_id": "FOee3zb98wI",
     "question": "AI 시대 여섯 가지 함정과 처방을 전체적으로 정리해줘",
     "expected_route": "overview",
-    "notes": "영상 전체 구조(6 함정·6 처방)를 종합 = overview 의도. '정리'가 들었으나 의도가 진짜 전체 종합이라 라벨=route 일치(키워드 트랩 아님 — 트랩 케이스와의 대조군)."
+    "notes": "영상 전체 구조(6 함정·6 처방)를 종합 = overview 의도. '정리'가 들었으나 의도가 진짜 전체 종합이라 라벨=route 일치(표면어 트랩 문형과의 대조군)."
   },
   {
     "case_id": "FOee3zb98wI-overview-newcomer",
@@ -607,28 +607,28 @@
     "video_id": "FOee3zb98wI",
     "question": "이 영상 총정리해줘",
     "expected_route": "overview",
-    "notes": "영상 전체 종합 = overview 의도. '총정리' 키워드 경로 정상 작동 확인."
+    "notes": "영상 전체 종합 = overview 의도. 라우터 LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "FOee3zb98wI-overview-outline",
     "video_id": "FOee3zb98wI",
     "question": "이 영상 개요만 알려줘",
     "expected_route": "overview",
-    "notes": "영상 전체 개요 = overview 의도. '개요' 키워드 경로 정상 작동 확인."
+    "notes": "영상 전체 개요 = overview 의도. 라우터 LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "FOee3zb98wI-overview-survive",
     "video_id": "FOee3zb98wI",
     "question": "AI 시대에 살아남으려면 개발자가 뭘 해야 한다는 거야?",
     "expected_route": "overview",
-    "notes": "답이 영상 전체 처방 종합(6가지 처방+펀더멘탈 투자+전략가 되기)이라 overview 의도. 그러나 overview 키워드가 없고 '뭘 해야 해'가 콕 집은 질문처럼 들려 라우터가 factual로 보낼 위험 → #54의 반대 방향(overview→factual) 오분류를 노출하는 거울상 케이스. factual로 가면 routing miss."
+    "notes": "답이 영상 전체 처방 종합(6가지 처방+펀더멘탈 투자+전략가 되기)이라 overview 의도. 그러나 '뭘 해야 해'가 콕 집은 질문처럼 들려 라우터가 factual로 보낼 위험 → #54의 반대 방향(overview→factual) 오분류를 노출하는 거울상 케이스. factual로 가면 routing miss."
   },
   {
     "case_id": "FOee3zb98wI-overview-howwork",
     "video_id": "FOee3zb98wI",
     "question": "그래서 개발자는 AI랑 어떻게 일하라는 거야?",
     "expected_route": "overview",
-    "notes": "답이 영상 전체가 권하는 일하는 방식 종합(인터페이스 설계·구현 위임·전략가·매일 설계 투자)이라 overview 의도. overview 키워드 없는 대화체라 factual 오분류 위험 → overview→factual 방향 노출(반대 트랩 2). factual로 가면 routing miss."
+    "notes": "답이 영상 전체가 권하는 일하는 방식 종합(인터페이스 설계·구현 위임·전략가·매일 설계 투자)이라 overview 의도. 콕 집은 듯 들리는 대화체라 factual 오분류 위험 → overview→factual 방향 노출(반대 트랩 2). factual로 가면 routing miss."
   },
   {
     "case_id": "FOee3zb98wI-refuse-audience-size",
@@ -941,7 +941,7 @@
     "expected_spans": [
       { "start_sec": 413, "end_sec": 481, "note": "엔트로픽 권장 4원칙(같은 사실, four-principles 와 동일 구간)" }
     ],
-    "notes": "의도는 한 섹션의 특정 목록 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview 로 잘못 보냄(#54) → routing miss. four-principles 와 같은 사실이지만 라우팅 경계를 테스트."
+    "notes": "의도는 한 섹션의 특정 목록 = factual. 과거 '요약' 키워드 트랩(#54에서 해소) — factual 로 분류해야. four-principles 와 같은 사실이지만 라우팅 경계를 테스트."
   },
   {
     "case_id": "IyOgsIFUUcY-factual-karpathy-summary-trap",
@@ -953,7 +953,7 @@
     "expected_spans": [
       { "start_sec": 887, "end_sec": 1037, "note": "카파시 CLAUDE.md 4원칙: 코딩 전 생각·단순·외과적 수정·목표 중심 실행" }
     ],
-    "notes": "의도는 한 문서의 특정 목록 = factual. '요약' 키워드로 overview 오탐(#54) 위험 → routing miss 노출."
+    "notes": "의도는 한 문서의 특정 목록 = factual. 과거 '요약' 키워드 트랩 문형(#54에서 해소) — factual 로 분류해야."
   },
 
   {
@@ -961,14 +961,14 @@
     "video_id": "IyOgsIFUUcY",
     "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
     "expected_route": "overview",
-    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 모호어라 키워드 목록에서 제외됨 → LLM fallback 이 overview 로 판단해야 하는 경계 케이스(기존 시드를 per-video 명명으로 승격)."
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 양쪽 route 에 다 나오는 모호어 — LLM 이 overview 로 판단해야 하는 경계 케이스(기존 시드를 per-video 명명으로 승격)."
   },
   {
     "case_id": "IyOgsIFUUcY-overview-summary",
     "video_id": "IyOgsIFUUcY",
     "question": "이 영상 전체 내용을 요약해줘",
     "expected_route": "overview",
-    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드라 규칙이 결정적으로 overview 로 보냄(정상 경로)."
+    "notes": "영상 전체 요약 = overview 의도. 라우터 LLM 이 overview 로 분류해야(정상 경로)."
   },
   {
     "case_id": "IyOgsIFUUcY-overview-flow",
@@ -989,14 +989,14 @@
     "video_id": "IyOgsIFUUcY",
     "question": "이 영상 보고 나면 내 클로드 MD를 결국 어떻게 바꿔야 하는 거야?",
     "expected_route": "overview",
-    "notes": "영상 전체의 처방을 종합해야 답이 나오는 overview 의도. 그러나 overview 키워드가 없고 '어떻게 바꿔야 해'가 콕 집은 질문처럼 들려 라우터가 factual 로 보낼 위험 → #54 의 반대 방향(overview→factual) 거울상 케이스. factual 로 가면 routing miss."
+    "notes": "영상 전체의 처방을 종합해야 답이 나오는 overview 의도. 그러나 '어떻게 바꿔야 해'가 콕 집은 질문처럼 들려 라우터가 factual 로 보낼 위험 → #54 의 반대 방향(overview→factual) 거울상 케이스. factual 로 가면 routing miss."
   },
   {
     "case_id": "IyOgsIFUUcY-overview-what-to-do-trap",
     "video_id": "IyOgsIFUUcY",
     "question": "결국 좋은 클로드 MD를 만들려면 뭘 해야 한다는 거야?",
     "expected_route": "overview",
-    "notes": "영상 전체 처방 종합 = overview 의도. 키워드 없이 콕 집은 듯 들려 factual 오분류 위험(overview→factual 거울상)."
+    "notes": "영상 전체 처방 종합 = overview 의도. 콕 집은 듯 들려 factual 오분류 위험(overview→factual 거울상)."
   },
 
   {
@@ -1323,7 +1323,7 @@
     "expected_spans": [
       { "start_sec": 851, "end_sec": 921, "note": "belief-types 와 동일 구간 — 같은 사실, 라우팅 경계만 테스트" }
     ],
-    "notes": "의도는 한 섹션의 특정 목록 = factual. 그러나 '요약' 키워드 때문에 규칙이 overview 로 잘못 보냄(#54) → routing miss 노출. belief-types 와 같은 사실."
+    "notes": "의도는 한 섹션의 특정 목록 = factual. 과거 '요약' 키워드 트랩(#54에서 해소) — factual 로 분류해야. belief-types 와 같은 사실."
   },
   {
     "case_id": "Qhfz525cRTs-factual-trauma-gist-trap",
@@ -1335,49 +1335,49 @@
     "expected_spans": [
       { "start_sec": 461, "end_sec": 512, "note": "trauma-three 와 동일 구간 — 같은 사실, 라우팅 경계만 테스트" }
     ],
-    "notes": "의도는 특정 목록 = factual. '요점' 키워드로 overview 오탐(#54) 위험 → routing miss 노출. trauma-three 와 같은 사실."
+    "notes": "의도는 특정 목록 = factual. 과거 '요점' 키워드 트랩 문형(#54에서 해소) — factual 로 분류해야. trauma-three 와 같은 사실."
   },
   {
     "case_id": "Qhfz525cRTs-overview-summary",
     "video_id": "Qhfz525cRTs",
     "question": "이 영상 전체 내용을 요약해줘",
     "expected_route": "overview",
-    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드 규칙 경로(①)의 정상 동작 확인."
+    "notes": "영상 전체 요약 = overview 의도. 라우터 LLM 이 overview 로 분류해야(정상 경로)."
   },
   {
     "case_id": "Qhfz525cRTs-overview-coremessage",
     "video_id": "Qhfz525cRTs",
     "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
     "expected_route": "overview",
-    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 키워드가 아니라 LLM fallback 경로(②)."
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 양쪽 route 에 다 나오는 모호어 — LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "Qhfz525cRTs-overview-flow",
     "video_id": "Qhfz525cRTs",
     "question": "이 영상은 전체적으로 어떤 흐름으로 진행돼?",
     "expected_route": "overview",
-    "notes": "구성·흐름을 묻는 overview 의도. 키워드 없이 LLM fallback 이 판단."
+    "notes": "구성·흐름을 묻는 overview 의도. 라우터 LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "Qhfz525cRTs-overview-emphasis",
     "video_id": "Qhfz525cRTs",
     "question": "발표자가 영상 전반에 걸쳐 가장 강조하는 게 뭐야?",
     "expected_route": "overview",
-    "notes": "영상 전반을 종합해야 하는 overview 의도('물음표·호기심으로 다가가기'가 관통 주제). 키워드 없음 → LLM fallback."
+    "notes": "영상 전반을 종합해야 하는 overview 의도('물음표·호기심으로 다가가기'가 관통 주제). 라우터 LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "Qhfz525cRTs-overview-change-trap",
     "video_id": "Qhfz525cRTs",
     "question": "이 영상 보고 나면 결국 내 말버릇을 어떻게 바꿔야 하는 거야?",
     "expected_route": "overview",
-    "notes": "영상 전체의 처방을 종합해야 답이 나오는 overview 의도. overview 키워드가 없고 콕 집은 질문처럼 들려 factual 로 샐 위험 → #54 의 반대 방향(overview→factual) 거울상 케이스."
+    "notes": "영상 전체의 처방을 종합해야 답이 나오는 overview 의도. 콕 집은 질문처럼 들려 factual 로 샐 위험 → #54 의 반대 방향(overview→factual) 거울상 케이스."
   },
   {
     "case_id": "Qhfz525cRTs-overview-happy-trap",
     "video_id": "Qhfz525cRTs",
     "question": "결국 뭘 해도 행복한 사람이 되려면 뭘 해야 한다는 거야?",
     "expected_route": "overview",
-    "notes": "영상 전체 처방 종합 = overview 의도. 키워드 없이 콕 집은 듯 들려 factual 오분류 위험(overview→factual 거울상)."
+    "notes": "영상 전체 처방 종합 = overview 의도. 콕 집은 듯 들려 factual 오분류 위험(overview→factual 거울상)."
   },
   {
     "case_id": "Qhfz525cRTs-refuse-speaker-name",
@@ -1702,7 +1702,7 @@
     "expected_spans": [
       { "start_sec": 941, "end_sec": 956, "note": "born-letter 와 동일 구간 — 같은 사실, 라우팅 경계만 테스트" }
     ],
-    "notes": "의도는 특정 인용문 하나 = factual. '요약' 키워드로 overview 오탐(#54) 위험 → routing miss 노출. born-letter 와 같은 사실."
+    "notes": "의도는 특정 인용문 하나 = factual. 과거 '요약' 키워드 트랩 문형(#54에서 해소) — factual 로 분류해야. born-letter 와 같은 사실."
   },
   {
     "case_id": "NlBaw1ZqqHo-factual-bombs-gist-trap",
@@ -1714,49 +1714,49 @@
     "expected_spans": [
       { "start_sec": 2166, "end_sec": 2189, "note": "두 폭탄의 날짜·방식·이름 — 자막은 '팬맨'으로 오인식" }
     ],
-    "notes": "의도는 특정 사실 목록 = factual. '요점' 키워드로 overview 오탐(#54) 위험 → routing miss 노출."
+    "notes": "의도는 특정 사실 목록 = factual. 과거 '요점' 키워드 트랩 문형(#54에서 해소) — factual 로 분류해야."
   },
   {
     "case_id": "NlBaw1ZqqHo-overview-summary",
     "video_id": "NlBaw1ZqqHo",
     "question": "이 영상 전체 내용을 요약해줘",
     "expected_route": "overview",
-    "notes": "영상 전체 요약 = overview 의도. '요약' 키워드 규칙 경로(①)의 정상 동작 확인."
+    "notes": "영상 전체 요약 = overview 의도. 라우터 LLM 이 overview 로 분류해야(정상 경로)."
   },
   {
     "case_id": "NlBaw1ZqqHo-overview-coremessage",
     "video_id": "NlBaw1ZqqHo",
     "question": "이 영상이 말하고 싶은 핵심 메시지가 뭐야?",
     "expected_route": "overview",
-    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 키워드가 아니라 LLM fallback 경로(②)."
+    "notes": "영상 전체를 종합해야 답이 나오는 핵심 메시지 = overview 의도. '핵심'은 양쪽 route 에 다 나오는 모호어 — LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "NlBaw1ZqqHo-overview-flow",
     "video_id": "NlBaw1ZqqHo",
     "question": "이 영상은 전체적으로 어떤 흐름으로 진행돼?",
     "expected_route": "overview",
-    "notes": "구성·흐름을 묻는 overview 의도. 키워드 없이 LLM fallback 이 판단."
+    "notes": "구성·흐름을 묻는 overview 의도. 라우터 LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "NlBaw1ZqqHo-overview-emphasis",
     "video_id": "NlBaw1ZqqHo",
     "question": "발표자가 영상 전반에 걸쳐 계속 강조하는 게 뭐야?",
     "expected_route": "overview",
-    "notes": "영상 전반을 종합해야 하는 overview 의도(배경을 알고 영화를 보면 장면이 보인다는 반복 메시지). 키워드 없음 → LLM fallback."
+    "notes": "영상 전반을 종합해야 하는 overview 의도(배경을 알고 영화를 보면 장면이 보인다는 반복 메시지). 라우터 LLM 이 overview 로 분류해야."
   },
   {
     "case_id": "NlBaw1ZqqHo-overview-how-to-watch-trap",
     "video_id": "NlBaw1ZqqHo",
     "question": "이 영상 보고 나면 영화 오펜하이머를 어떻게 봐야 하는 거야?",
     "expected_route": "overview",
-    "notes": "영상 전체의 관람 가이드를 종합해야 답이 나오는 overview 의도. 키워드가 없고 콕 집은 질문처럼 들려 factual 로 샐 위험 → #54 반대 방향(overview→factual) 거울상 케이스."
+    "notes": "영상 전체의 관람 가이드를 종합해야 답이 나오는 overview 의도. 콕 집은 질문처럼 들려 factual 로 샐 위험 → #54 반대 방향(overview→factual) 거울상 케이스."
   },
   {
     "case_id": "NlBaw1ZqqHo-overview-portrait-trap",
     "video_id": "NlBaw1ZqqHo",
     "question": "결국 이 방송에서 오펜하이머는 어떤 인물로 그려져?",
     "expected_route": "overview",
-    "notes": "영상 전체의 인물상(위대하고 순수했지만 토사구팽당한 비운의 과학자)을 종합해야 하는 overview 의도. 키워드 없이 factual 처럼 들리는 거울상 케이스."
+    "notes": "영상 전체의 인물상(위대하고 순수했지만 토사구팽당한 비운의 과학자)을 종합해야 하는 overview 의도. factual 처럼 들리는 거울상 케이스."
   },
   {
     "case_id": "NlBaw1ZqqHo-refuse-photo-sources",

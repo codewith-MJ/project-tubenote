@@ -60,18 +60,30 @@ class OpenAILLMClient:
         )
 
     @overload
-    def complete(self, messages: list[Message]) -> str: ...
+    def complete(self, messages: list[Message], *, temperature: float | None = None) -> str: ...
     @overload
-    def complete(self, messages: list[Message], schema: type[T]) -> T: ...
-    def complete(self, messages: list[Message], schema: type[T] | None = None) -> str | T:
+    def complete(
+        self, messages: list[Message], schema: type[T], *, temperature: float | None = None
+    ) -> T: ...
+    def complete(
+        self,
+        messages: list[Message],
+        schema: type[T] | None = None,
+        *,
+        temperature: float | None = None,
+    ) -> str | T:
         payload = [{"role": m.role, "content": m.content} for m in messages]
+        # None 이면 전달하지 않아 OpenAI 기본값을 유지한다(기존 호출부 무변경).
+        extra = {} if temperature is None else {"temperature": temperature}
         if schema is None:
-            completion = self._create(model=self._model, messages=payload)
+            completion = self._create(model=self._model, messages=payload, **extra)
             content = completion.choices[0].message.content
             if not isinstance(content, str):
                 raise LLMEmptyResponseError("LLM 텍스트 응답이 비어 있음")
             return content
-        completion = self._parse(model=self._model, messages=payload, response_format=schema)
+        completion = self._parse(
+            model=self._model, messages=payload, response_format=schema, **extra
+        )
         parsed = completion.choices[0].message.parsed
         if parsed is None:
             raise LLMEmptyResponseError("LLM 구조화 응답(parsed)이 비어 있음")

@@ -25,10 +25,20 @@ class Message:
 
 class LLMClient(Protocol):
     @overload
-    def complete(self, messages: list[Message]) -> str: ...
+    def complete(self, messages: list[Message], *, temperature: float | None = None) -> str: ...
     @overload
-    def complete(self, messages: list[Message], schema: type[T]) -> T: ...
-    def complete(self, messages: list[Message], schema: type[T] | None = None) -> str | T: ...
+    def complete(
+        self, messages: list[Message], schema: type[T], *, temperature: float | None = None
+    ) -> T: ...
+    def complete(
+        self,
+        messages: list[Message],
+        schema: type[T] | None = None,
+        *,
+        temperature: float | None = None,
+    ) -> str | T:
+        """`temperature=None` 이면 제공자 기본값(비지정). 결정성이 필요한 호출(라우터)만 0 을 준다."""
+        ...
 
     def stream_structured(
         self,

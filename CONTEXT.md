@@ -64,7 +64,7 @@ _Avoid_: Multi-index, Multi-vector
 - `note_recall` — 본인 노트에서 검색 → note Source (Phase 5)
 
 **Router**:
-질의를 Route로 분류하는 LangGraph 노드. Hybrid 방식: 키워드 규칙 우선, fallback 시 LLM few-shot.
+질의를 Route로 분류하는 LangGraph 노드. LLM few-shot 분류(temperature=0) 단독.
 
 **Specialist**:
 Route별 서브그래프. 내부 노드 구성: retrieve → rerank → answer. Route마다 retrieval 전략(필터·top-K·reranker)이 다름.
