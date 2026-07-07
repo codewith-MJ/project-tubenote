@@ -13,6 +13,8 @@ import pytest
 from pydantic import BaseModel
 
 from application.ask_service import AskNoGrounding, AskSuccess, ask
+from application.retrieve_service import RetrievedChunk
+from domain.citation import Citation, RawCitation
 from domain.models import Segment
 from graph.build import build_ask_graph
 from ports.ask_history_store import AskHistoryRecord
@@ -293,6 +295,64 @@ def test_overview_quote_mismatch_gives_no_grounding() -> None:
     )
 
     assert received != []  # 게이트 통과해 델타는 흐름
+    assert isinstance(result, AskNoGrounding)
+
+
+# --- 검증 이관 리트머스 (validate 노드 산출 재사용, 재검증 금지 — #62 U1) ----------------
+
+
+class _StubGraph:
+    """준비된 state 를 그대로 돌려주는 stub — 재검증하면 결과가 뒤집히는 state 를 줘서
+    ask() 가 그래프 산출(validated_citations)을 다시 검증하지 않고 읽는지 확인한다."""
+
+    def __init__(self, state: dict[str, Any]) -> None:
+        self._state = state
+
+    def invoke(self, inputs: Any, config: Any = None) -> dict[str, Any]:
+        return self._state
+
+
+def test_ask_trusts_validated_citations_over_revalidation() -> None:
+    # raw citation·chunk 가 비어 재검증하면 0건이 될 state — validate 노드 산출이 있으므로
+    # AskSuccess 여야 한다(성공 방향 리트머스).
+    state: dict[str, Any] = {
+        "route": "factual",
+        "retrieved_chunks": [],
+        "reranker_used": True,
+        "draft_answer": ANSWER,
+        "citations": [],
+        "validated_citations": [Citation(chunk_id="c1", quote=QUOTE, anchor_sec=18)],
+    }
+    result = ask(_StubGraph(state), "u1", VIDEO_ID, QUERY, history_store=_FakeAskHistoryStore())
+
+    assert isinstance(result, AskSuccess)
+    assert result.citations[0].anchor_sec == 18
+
+
+def test_ask_trusts_empty_validated_citations_over_revalidation() -> None:
+    # 재검증하면 통과할 raw citation·정합 chunk 가 있어도 validate 노드 산출이 0건이면
+    # AskNoGrounding 이어야 한다(거부 방향 리트머스).
+    chunk = RetrievedChunk(
+        chunk_id="c1",
+        score=1.0,
+        dense_score=1.0,
+        sparse_score=None,
+        text=QUOTE,
+        start_sec=18,
+        end_sec=24,
+        chapter_index=0,
+        segments=(Segment(start_sec=18, end_sec=24, text=QUOTE),),
+    )
+    state: dict[str, Any] = {
+        "route": "factual",
+        "retrieved_chunks": [chunk],
+        "reranker_used": True,
+        "draft_answer": ANSWER,
+        "citations": [RawCitation(chunk_id="c1", quote=QUOTE)],
+        "validated_citations": [],
+    }
+    result = ask(_StubGraph(state), "u1", VIDEO_ID, QUERY, history_store=_FakeAskHistoryStore())
+
     assert isinstance(result, AskNoGrounding)
 
 

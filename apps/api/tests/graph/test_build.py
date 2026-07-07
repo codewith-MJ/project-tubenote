@@ -126,6 +126,8 @@ def test_ask_graph_runs_factual_path_end_to_end() -> None:
     assert reranker.calls == 1  # factual 은 rerank 노드를 1회 거친다
     assert final["draft_answer"] == answer
     assert [c.chunk_id for c in final["citations"]] == ["c1"]
+    # validate 노드가 그래프 안에서 검증을 마쳐 anchor 는 픽스처 segment 의 start_sec 로 도출된다.
+    assert [(c.chunk_id, c.anchor_sec) for c in final["validated_citations"]] == [("c1", 18)]
     assert "".join(received) == answer
 
 
@@ -152,6 +154,7 @@ def test_search_gate_skips_answer_when_no_results() -> None:
     assert received == []
     assert "draft_answer" not in final
     assert "citations" not in final
+    assert "validated_citations" not in final  # 게이트 END → validate 노드 미경유
 
 
 def test_search_gate_skips_answer_when_only_sparse_only_chunk() -> None:
@@ -168,6 +171,7 @@ def test_search_gate_skips_answer_when_only_sparse_only_chunk() -> None:
     assert received == []
     assert "draft_answer" not in final
     assert "citations" not in final
+    assert "validated_citations" not in final  # 게이트 END → validate 노드 미경유
 
 
 def _summary_hit(chunk_id: str, *, start: int, end: int, text: str) -> SearchHit:
@@ -209,6 +213,8 @@ def test_ask_graph_runs_overview_path_bypassing_rerank() -> None:
     assert "reranker_used" not in final  # 우회 → 노드가 키를 채우지 않음
     assert reranker.calls == 0  # overview 는 rerank 를 우회한다
     assert final["draft_answer"] == answer
+    # overview anchor 는 픽스처 summary hit 의 start_sec (Chapter 시작).
+    assert [(c.chunk_id, c.anchor_sec) for c in final["validated_citations"]] == [("s0", 0)]
     assert "".join(received) == answer
 
 

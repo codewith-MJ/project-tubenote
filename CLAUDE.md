@@ -138,7 +138,7 @@ api → application → domain ← ports ← adapters
 ### 5.2 핵심 데이터 흐름
 
 - **Indexing Pipeline** (Stage 단위 멱등): `transcript_fetch → chapter_split → chunking → chapter_summarize → embedding → qdrant_upsert → bm25_build → keyframe_extract (Phase 4) → ocr_vision (Phase 4) → note_init (Phase 5)`
-- **Ask Graph**: `Router → Retrieve → Rerank? → Answer` (Rerank는 조건부, overview Route 우회). Phase 5: `Critic` + 재검색 루프 ≤2. 구현 함수명은 snake_case (§6.2)
+- **Ask Graph**: `Router → Retrieve → Rerank? → Answer → Validate` (Rerank는 조건부, overview Route 우회. Validate=인용 검증·anchor 도출). Phase 5: `Critic` + 재검색 루프 ≤2. 구현 함수명은 snake_case (§6.2)
 - **Route 분기**: `factual` → caption / `overview` → summary / `visual` → ocr+vision (Phase 4) / `note_recall` → note (Phase 5)
 
 ### 5.3 Phase·일정

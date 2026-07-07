@@ -1,4 +1,4 @@
-"""Ask 그래프 컴파일: START → Router → Retrieve → [게이트] → (Rerank) → Answer → END.
+"""Ask 그래프 컴파일: START → Router → Retrieve → [게이트] → (Rerank) → Answer → Validate → END.
 
 노드 간 직접 호출 없이 엣지로만 전이한다(CLAUDE §3.2). 어댑터는 빌드 시 노드에 바인딩하고,
 요청별 emit 콜백은 invoke 시 config["configurable"]["emit"] 로 주입한다(graph/nodes 참조).
@@ -17,6 +17,7 @@ from graph.nodes import (
     make_rerank_node,
     make_retrieve_node,
     make_router_node,
+    make_validate_node,
 )
 from graph.state import AgentState
 from ports.embedder import Embedder
@@ -40,6 +41,7 @@ def build_ask_graph(
     graph.add_node("retrieve", make_retrieve_node(embedder, vector_store, sparse_index))
     graph.add_node("rerank", make_rerank_node(reranker))
     graph.add_node("answer", make_answer_node(llm))
+    graph.add_node("validate", make_validate_node())
 
     graph.add_edge(START, "router")
     graph.add_edge("router", "retrieve")
@@ -48,7 +50,8 @@ def build_ask_graph(
         "retrieve", grounding_gate, {"rerank": "rerank", "answer": "answer", END: END}
     )
     graph.add_edge("rerank", "answer")
-    graph.add_edge("answer", END)
+    graph.add_edge("answer", "validate")
+    graph.add_edge("validate", END)
 
     return graph.compile()
 
