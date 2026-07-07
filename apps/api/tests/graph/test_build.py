@@ -129,6 +129,7 @@ def test_ask_graph_runs_factual_path_end_to_end() -> None:
     # validate 노드가 그래프 안에서 검증을 마쳐 anchor 는 픽스처 segment 의 start_sec 로 도출된다.
     assert [(c.chunk_id, c.anchor_sec) for c in final["validated_citations"]] == [("c1", 18)]
     assert "".join(received) == answer
+    assert len(received) > 1  # factual 은 answer 단계에서 라이브 스트리밍(통짜化 회귀 방지)
 
 
 def _build(*, hits: list[SearchHit], sparse: list[tuple[str, float]], reranker: Any = None) -> Any:
@@ -215,7 +216,38 @@ def test_ask_graph_runs_overview_path_bypassing_rerank() -> None:
     assert final["draft_answer"] == answer
     # overview anchor 는 픽스처 summary hit 의 start_sec (Chapter 시작).
     assert [(c.chunk_id, c.anchor_sec) for c in final["validated_citations"]] == [("s0", 0)]
-    assert "".join(received) == answer
+    # overview 는 검증 통과 후 validate 노드가 통짜 1건으로 방출한다(#62 U2 — answer 단계 미방출).
+    assert received == [answer]
+
+
+def test_ask_graph_overview_rejected_answer_is_never_emitted() -> None:
+    """overview 답변이 인용 검증 0건이면 어떤 델타도 흘리지 않는다(#62 U2 완료 기준).
+
+    거부 초안은 state(draft_answer)에만 남고 화면에는 나가지 않는다 — U3 fallback 이 이 미방출
+    초안을 factual 재검색으로 대체할 여지를 남긴다."""
+    reranker = _SpyReranker()
+    graph = build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_FakeVectorStore([_summary_hit("s0", start=0, end=90, text="핵심 요약")]),
+        sparse_index=_FakeSparseIndex([]),
+        # quote 가 요약 텍스트에 없어 검증이 0건으로 떨어진다.
+        llm=_FakeLLM(
+            answer="이 영상에는 그 내용이 없습니다",
+            citations=[("s0", "요약에 없는 엉뚱한 인용")],
+            route="overview",
+        ),
+        reranker=reranker,
+    )
+
+    received: list[str] = []
+    final = graph.invoke(
+        {"query": "이 영상 요약해줘", "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": received.append}},
+    )
+
+    assert received == []  # 거부 답변 비노출
+    assert final["validated_citations"] == []  # 검증 0건
+    assert final["draft_answer"] == "이 영상에는 그 내용이 없습니다"  # 초안은 state 에 잔존
 
 
 def test_routing_graph_runs_router_only() -> None:

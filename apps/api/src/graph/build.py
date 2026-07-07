@@ -2,6 +2,8 @@
 
 노드 간 직접 호출 없이 엣지로만 전이한다(CLAUDE §3.2). 어댑터는 빌드 시 노드에 바인딩하고,
 요청별 emit 콜백은 invoke 시 config["configurable"]["emit"] 로 주입한다(graph/nodes 참조).
+factual 답변은 Answer 가 델타로 흘리지만, overview 답변은 Validate 가 검증 통과 후 통짜로
+방출한다(#62 U2 버퍼링 — 검증 실패한 거부 초안 비노출).
 Retrieve 직후 검색 게이트(grounding_gate)가 인용 가능한 근거가 없으면 곧장 END 로 보내
 Answer 가 토큰을 흘리기 전에 끊는다. 게이트는 route-aware 3-way: factual 은 Rerank 를 거쳐
 Answer, overview 는 Rerank 를 우회해 곧장 Answer 로 간다. Rerank 는 Reranker 포트로 query

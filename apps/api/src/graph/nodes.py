@@ -14,6 +14,9 @@ answer_node 설계 요지:
 - citation 검증·anchor 도출은 answer 뒤의 validate 노드가 수행한다(#62 U1 이관 —
   application.validate_for_route 를 호출하는 얇은 wrapper). "0건이면 no_grounding" 판단은
   여전히 여기서 하지 않는다(application/AskService 책임).
+- overview 답변은 answer 단계에서 방출하지 않고 검증 통과 후 validate 노드가 통짜로 흘린다
+  (#62 U2 버퍼링 — 검증 실패한 거부 초안을 화면에 내보내지 않기 위함). factual 은 answer 에서
+  라이브 스트리밍한다.
 """
 
 import logging
@@ -192,8 +195,11 @@ def make_answer_node(llm: LLMClient) -> "StateNode[AgentState, None]":
     """LLMClient 를 바인딩한 answer 노드를 만든다. 요청별 emit 은 config 로 받는다."""
 
     def answer_node(state: AgentState, config: RunnableConfig) -> AgentState:
-        emit = _emit_from_config(config)
         route = state["route"]
+        # overview 는 answer 단계에서 델타를 억눌러 둔다(#62 U2 버퍼링). 검증 통과 후 validate
+        # 노드가 통짜로 방출하므로, 검증에 실패한 거부 초안은 화면에 나가지 않는다. factual 은
+        # 기존대로 라이브 스트리밍한다.
+        emit = None if route == "overview" else _emit_from_config(config)
         context_chunks = _select_context(_effective_chunks(state), route)
         messages = _build_messages(state["query"], context_chunks, route)
         result = llm.stream_structured(messages, AnswerOutput, emit=emit)
@@ -209,11 +215,20 @@ def make_validate_node() -> "StateNode[AgentState, None]":
     검증 결과를 state(validated_citations)에 실어, 후속 조건부 분기(#62 fallback)와 소비측
     (AskService)이 재검증 없이 재사용하게 한다. "0건이면 no_grounding" 정책 결론은 여전히
     application(AskService) 책임. 다른 노드와 달리 어댑터 바인딩이 없지만 make_* 팩토리
-    형태를 유지한다(빌드 배선 일관성)."""
+    형태를 유지한다(빌드 배선 일관성).
 
-    def validate_node(state: AgentState) -> AgentState:
+    overview 방출(#62 U2): overview 는 answer 단계에서 델타를 억눌러 두므로, 검증 통과 여부를
+    아는 유일한 지점인 이 노드가 통과 시 draft_answer 를 통짜 1건으로 방출한다(별도 emit 노드
+    불필요). 검증 0건이면 방출하지 않아 거부 초안이 화면에 나가지 않는다. factual 은 answer 에서
+    이미 라이브로 흘렀으므로 여기서 재방출하지 않는다."""
+
+    def validate_node(state: AgentState, config: RunnableConfig) -> AgentState:
         chunks = _effective_chunks(state)
         validated = validate_for_route(state["route"], state["citations"], chunks)
+        if state["route"] == "overview" and validated:
+            emit = _emit_from_config(config)
+            if emit is not None:
+                emit(state["draft_answer"])
         return {"validated_citations": validated}
 
     return validate_node

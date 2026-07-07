@@ -26,6 +26,7 @@ from graph.nodes import (
     make_rerank_node,
     make_retrieve_node,
     make_router_node,
+    make_validate_node,
 )
 from ports.llm_client import Message
 from ports.reranker import RerankError, RerankResult
@@ -356,6 +357,22 @@ def test_answer_node_without_emit_records_state_only() -> None:
     assert out["citations"] == [RawCitation(chunk_id="c1", quote="근거 문장")]
 
 
+def test_answer_node_overview_suppresses_emit() -> None:
+    """overview 는 answer 단계에서 델타를 흘리지 않는다(#62 U2 버퍼링). 방출은 검증 통과 후
+    validate 노드가 맡으므로, answer 노드는 emit 이 주입돼도 route=overview 면 호출하지 않는다.
+    초안·citations 는 그대로 state 에 기록된다."""
+    llm = _FakeLLM(answer="요약 답변", citations=[("s0", "핵심 요약")])
+    summary = _summary_chunk("s0", start=0, end=90, text="핵심 요약")
+    state = {"query": OVERVIEW_QUERY, "route": "overview", "retrieved_chunks": [summary]}
+
+    received: list[str] = []
+    out = make_answer_node(llm)(state, {"configurable": {"emit": received.append}})
+
+    assert received == []  # overview 는 answer 단계에서 미방출
+    assert out["draft_answer"] == "요약 답변"
+    assert out["citations"] == [RawCitation(chunk_id="s0", quote="핵심 요약")]
+
+
 def test_answer_node_context_formats_mmss_and_excludes_sparse_only() -> None:
     llm = _FakeLLM(answer="x", citations=[])
     payload = _chunk(
@@ -428,6 +445,76 @@ def test_answer_node_overview_has_no_context_cap() -> None:
 
     user_message = llm.seen_messages[-1].content
     assert f"[청크 s{ANSWER_CONTEXT_TOP_N + 2}]" in user_message  # cap 초과분도 포함
+
+
+# --- validate ----------------------------------------------------------------
+
+
+def test_validate_node_overview_emits_answer_after_grounding() -> None:
+    """overview 는 검증 통과 시 validate 노드가 draft_answer 를 통짜 1건으로 방출한다(버퍼링
+    해소 지점). answer 단계가 억눌러 둔 답을 검증이라는 유일한 앎의 지점에서 내보낸다."""
+    summary = _summary_chunk("s0", start=0, end=90, text="핵심 요약 텍스트")
+    state = {
+        "route": "overview",
+        "citations": [RawCitation(chunk_id="s0", quote="핵심 요약")],
+        "draft_answer": "이 영상은 세 가지 핵심을 다룹니다",
+        "retrieved_chunks": [summary],
+    }
+
+    received: list[str] = []
+    out = make_validate_node()(state, {"configurable": {"emit": received.append}})
+
+    assert received == ["이 영상은 세 가지 핵심을 다룹니다"]  # 통짜 1건
+    assert [c.chunk_id for c in out["validated_citations"]] == ["s0"]
+
+
+def test_validate_node_overview_suppresses_emit_when_grounding_fails() -> None:
+    """overview 검증 0건이면 거부 초안을 방출하지 않는다(#62 U2 완료 기준 — 거짓 거부 비노출)."""
+    summary = _summary_chunk("s0", start=0, end=90, text="핵심 요약 텍스트")
+    state = {
+        "route": "overview",
+        "citations": [RawCitation(chunk_id="s0", quote="요약에 없는 엉뚱한 인용")],
+        "draft_answer": "이 영상에는 그 내용이 없습니다",
+        "retrieved_chunks": [summary],
+    }
+
+    received: list[str] = []
+    out = make_validate_node()(state, {"configurable": {"emit": received.append}})
+
+    assert received == []  # 검증 실패 초안 미방출
+    assert out["validated_citations"] == []
+
+
+def test_validate_node_factual_does_not_reemit() -> None:
+    """factual 은 answer 단계에서 이미 라이브로 흘렀으므로 validate 가 재방출하지 않는다."""
+    seg = Segment(start_sec=18, end_sec=24, text="렌더링 후에 실행됩니다")
+    state = {
+        "route": "factual",
+        "citations": [RawCitation(chunk_id="c1", quote="렌더링 후에 실행됩니다")],
+        "draft_answer": "useEffect 는 렌더링 후에 실행됩니다",
+        "reranked_chunks": [_chunk("c1", segments=(seg,), text="렌더링 후에 실행됩니다")],
+    }
+
+    received: list[str] = []
+    out = make_validate_node()(state, {"configurable": {"emit": received.append}})
+
+    assert received == []  # factual 재방출 금지
+    assert [c.chunk_id for c in out["validated_citations"]] == ["c1"]
+
+
+def test_validate_node_overview_without_emit_still_validates() -> None:
+    """emit 미주입(eval·비스트리밍) 경로에서도 검증은 정상 수행되고 방출만 생략된다."""
+    summary = _summary_chunk("s0", start=0, end=90, text="핵심 요약 텍스트")
+    state = {
+        "route": "overview",
+        "citations": [RawCitation(chunk_id="s0", quote="핵심 요약")],
+        "draft_answer": "이 영상은 세 가지 핵심을 다룹니다",
+        "retrieved_chunks": [summary],
+    }
+
+    out = make_validate_node()(state, {})
+
+    assert [c.chunk_id for c in out["validated_citations"]] == ["s0"]
 
 
 def test_answer_output_schema_citation_has_no_anchor() -> None:

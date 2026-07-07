@@ -6,11 +6,14 @@ graph 는 부품 호출만 하고 정책 판단은 남겨 둔다(graph/state.py 
 0건이면 no_grounding" 을 결론낸다. 검색 게이트(근거 0건이면 토큰 흘리기 전 차단)도 그래프
 조건부 엣지가 수행하며, 그 경로는 validate 미경유 = 키 부재 = 인용 0건으로 같은 결론에 닿는다.
 
-스트리밍은 호출자가 넘긴 emit 콜백으로 흘리고(answer_node 가 config 로 받아 호출), 종료 시
-결과 객체를 반환한다. 동기→비동기(SSE) 변환·delta 프레이밍은 transport(api/U7)가 담당한다.
+스트리밍은 호출자가 넘긴 emit 콜백으로 흘리고 종료 시 결과 객체를 반환한다. factual 은
+answer_node 가 델타로 흘리고, overview 는 검증 통과 후 validate 노드가 통짜로 방출한다(#62 U2
+버퍼링 — 검증 실패한 거부 초안은 방출되지 않는다). 동기→비동기(SSE) 변환·delta 프레이밍은
+transport(api/U7)가 담당한다.
 
-no_grounding 두 경우(게이트 차단 = 델타 전 / 사후 citation 0 = 델타 후)는 동일한 AskNoGrounding
-으로 귀결된다. 차이는 그 앞에 델타가 흘렀는지뿐이고, 그것은 emit 호출 여부로 자연히 드러난다.
+no_grounding 세 경우(게이트 차단 / factual 사후 citation 0 / overview 사후 citation 0)는 동일한
+AskNoGrounding 으로 귀결된다. 화면 노출 여부는 route 별로 다르다: factual 은 사후 0건이라도 앞서
+델타가 이미 흘렀고, overview 는 버퍼링 덕에 어느 경우든 델타가 흐르지 않는다.
 
 외부 의존(LLM·retrieve) 자체의 실패는 graph.invoke 가 throw 하며, 여기서 잡지 않고 전파한다
 (catch-all 금지 — 사일런트 실패 방지, api 레이어가 HTTP/error 로 매핑).

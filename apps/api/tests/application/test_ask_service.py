@@ -264,7 +264,7 @@ def test_overview_anchors_citation_to_chapter_start() -> None:
         emit=received.append,
     )
 
-    assert "".join(received) == ANSWER
+    assert received == [ANSWER]  # overview 는 검증 통과 후 통짜 1건 방출(#62 U2 버퍼링)
     assert isinstance(result, AskSuccess)
     assert result.route == "overview"
     assert result.reranker_used is False  # overview 는 rerank 를 우회 → 키 부재 → False
@@ -274,7 +274,8 @@ def test_overview_anchors_citation_to_chapter_start() -> None:
 
 
 def test_overview_quote_mismatch_gives_no_grounding() -> None:
-    """overview 에서 quote 가 요약 텍스트에 없으면 사후 안전망으로 no_grounding."""
+    """overview 에서 quote 가 요약 텍스트에 없으면 검증 0건 → no_grounding. 이때 거부 초안은
+    화면에 방출되지 않는다(#62 U2 버퍼링 — 검증 통과 전에는 델타를 흘리지 않음)."""
     received: list[str] = []
     graph = _graph(
         hits=[_summary_hit("dQw:summary:1", start=300, end=600, text=SUMMARY_TEXT)],
@@ -294,7 +295,7 @@ def test_overview_quote_mismatch_gives_no_grounding() -> None:
         emit=received.append,
     )
 
-    assert received != []  # 게이트 통과해 델타는 흐름
+    assert received == []  # 검증 실패 초안은 미방출(#62 U2 버퍼링)
     assert isinstance(result, AskNoGrounding)
 
 
