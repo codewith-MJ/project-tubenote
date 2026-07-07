@@ -1,4 +1,4 @@
-"""Ask 그래프 컴파일: START → Router → Retrieve → [게이트] → (Rerank) → Answer → Validate → END.
+"""Ask 그래프 컴파일: START → Router → Retrieve → [게이트] → (Rerank) → Answer → Validate → [게이트] → END.
 
 노드 간 직접 호출 없이 엣지로만 전이한다(CLAUDE §3.2). 어댑터는 빌드 시 노드에 바인딩하고,
 요청별 emit 콜백은 invoke 시 config["configurable"]["emit"] 로 주입한다(graph/nodes 참조).
@@ -8,6 +8,9 @@ Retrieve 직후 검색 게이트(grounding_gate)가 인용 가능한 근거가 �
 Answer 가 토큰을 흘리기 전에 끊는다. 게이트는 route-aware 3-way: factual 은 Rerank 를 거쳐
 Answer, overview 는 Rerank 를 우회해 곧장 Answer 로 간다. Rerank 는 Reranker 포트로 query
 관련도 상위 RERANK_TOP_K 를 추려 Answer 로 넘긴다.
+Validate 뒤 검증 게이트(validation_gate)는 검증된 인용이 있으면 END, overview 가 0건이면
+Fallback 노드로 보내 route 를 factual 로 교정하고 Retrieve 부터 재진입시킨다(#62 U3 — 오분류로
+인한 거짓 거부 방지). fallback_used 래치로 재진입은 1회, overview→factual 단방향만.
 """
 
 from langgraph.graph import END, START, StateGraph
@@ -16,10 +19,12 @@ from langgraph.graph.state import CompiledStateGraph
 from graph.nodes import (
     grounding_gate,
     make_answer_node,
+    make_fallback_node,
     make_rerank_node,
     make_retrieve_node,
     make_router_node,
     make_validate_node,
+    validation_gate,
 )
 from graph.state import AgentState
 from ports.embedder import Embedder
@@ -44,6 +49,7 @@ def build_ask_graph(
     graph.add_node("rerank", make_rerank_node(reranker))
     graph.add_node("answer", make_answer_node(llm))
     graph.add_node("validate", make_validate_node())
+    graph.add_node("fallback", make_fallback_node())
 
     graph.add_edge(START, "router")
     graph.add_edge("router", "retrieve")
@@ -53,7 +59,9 @@ def build_ask_graph(
     )
     graph.add_edge("rerank", "answer")
     graph.add_edge("answer", "validate")
-    graph.add_edge("validate", END)
+    # 검증 게이트: 검증된 인용이 있으면 END / overview 가 0건이면 fallback 으로 factual 재검색(#62 U3).
+    graph.add_conditional_edges("validate", validation_gate, {"fallback": "fallback", END: END})
+    graph.add_edge("fallback", "retrieve")
 
     return graph.compile()
 

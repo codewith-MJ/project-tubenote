@@ -17,6 +17,10 @@ answer_node 설계 요지:
 - overview 답변은 answer 단계에서 방출하지 않고 검증 통과 후 validate 노드가 통짜로 흘린다
   (#62 U2 버퍼링 — 검증 실패한 거부 초안을 화면에 내보내지 않기 위함). factual 은 answer 에서
   라이브 스트리밍한다.
+- overview 답변이 검증 0건이면 fallback 노드가 route 를 factual 로 교정해 caption 을 재검색한다
+  (#62 U3 — validation_gate 조건부 분기). fallback_used 래치로 재진입 1회 제한, overview→factual
+  단방향만. 트리거는 "답변 후 검증 0건" 단독 — 검색 게이트 END(검색 0건, validate 미경유)는
+  트리거가 아니다(overview 검색 0건은 인덱싱된 영상엔 사실상 불가).
 """
 
 import logging
@@ -232,6 +236,38 @@ def make_validate_node() -> "StateNode[AgentState, None]":
         return {"validated_citations": validated}
 
     return validate_node
+
+
+def validation_gate(state: AgentState) -> str:
+    """검증 게이트: 검증된 인용이 있으면 END, overview 가 0건이면 fallback 으로 재검색.
+
+    grounding_gate 선례를 따르는 조건부 엣지 함수(어댑터 바인딩 없음). answer→validate 뒤에서만
+    도달하므로 validated_citations 는 항상 세팅돼 있다. 트리거는 "검증 0건" 단독 — 검색 게이트
+    END(검색 0건, validate 미경유)는 여기 오지 않는다. fallback 은 overview→factual 단방향이고
+    fallback_used 래치로 1회만 발동한다(래치 소진·factual 0건 → END = no_grounding, AskService 결론)."""
+    if state["validated_citations"]:
+        return END
+    if state["route"] == "overview" and not state.get("fallback_used"):
+        return "fallback"
+    return END
+
+
+def make_fallback_node() -> "StateNode[AgentState, None]":
+    """fallback 노드를 만든다 — overview 검증 0건 시 route 를 factual 로 교정해 재진입시킨다.
+
+    라우터 원 분류(overview)는 original_route 로 보존하고 fallback_used 래치를 세운다. 어댑터
+    바인딩은 없지만 make_* 팩토리 형태를 유지한다(make_validate_node 선례 — 빌드 배선 일관성).
+    명시 흔적으로 재진입을 로그에 남긴다(사일런트 금지 — 민감 정보 없음)."""
+
+    def fallback_node(state: AgentState) -> AgentState:
+        logger.info("overview 인용 검증 0건 — factual 폴백 재진입: video_id=%s", state["video_id"])
+        return {
+            "route": "factual",
+            "original_route": state["route"],
+            "fallback_used": True,
+        }
+
+    return fallback_node
 
 
 def _effective_chunks(state: AgentState) -> list[RetrievedChunk]:

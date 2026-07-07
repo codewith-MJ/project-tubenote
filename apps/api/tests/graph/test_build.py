@@ -250,6 +250,124 @@ def test_ask_graph_overview_rejected_answer_is_never_emitted() -> None:
     assert final["draft_answer"] == "이 영상에는 그 내용이 없습니다"  # 초안은 state 에 잔존
 
 
+class _SourceAwareVectorStore:
+    """source 별로 다른 hit 을 돌려주는 가짜 벡터스토어 (#62 U3 fallback 재진입 검증용).
+
+    실제 Qdrant 단일 collection + source payload 필드(ADR 0003)를 흉내낸다. overview 1차는
+    summary(source=summary)를, fallback 으로 route 가 factual 로 교정된 2차는 caption
+    (source=caption)을 검색하므로, 재진입 전후 검색 결과가 달라지는 것을 재현한다."""
+
+    def __init__(self, *, summary: list[SearchHit], caption: list[SearchHit]) -> None:
+        self._by_source = {"summary": summary, "caption": caption}
+
+    def search(
+        self, query_vector: Any, *, video_id: str, source: str, top_k: int
+    ) -> list[SearchHit]:
+        return self._by_source.get(source, [])
+
+
+def test_ask_graph_falls_back_to_factual_when_overview_ungrounded() -> None:
+    """overview 답변이 인용 검증 0건이면 factual 로 route 교정 후 caption 을 재검색해 답한다.
+
+    라우터 원 분류(overview)는 original_route 로 보존하고, 실제 답변 경로는 factual 로 바뀐다.
+    1차 overview 초안은 버퍼링(미방출)돼 있었고, 2차 factual 답변만 라이브로 흐른다."""
+    answer = "useEffect 는 렌더링 후에 실행됩니다"
+    reranker = _SpyReranker()
+    graph = build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_SourceAwareVectorStore(
+            summary=[_summary_hit("s0", start=0, end=90, text="이 영상의 개요 요약")],
+            caption=[_hit("c1", start=18, end=24, text="useEffect 는 렌더링 후에 실행됩니다")],
+        ),
+        sparse_index=_FakeSparseIndex([("c1", 2.0)]),
+        # citation chunk_id=c1 은 overview 1차 후보(s0)에 없어 검증 0건 → fallback.
+        # 2차 factual 은 caption c1 의 자막 매칭으로 통과한다.
+        llm=_FakeLLM(
+            answer=answer,
+            citations=[("c1", "useEffect 는 렌더링 후에 실행됩니다")],
+            route="overview",
+        ),
+        reranker=reranker,
+    )
+
+    received: list[str] = []
+    final = graph.invoke(
+        {"query": "useEffect 언제 실행돼?", "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": received.append}},
+    )
+
+    assert final["route"] == "factual"  # route 교정
+    assert final["original_route"] == "overview"  # 라우터 원 분류 보존
+    assert final["fallback_used"] is True
+    # 2차 factual 검증 통과 — 자막 segment 매칭으로 anchor 도출.
+    assert [(c.chunk_id, c.anchor_sec) for c in final["validated_citations"]] == [("c1", 18)]
+    # 재진입 state replace: retrieved_chunks 가 caption(2차)으로 교체된다.
+    assert [c.chunk_id for c in final["retrieved_chunks"]] == ["c1"]
+    # 2차 answer 는 factual 이라 라이브 스트리밍. 1차 overview 통짜·2차 validate 통짜 방출은 없다.
+    assert "".join(received) == answer
+    assert len(received) > 1
+
+
+def test_ask_graph_fallback_does_not_loop_when_factual_also_ungrounded() -> None:
+    """fallback 후 2차 factual 도 검증 0건이면 래치가 재발동을 막고 그래프가 정상 종료한다."""
+    reranker = _SpyReranker()
+    graph = build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_SourceAwareVectorStore(
+            summary=[_summary_hit("s0", start=0, end=90, text="개요 요약")],
+            caption=[_hit("c1", start=18, end=24, text="실제 자막 내용")],
+        ),
+        sparse_index=_FakeSparseIndex([("c1", 2.0)]),
+        # quote 가 어느 소스 텍스트에도 없어 1차·2차 모두 검증 0건.
+        llm=_FakeLLM(
+            answer="이 영상에는 그 내용이 없습니다",
+            citations=[("c1", "어디에도 없는 엉뚱한 인용")],
+            route="overview",
+        ),
+        reranker=reranker,
+    )
+
+    final = graph.invoke(
+        {"query": "질문", "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": [].append}},
+    )
+
+    assert final["fallback_used"] is True  # 발동은 하되
+    assert final["route"] == "factual"  # route 교정 후
+    assert final["validated_citations"] == []  # 2차도 0건
+    assert reranker.calls == 1  # factual 경로는 정확히 1회만(재진입 루프 아님)
+
+
+def test_ask_graph_factual_ungrounded_does_not_fall_back() -> None:
+    """factual 이 검색·답변은 했으나 검증 0건이면 fallback 하지 않고 END(단방향 overview→factual)."""
+    reranker = _SpyReranker()
+    graph = build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_SourceAwareVectorStore(
+            summary=[],
+            caption=[_hit("c1", start=18, end=24, text="실제 자막 내용")],
+        ),
+        sparse_index=_FakeSparseIndex([("c1", 2.0)]),
+        llm=_FakeLLM(
+            answer="답",
+            citations=[("c1", "자막에 없는 엉뚱한 인용")],  # factual 검증 0건
+            route="factual",
+        ),
+        reranker=reranker,
+    )
+
+    final = graph.invoke(
+        {"query": "질문", "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": [].append}},
+    )
+
+    assert final["route"] == "factual"
+    assert final["validated_citations"] == []
+    assert "fallback_used" not in final  # 미발동
+    assert "original_route" not in final
+    assert reranker.calls == 1  # factual 경로 1회, 재진입 없음
+
+
 def test_routing_graph_runs_router_only() -> None:
     """라우터 전용 그래프(#48 Routing Eval)는 router 만 돌아 route 를 채우고 검색은 미실행."""
     graph = build_routing_graph(_FakeLLM(answer="X", citations=[("c1", "X")], route="overview"))
