@@ -197,21 +197,20 @@ def make_rerank_node(reranker: Reranker) -> "StateNode[AgentState, None]":
 
 
 def make_answer_node(llm: LLMClient) -> "StateNode[AgentState, None]":
-    """LLMClient 를 바인딩한 answer 노드를 만든다.
+    """LLMClient 를 바인딩한 answer 노드를 만든다. 초안·날것 citations 만 state 에 기록한다.
 
-    #62 U5 전면 버퍼링으로 answer 단계는 델타를 흘리지 않는다(emit=None 고정). 검증 통과 후
-    방출은 validate 노드가 맡는다. config 파라미터는 노드 시그니처 일관성으로 유지하나 이제 emit
-    을 꺼내 쓰지 않는다."""
+    #62 U5 전면 버퍼링으로 answer 단계는 델타를 흘리지 않는다(emit=None 고정 방출). 검증 통과 후
+    방출은 validate 노드가 맡으므로 이 노드는 emit(config)을 받지 않는다 — emit 을 못 쓰게 하는
+    것이 "answer 는 스트리밍하지 않는다"의 구조적 보장이다."""
 
-    def answer_node(state: AgentState, config: RunnableConfig) -> AgentState:
+    def answer_node(state: AgentState) -> AgentState:
         route = state["route"]
+        context_chunks = _select_context(_effective_chunks(state), route)
+        messages = _build_messages(state["query"], context_chunks, route)
         # factual·overview 모두 answer 단계에서 델타를 억눌러 둔다(#62 U5 전면 버퍼링). 검증 통과
         # 후 validate 노드가 통짜로 방출하므로, 검증에 실패한 거부 초안은 어느 route 든 화면에
         # 나가지 않는다(실시간 스트리밍은 결정적 인용 검증과 상충 → 번복 없음을 택함, ADR U8).
-        emit = None
-        context_chunks = _select_context(_effective_chunks(state), route)
-        messages = _build_messages(state["query"], context_chunks, route)
-        result = llm.stream_structured(messages, AnswerOutput, emit=emit)
+        result = llm.stream_structured(messages, AnswerOutput, emit=None)
         citations = [RawCitation(chunk_id=c.chunk_id, quote=c.quote) for c in result.citations]
         return {"draft_answer": result.answer, "citations": citations}
 
