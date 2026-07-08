@@ -793,6 +793,64 @@ def test_ask_history_list_by_video_returns_rows_newest_first(
     assert rows[1].citations == citations  # jsonb → list/dict 왕복
 
 
+def test_ask_history_round_trip_fallback_fields(
+    db_engine: Engine, make_user: Callable[[], str]
+) -> None:
+    """fallback 발동 형상(route 교정 + original_route + 래치) 저장→조회 왕복 검증.
+
+    어댑터 INSERT·SELECT·row→DTO 매핑 전 경로를 실 DB 로 통과시킨다.
+    """
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    store.save(
+        AskHistoryRecord(
+            ask_id=str(uuid.uuid4()),
+            user_id=user_id,
+            video_id=VIDEO_ID,
+            query="질문",
+            answer="답변",
+            citations=None,
+            route="factual",  # fallback 으로 교정된 실제 경로
+            latency_ms=42,
+            error_code=None,
+            original_route="overview",  # 라우터 원 분류
+            fallback_used=True,
+        )
+    )
+
+    record = store.list_by_video(user_id, VIDEO_ID, 100).records[0]
+
+    assert record.route == "factual"
+    assert record.original_route == "overview"
+    assert record.fallback_used is True
+
+
+def test_ask_history_round_trip_defaults(db_engine: Engine, make_user: Callable[[], str]) -> None:
+    """fallback 필드 미지정 저장 → 조회 시 original_route=None·fallback_used=False 왕복."""
+    user_id = make_user()
+    PostgresVideoStore(db_engine).create(VIDEO_ID, "제목", 600)
+    store = PostgresAskHistoryStore(db_engine)
+    store.save(
+        AskHistoryRecord(
+            ask_id=str(uuid.uuid4()),
+            user_id=user_id,
+            video_id=VIDEO_ID,
+            query="질문",
+            answer="답변",
+            citations=None,
+            route="factual",
+            latency_ms=10,
+            error_code=None,
+        )
+    )
+
+    record = store.list_by_video(user_id, VIDEO_ID, 100).records[0]
+
+    assert record.original_route is None
+    assert record.fallback_used is False
+
+
 def test_ask_history_list_by_video_respects_limit(
     db_engine: Engine, make_user: Callable[[], str]
 ) -> None:

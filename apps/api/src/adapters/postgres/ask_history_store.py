@@ -13,16 +13,17 @@ from ports.ask_history_store import AskHistoryCursor, AskHistoryPage, AskHistory
 
 _INSERT = (
     "insert into ask_history "
-    "(ask_id, user_id, video_id, query, answer, citations, route, latency_ms, error_code) "
+    "(ask_id, user_id, video_id, query, answer, citations, route, latency_ms, error_code, "
+    "original_route, fallback_used) "
     "values (:ask_id, :user_id, :video_id, :query, :answer, cast(:citations as jsonb), "
-    ":route, :latency_ms, :error_code)"
+    ":route, :latency_ms, :error_code, :original_route, :fallback_used)"
 )
 
 # keyset 페이지네이션: (created_at, ask_id) DESC 정렬, has_more 판정용으로 limit+1 건을 가져온다.
 # ask_history_user_video_created_ask_idx 가 필터·정렬을 그대로 커버.
 _LIST_SELECT = (
     "select ask_id, user_id, video_id, query, answer, citations, route, "
-    "latency_ms, error_code, created_at "
+    "latency_ms, error_code, created_at, original_route, fallback_used "
     "from ask_history "
     "where user_id = :user_id and video_id = :video_id "
 )
@@ -57,6 +58,8 @@ class PostgresAskHistoryStore:
                     "route": record.route,
                     "latency_ms": record.latency_ms,
                     "error_code": record.error_code,
+                    "original_route": record.original_route,
+                    "fallback_used": record.fallback_used,
                 },
             )
 
@@ -102,6 +105,8 @@ class PostgresAskHistoryStore:
                 latency_ms=row.latency_ms,
                 error_code=row.error_code,
                 created_at=row.created_at,
+                original_route=row.original_route,
+                fallback_used=row.fallback_used,
             )
             for row in page_rows
         ]
