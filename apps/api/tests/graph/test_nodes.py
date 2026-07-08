@@ -64,7 +64,8 @@ class _FakeSparseIndex:
 
 
 class _FakeLLM:
-    """stream_structured 로 answer 를 델타로 흘리고 정해진 AnswerOutput 을 돌려주는 fake."""
+    """정해진 AnswerOutput 을 돌려주는 fake. answer_node 가 emit=None 으로 호출하므로(#62 U5 전면
+    버퍼링) 스트리밍하지 않고 결과만 반환한다."""
 
     def __init__(self, *, answer: str, citations: list[tuple[str, str]]) -> None:
         self._answer = answer
@@ -85,9 +86,6 @@ class _FakeLLM:
         text_field: str = "answer",
     ) -> BaseModel:
         self.seen_messages = messages
-        if emit is not None:
-            for i in range(0, len(self._answer), 3):
-                emit(self._answer[i : i + 3])
         return schema(
             answer=self._answer,
             citations=[{"chunk_id": cid, "quote": q} for cid, q in self._citations],

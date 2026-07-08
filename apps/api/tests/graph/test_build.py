@@ -63,9 +63,6 @@ class _FakeLLM:
         emit: Any = None,
         text_field: str = "answer",
     ) -> BaseModel:
-        if emit is not None:
-            for i in range(0, len(self._answer), 4):
-                emit(self._answer[i : i + 4])
         return schema(
             answer=self._answer,
             citations=[{"chunk_id": cid, "quote": q} for cid, q in self._citations],
