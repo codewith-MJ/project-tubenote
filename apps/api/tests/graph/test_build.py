@@ -128,8 +128,8 @@ def test_ask_graph_runs_factual_path_end_to_end() -> None:
     assert [c.chunk_id for c in final["citations"]] == ["c1"]
     # validate 노드가 그래프 안에서 검증을 마쳐 anchor 는 픽스처 segment 의 start_sec 로 도출된다.
     assert [(c.chunk_id, c.anchor_sec) for c in final["validated_citations"]] == [("c1", 18)]
-    assert "".join(received) == answer
-    assert len(received) > 1  # factual 은 answer 단계에서 라이브 스트리밍(통짜化 회귀 방지)
+    # factual 도 검증 통과 후 validate 노드가 통짜 1건으로 방출한다(#62 U5 전면 버퍼링).
+    assert received == [answer]
 
 
 def _build(*, hits: list[SearchHit], sparse: list[tuple[str, float]], reranker: Any = None) -> Any:
@@ -270,7 +270,8 @@ def test_ask_graph_falls_back_to_factual_when_overview_ungrounded() -> None:
     """overview 답변이 인용 검증 0건이면 factual 로 route 교정 후 caption 을 재검색해 답한다.
 
     라우터 원 분류(overview)는 original_route 로 보존하고, 실제 답변 경로는 factual 로 바뀐다.
-    1차 overview 초안은 버퍼링(미방출)돼 있었고, 2차 factual 답변만 라이브로 흐른다."""
+    1차 overview 초안·2차 factual 답변 모두 버퍼링(#62 U5)돼, 2차 검증 통과 후 통짜 1건만 흐른다
+    (번복 없음 — 1차 거부 초안도 2차 생성 중 델타도 화면에 나가지 않는다)."""
     answer = "useEffect 는 렌더링 후에 실행됩니다"
     reranker = _SpyReranker()
     graph = build_ask_graph(
@@ -303,9 +304,9 @@ def test_ask_graph_falls_back_to_factual_when_overview_ungrounded() -> None:
     assert [(c.chunk_id, c.anchor_sec) for c in final["validated_citations"]] == [("c1", 18)]
     # 재진입 state replace: retrieved_chunks 가 caption(2차)으로 교체된다.
     assert [c.chunk_id for c in final["retrieved_chunks"]] == ["c1"]
-    # 2차 answer 는 factual 이라 라이브 스트리밍. 1차 overview 통짜·2차 validate 통짜 방출은 없다.
-    assert "".join(received) == answer
-    assert len(received) > 1
+    # 2차 factual 도 버퍼링돼 검증 통과 후 validate 가 통짜 1건 방출. 1차 거부 초안·2차 생성
+    # 델타는 화면에 나가지 않는다(#62 U5 — 번복 없음).
+    assert received == [answer]
 
 
 def test_ask_graph_fallback_does_not_loop_when_factual_also_ungrounded() -> None:

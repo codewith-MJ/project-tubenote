@@ -320,7 +320,9 @@ def test_rerank_node_maps_indices_to_text_candidates_only() -> None:
 # --- answer ------------------------------------------------------------------
 
 
-def test_answer_node_emits_deltas_and_records_state() -> None:
+def test_answer_node_buffers_and_records_state() -> None:
+    """factual 도 answer 단계에서 델타를 흘리지 않는다(#62 U5 전면 버퍼링). emit 이 주입돼도
+    호출하지 않고 초안·citations 만 state 에 기록한다. 방출은 검증 통과 후 validate 가 맡는다."""
     llm = _FakeLLM(
         answer="useEffect 는 렌더링 후에 실행됩니다 [00:18]",
         citations=[("c1", "useEffect 는 렌더링 후에 실행됩니다")],
@@ -335,7 +337,7 @@ def test_answer_node_emits_deltas_and_records_state() -> None:
     received: list[str] = []
     out = make_answer_node(llm)(state, {"configurable": {"emit": received.append}})
 
-    assert "".join(received) == "useEffect 는 렌더링 후에 실행됩니다 [00:18]"
+    assert received == []  # factual 도 answer 단계에서 미방출
     assert out["draft_answer"] == "useEffect 는 렌더링 후에 실행됩니다 [00:18]"
     assert out["citations"] == [
         RawCitation(chunk_id="c1", quote="useEffect 는 렌더링 후에 실행됩니다")
@@ -485,8 +487,9 @@ def test_validate_node_overview_suppresses_emit_when_grounding_fails() -> None:
     assert out["validated_citations"] == []
 
 
-def test_validate_node_factual_does_not_reemit() -> None:
-    """factual 은 answer 단계에서 이미 라이브로 흘렀으므로 validate 가 재방출하지 않는다."""
+def test_validate_node_factual_emits_answer_after_grounding() -> None:
+    """factual 도 answer 단계에서 버퍼링되므로(#62 U5), 검증 통과 시 validate 가 draft_answer 를
+    통짜 1건으로 방출한다(overview 와 동일 경로 — route 무관)."""
     seg = Segment(start_sec=18, end_sec=24, text="렌더링 후에 실행됩니다")
     state = {
         "route": "factual",
@@ -498,7 +501,7 @@ def test_validate_node_factual_does_not_reemit() -> None:
     received: list[str] = []
     out = make_validate_node()(state, {"configurable": {"emit": received.append}})
 
-    assert received == []  # factual 재방출 금지
+    assert received == ["useEffect 는 렌더링 후에 실행됩니다"]  # 검증 통과 후 통짜 1건
     assert [c.chunk_id for c in out["validated_citations"]] == ["c1"]
 
 

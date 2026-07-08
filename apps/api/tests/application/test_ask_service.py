@@ -2,8 +2,10 @@
 
 검증 대상(U6 정책):
 - 검색 게이트: 인용 가능한 근거 0건이면 토큰 한 개도 흘리기 전(emit 미호출) no_grounding.
-- 사후 안전망: 게이트는 통과했지만(델타는 흘렀지만) 유효 citation 0건이면 no_grounding.
-- 정상: 델타 누적 == 답 전체, anchor 는 매칭 Segment.start_sec(서버 도출), route=factual.
+- 사후 안전망: 게이트는 통과했으나 유효 citation 0건이면 no_grounding(factual 도 #62 U5 전면
+  버퍼링이라 검증 실패 시 델타가 흐르지 않는다 — 초안만 state 에 보존).
+- 정상: 검증 통과 후 validate 가 통짜 1건 방출(델타 == 답 전체), anchor 는 매칭 Segment.start_sec
+  (서버 도출), route=factual.
 - emit=None 도 정상 동작(비스트리밍 호출).
 """
 
@@ -195,7 +197,7 @@ def test_sparse_only_chunk_gives_no_grounding() -> None:
     assert isinstance(result, AskNoGrounding)
 
 
-def test_grounded_answer_streams_and_derives_anchor() -> None:
+def test_grounded_answer_emits_after_validation_and_derives_anchor() -> None:
     received: list[str] = []
     result = _ask(
         hits=[_hit("c1", start=18, end=24, text=QUOTE)],
@@ -204,7 +206,7 @@ def test_grounded_answer_streams_and_derives_anchor() -> None:
         emit=received.append,
     )
 
-    assert "".join(received) == ANSWER  # 델타 누적 == 답 전체
+    assert received == [ANSWER]  # factual 도 검증 통과 후 validate 가 통짜 1건 방출(#62 U5)
     assert isinstance(result, AskSuccess)
     assert result.route == "factual"
     assert result.reranker_used is True  # factual 은 rerank 노드를 거친다
@@ -215,9 +217,10 @@ def test_grounded_answer_streams_and_derives_anchor() -> None:
     assert isinstance(result.ask_id, str) and result.ask_id  # 히스토리 매핑용 식별자 노출
 
 
-def test_quote_mismatch_gives_no_grounding_after_streaming() -> None:
+def test_quote_mismatch_gives_no_grounding_without_emitting() -> None:
     received: list[str] = []
-    # 게이트는 통과(본문 있음)해 델타는 흐르지만, quote 가 어느 Segment 와도 안 맞아 citation 탈락.
+    # 게이트는 통과(본문 있음)하나 quote 가 어느 Segment 와도 안 맞아 citation 탈락. factual 도
+    # 버퍼링(#62 U5)이라 검증 실패 시 validate 가 방출하지 않아 델타가 하나도 나가지 않는다.
     result = _ask(
         hits=[_hit("c1", start=18, end=24, text=QUOTE)],
         sparse=[("c1", 2.0)],
@@ -225,7 +228,7 @@ def test_quote_mismatch_gives_no_grounding_after_streaming() -> None:
         emit=received.append,
     )
 
-    assert received != []  # 이미 스트리밍됨(사후 안전망)
+    assert received == []  # 검증 실패 거부 초안 미방출(전면 버퍼링)
     assert isinstance(result, AskNoGrounding)
 
 
@@ -397,8 +400,9 @@ def test_no_grounding_before_streaming_persists_row_without_answer() -> None:
     assert record.route == "factual"
 
 
-def test_no_grounding_after_streaming_persists_draft_answer() -> None:
-    # 사후 안전망(quote mismatch): 게이트 통과로 델타가 흘러 draft_answer 가 보존된다.
+def test_no_grounding_after_answer_persists_draft_answer() -> None:
+    # 사후 안전망(quote mismatch): 게이트 통과로 answer_node 가 실행돼 draft_answer 가 state 에
+    # 남아 보존된다(#62 U5 버퍼링이라 화면엔 델타가 안 나가도 초안은 기록된다).
     store = _FakeAskHistoryStore()
     result = _ask(
         hits=[_hit("c1", start=18, end=24, text=QUOTE)],
