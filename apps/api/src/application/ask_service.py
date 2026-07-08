@@ -15,6 +15,10 @@ no_grounding 세 경우(게이트 차단 / factual 사후 citation 0 / overview 
 AskNoGrounding 으로 귀결된다. 전면 버퍼링이라 화면 노출은 route 무관하게 일관된다: 검증 통과
 전에는 어느 route 든 델타가 흐르지 않으므로, no_grounding 이면 화면에 아무 델타도 나가지 않는다.
 
+fallback(overview→factual, #62 U3) 산출인 original_route/fallback_used 는 성공·no_grounding 두
+결과 경로의 ask_history row 와 AskSuccess 반환 객체에 함께 실어, 라우터 원 분류와 폴백 발동을
+노출·기록한다(done 프레임 노출은 api/routers/ask.py, #62 U6). 미발동이면 None/False.
+
 외부 의존(LLM·retrieve) 자체의 실패는 graph.invoke 가 throw 하며, 여기서 잡지 않고 전파한다
 (catch-all 금지 — 사일런트 실패 방지, api 레이어가 HTTP/error 로 매핑).
 """
@@ -57,6 +61,10 @@ class AskSuccess:
     latency_ms: int
     # 이 답변이 재정렬을 거쳤는지(실패·우회 시 False). 폴백을 클라이언트가 알 수 있게 노출한다.
     reranker_used: bool
+    # overview→factual fallback(#62) 기록. route 는 교정된 factual, original_route 가 라우터 원
+    # 분류(overview)를 보존한다. fallback 미발동이면 None/False(키 부재 = .get 기본값과 일치).
+    original_route: Route | None = None
+    fallback_used: bool = False
 
 
 @dataclass(frozen=True)
@@ -118,6 +126,10 @@ def ask(
     latency_ms = int((time.monotonic() - start) * 1000)
     # overview 는 rerank 를 우회해 키가 없으므로 False(재정렬 안 거침). route 가 우회·실패를 구분한다.
     reranker_used = state.get("reranker_used", False)
+    # fallback 산출(#62 U3) 판독 — 키 부재(미발동)면 None/False. 성공·no_grounding row 와 반환
+    # 객체·done 프레임(#62 U6)에 함께 실어 라우터 원 분류와 폴백 발동을 노출·기록한다.
+    original_route = state.get("original_route")
+    fallback_used = state.get("fallback_used", False)
 
     if not validated:
         # no_grounding: 게이트 차단(델타 전)이면 draft_answer 부재 → None, 사후 실패면 초안 보존.
@@ -133,6 +145,8 @@ def ask(
                 route=route,
                 latency_ms=latency_ms,
                 error_code="no_grounding",
+                original_route=original_route,
+                fallback_used=fallback_used,
             ),
         )
         return AskNoGrounding()
@@ -148,6 +162,8 @@ def ask(
             route=route,
             latency_ms=latency_ms,
             error_code=None,
+            original_route=original_route,
+            fallback_used=fallback_used,
         ),
     )
     return AskSuccess(
@@ -156,6 +172,8 @@ def ask(
         citations=validated,
         latency_ms=latency_ms,
         reranker_used=reranker_used,
+        original_route=original_route,
+        fallback_used=fallback_used,
     )
 
 

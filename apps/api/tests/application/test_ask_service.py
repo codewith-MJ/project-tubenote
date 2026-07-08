@@ -357,6 +357,60 @@ def test_ask_trusts_empty_validated_citations_over_revalidation() -> None:
     assert isinstance(result, AskNoGrounding)
 
 
+# --- fallback 기록 노출 (#62 U6 — state 산출을 반환·history 로 배선) ------------------
+
+
+def test_fallback_success_exposes_original_route_and_flag() -> None:
+    # fallback 재진입 후 factual 로 검증 통과한 state — 노출만 검증(트리거는 U3 담당).
+    # _StubGraph 는 이 state 를 그대로 돌려주므로 성공 저장의 state["draft_answer"] 대괄호
+    # 접근을 위해 draft_answer 를 포함한다.
+    store = _FakeAskHistoryStore()
+    state: dict[str, Any] = {
+        "route": "factual",
+        "original_route": "overview",
+        "fallback_used": True,
+        "retrieved_chunks": [],
+        "reranker_used": True,
+        "draft_answer": ANSWER,
+        "citations": [],
+        "validated_citations": [Citation(chunk_id="c1", quote=QUOTE, anchor_sec=18)],
+    }
+    result = ask(_StubGraph(state), "u1", VIDEO_ID, QUERY, history_store=store)
+
+    assert isinstance(result, AskSuccess)
+    assert result.original_route == "overview"  # 라우터 원 분류 노출
+    assert result.fallback_used is True
+    record = store.saved[0]
+    assert record.route == "factual"  # 실제(교정) 경로
+    assert record.original_route == "overview"
+    assert record.fallback_used is True
+    assert record.error_code is None
+
+
+def test_fallback_no_grounding_persists_original_route_and_flag() -> None:
+    # fallback 재진입 후에도 검증 0건 → no_grounding. route 는 교정된 factual 로 기록하고
+    # original_route 가 원 분류(overview)를 보존한다("route=실제 경로" 규칙을 실패 경로에도 적용).
+    store = _FakeAskHistoryStore()
+    state: dict[str, Any] = {
+        "route": "factual",
+        "original_route": "overview",
+        "fallback_used": True,
+        "retrieved_chunks": [],
+        "reranker_used": True,
+        "draft_answer": ANSWER,
+        "citations": [],
+        "validated_citations": [],
+    }
+    result = ask(_StubGraph(state), "u1", VIDEO_ID, QUERY, history_store=store)
+
+    assert isinstance(result, AskNoGrounding)
+    record = store.saved[0]
+    assert record.route == "factual"
+    assert record.original_route == "overview"
+    assert record.fallback_used is True
+    assert record.error_code == "no_grounding"
+
+
 # --- 영속화 (ask_history) ---------------------------------------------------------
 
 
@@ -381,6 +435,10 @@ def test_success_persists_history_row() -> None:
     assert record.route == "factual"
     assert record.error_code is None
     assert record.latency_ms >= 0
+    assert record.original_route is None  # fallback 미발동 → 원 분류 보존값 없음
+    assert record.fallback_used is False
+    assert result.original_route is None  # 반환 객체에도 비fallback 기본값 노출
+    assert result.fallback_used is False
 
 
 def test_no_grounding_before_streaming_persists_row_without_answer() -> None:

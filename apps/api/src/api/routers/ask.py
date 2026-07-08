@@ -89,6 +89,9 @@ def _terminal_frame(result: AskSuccess | AskNoGrounding) -> str:
             "citations": [asdict(c) for c in result.citations],
             "latency_ms": result.latency_ms,
             "reranker_used": result.reranker_used,
+            # fallback(overview→factual, #62) 노출 — 미발동이면 null/false(키는 항상 존재).
+            "original_route": result.original_route,
+            "fallback_used": result.fallback_used,
         },
     )
 

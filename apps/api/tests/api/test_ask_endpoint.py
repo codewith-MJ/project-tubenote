@@ -355,6 +355,8 @@ def test_ask_streams_answer_with_grounded_citation(
     assert citation["anchor_sec"] == _START_SEC_BY_TEXT[citation["quote"]]
     assert isinstance(payload["latency_ms"], int)
     assert payload["reranker_used"] is True  # factual 은 rerank 노드를 거친다
+    assert payload["original_route"] is None  # 정상 경로는 fallback 미발동
+    assert payload["fallback_used"] is False
 
 
 def test_ask_streams_overview_answer(
@@ -390,6 +392,8 @@ def test_ask_streams_overview_answer(
     assert payload["citations"][0]["anchor_sec"] == 0
     assert isinstance(payload["latency_ms"], int)
     assert payload["reranker_used"] is False  # overview 는 rerank 를 우회
+    assert payload["original_route"] is None  # 정상 overview 경로도 fallback 미발동
+    assert payload["fallback_used"] is False
 
 
 def test_ask_unindexed_video_returns_409(
