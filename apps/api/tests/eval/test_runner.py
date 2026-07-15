@@ -263,3 +263,25 @@ def test_record_reuses_validated_citations_for_anchor() -> None:
     rec = _record_from_state("c1", state, None)
 
     assert rec.predicted_anchor_secs == [84]
+
+
+def test_record_fallback_full_shape() -> None:
+    """fallback full-graph 레코드의 결합 형태를 한 건으로 잠근다(U8 trap 흡수 증명이 의존).
+
+    실제 재진입 후 최종 state: route=factual(2차), original_route=overview(라우터 원 분류),
+    fallback_used=True, validated_citations=2차 factual 검증 결과. 이 한 레코드에서 원 분류 채점·
+    실제 답변 경로·anchor 재사용이 동시에 맞아야 한다(분리 테스트만으론 결합 회귀를 못 잡음).
+    """
+    state: AgentState = {
+        "route": "factual",
+        "original_route": "overview",
+        "fallback_used": True,
+        "validated_citations": [Citation(chunk_id="a", quote="칼파시", anchor_sec=84)],
+    }
+
+    rec = _record_from_state("c1", state, None)
+
+    assert rec.predicted_route == "overview"  # 채점 = 라우터 원 분류(miss 로 정직 집계)
+    assert rec.answer_route == "factual"  # 실제 답 만든 경로
+    assert rec.fallback_used is True
+    assert rec.predicted_anchor_secs == [84]  # 2차 validated_citations 재사용
