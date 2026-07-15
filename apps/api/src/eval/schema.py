@@ -99,7 +99,13 @@ class EvalRunRecord(BaseModel):
     """
 
     case_id: str
-    predicted_route: Route | None = None  # 라우터가 분류한 Route (#48 채점 대상)
+    predicted_route: Route | None = (
+        None  # 라우터 원 분류 (#48 채점 대상). #62: fallback 시 original_route
+    )
+    # #62: fallback 이 route 를 교정하면 실제 답 만든 경로(factual)를 여기 따로 남긴다(채점 아님, 기록·증거용).
+    # fallback 미발동이면 predicted_route 와 같다. 라우터-only 그래프에선 route 그대로.
+    answer_route: Route | None = None
+    fallback_used: bool = False  # #62: overview→factual fallback 재검색이 발동했는지
     retrieved_chunk_ids: list[str] = Field(default_factory=list)
     reranked_chunk_ids: list[str] = Field(default_factory=list)
     # 검색 순위 순서(index 0 = top-1) — MRR·nDCG·Recall@K 가 이 순서에 의존. U4 매핑은
