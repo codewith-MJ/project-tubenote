@@ -112,6 +112,11 @@
 - **route별 분해**: 전체 정확도 한 숫자로는 "어느 방향으로 틀리는지"가 안 보인다(알려진 실패 모드:
   "요약" 같은 키워드 오탐으로 factual 질문이 overview 로 새는 쏠림 — #54 에서 키워드 계층 제거로
   해소). 그래서 `expected_route` 기준으로 factual·overview 각각의 정확도를 따로 낸다.
+- **fallback 시 원 분류로 채점 (#62, ADR 0015)**: overview 검증 인용 0건 → factual 재검색 fallback 이
+  발동하면 최종 state 의 `route`는 교정된 factual 이다. 채점용 `predicted_route`는 라우터 원 분류
+  (`original_route`)를 우선한다 — fallback 이 라우터 실수를 덮어준 것을 라우터 성적으로 치지 않기
+  위해서다. 실제 답을 만든 경로는 `EvalRunRecord.answer_route`, 발동 여부는 `fallback_used`로 함께
+  기록한다(채점에는 쓰지 않는 진단용 필드).
 - **errors**: `predicted_route`가 비어 있는(`None`) 케이스 = 라우팅 단계 전에 실행이 크래시난 경우.
   분모(전체 케이스 수)에는 포함해 라우팅 실패로 집계하되, 별도 `errors` 필드로 노출해 "분류를 틀린 것"과
   "실행이 터진 것"을 리포트에서 구분한다.

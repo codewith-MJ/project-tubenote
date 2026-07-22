@@ -3,7 +3,7 @@
 > **목적**: 사용자가 자연어 질문(`Ask`)을 입력했을 때 LangGraph가 Route 분류 → Specialist 서브그래프(retrieve→rerank→answer) → Citation 강제 검증을 거쳐 응답 SSE를 만드는 흐름을 보여주는 다이어그램.
 > **범위**: Phase 1. `visual` Route(Phase 4), `note_recall` Route(Phase 5 / ADR 0007), Critic 노드 + 재검색 루프(Phase 5 / ADR 0005)는 의도적 제외.
 > **명세 의존**: [ADR 0001](../adr/0001-hybrid-retrieval-with-pluggable-reranker.md), [ADR 0002](../adr/0002-langgraph-router-specialist-pattern.md), [CONTEXT.md §Agent](../../CONTEXT.md), [CONTEXT.md §Reference](../../CONTEXT.md)
-> 버전: v0.1 — 2026-05-21
+> 버전: v0.3 — 2026-07-21
 
 ---
 
@@ -19,8 +19,8 @@ stateDiagram-v2
   Retrieve: 🔍 Retrieve  (impl: retrieve_node)<br/>Dense (Qdrant) + Sparse (BM25)<br/>RRF k=60 (baseline)
   Rerank: 🔀 Rerank  (impl: rerank_node, 조건부)<br/>bge-reranker-v2-m3 (Reranker 포트)
   Answer: ✍️ Answer  (impl: answer_node)<br/>JSON {answer, citations[]}
-  Validate: 🛡️ AskService.validate<br/>domain.citation (순수 함수)
-  Retry: ♻️ AskService 재호출 (max 1, PRD line 77)
+  Validate: 🛡️ Validate  (impl: validate_node)<br/>domain.citation (순수 함수)<br/>통과 시 답변 통짜 1회 방출 (ADR 0015)
+  Fallback: ♻️ Fallback  (impl: fallback_node, #62)<br/>route→factual 교정, original_route 보존<br/>fallback_used 래치 (1회 제한)
   NoGround: ❌ no_grounding<br/>SSE event:error
   Done: ✅ SSE event:done
 
@@ -30,10 +30,10 @@ stateDiagram-v2
   Retrieve --> Answer: route=overview (rerank 우회)
   Rerank --> Answer
   Answer --> Validate
-  Validate --> Done: citations valid
-  Validate --> Retry: citations empty
-  Retry --> Answer: 재호출 (silent)
-  Retry --> NoGround: 재호출 후 still empty
+  Validate --> Done: citations valid (이 시점에 방출)
+  Validate --> Fallback: route=overview & citations empty & 미발동
+  Fallback --> Retrieve: factual 설정으로 재검색 재진입
+  Validate --> NoGround: factual citations empty 또는 래치 소진
   Done --> [*]
   NoGround --> [*]
 
@@ -50,6 +50,8 @@ stateDiagram-v2
     · citations 배열 non-empty?
     · anchor_sec ∈ chunk [start_sec, end_sec]?
     · quote ⊂ chunk.text (또는 segment.text)?
+    Answer 는 델타를 흘리지 않는다 (전면 버퍼링, ADR 0015)
+    — 검증 통과 후 이 노드가 답변 전체를 1회 방출
     Phase 5: Critic 노드 + 재검색 루프 (max 2 iter, ADR 0005)
   end note
 ```
@@ -109,42 +111,31 @@ sequenceDiagram
   end
 
   rect rgba(255, 230, 230, 0.55)
-    Note over G,FE: ③ Answer (스트리밍, 1차 시도)
+    Note over G,FE: ③ Answer (전면 버퍼링 — 생성 중 델타 없음, ADR 0015)
     G->>G: 컨텍스트 조립 — Chunk text + segments 메타(caption 시)
-    G->>LLM: JSON schema 강제<br/>{answer, citations:[{anchor_sec, chunk_id, quote}]}<br/>caption Anchor=segment.start_sec / summary Anchor=chapter.start_sec
-    loop 토큰 스트림 (best-effort)
-      LLM-->>G: token
-      G-->>AS: yield delta
-      AS-->>API: SSE event:delta {text}
-      API-->>FE: delta
-    end
+    G->>LLM: JSON schema 강제<br/>{answer, citations:[{chunk_id, quote}]}<br/>emit=None — 생성 중 델타를 흘리지 않는다
     LLM-->>G: 최종 JSON {answer, citations[]}
-    G-->>AS: 최종 state (answer, citations, route)
   end
 
   rect rgba(248, 215, 218, 0.4)
-    Note over AS,DOM: ④ AskService Citation 검증 + 재호출 정책 (PRD 0001 line 77)
-    AS->>DOM: validate(citations, retrieved_chunks)
-    alt 1차 citations valid
-      DOM-->>AS: ok
-      AS-->>API: SSE event:done<br/>{route, citations, latency_ms}
+    Note over G,DOM: ④ Validate + Fallback (graph 내 노드, #62)
+    G->>DOM: validate_for_route(route, citations, chunks)
+    alt citations valid
+      DOM-->>G: validated_citations (anchor_sec 도출 포함)
+      G-->>AS: emit(답변 전체 1건 — 검증 통과 후에만)
+      AS-->>API: SSE event:delta {text}
+      API-->>FE: delta
+      G-->>AS: 최종 state (validated_citations, route,<br/>original_route, fallback_used)
+      AS-->>API: SSE event:done<br/>{ask_id, route, citations, latency_ms,<br/>reranker_used, original_route, fallback_used}
       API-->>FE: done
-    else 1차 citations empty / anchor·quote 불일치
-      DOM-->>AS: fail
-      Note over AS: AS 책임: 1회 재호출 (silent, non-streaming)
-      AS->>G: invoke(state, stream=false, retry=true)
-      G->>LLM: 재시도 프롬프트 (동일 컨텍스트)
-      LLM-->>G: 재시도 JSON
-      G-->>AS: 재시도 state
-      AS->>DOM: re-validate
-      alt 재시도 ok
-        DOM-->>AS: ok
-        AS-->>API: SSE event:done<br/>{route, citations, latency_ms}
-        API-->>FE: done
-      else 재시도 still empty
-        AS-->>API: SSE event:error<br/>{error_code:"no_grounding", retryable:true}
-        API-->>FE: error
-      end
+    else route=overview & citations empty & fallback 미발동
+      Note over G: fallback_node — route→factual 교정,<br/>original_route 보존, fallback_used 래치
+      G->>G: Retrieve 부터 재진입 (factual 설정:<br/>caption top_K=50 + rerank)
+      Note over G: 2차 Answer→Validate 도 동일하게 버퍼링
+    else factual citations empty 또는 래치 소진
+      G-->>AS: 최종 state (validated_citations=[])
+      AS-->>API: SSE event:error<br/>{error_code:"no_grounding", retryable:true}
+      API-->>FE: error
     end
   end
 
@@ -162,15 +153,15 @@ CONTEXT.md §Reference + PRD 0001 §Cross-cutting 충실 구현.
 |---|---|---|
 | ① 컨텍스트 태깅 | Chunk text + caption Source는 payload `segments[]` 메타 포함 주입 | LLM이 응답에 chunk_id·anchor_sec 정확 인용 가능 |
 | ② 출력 스키마 강제 | LLM 호출 JSON schema 강제 `{answer, citations:[{anchor_sec, chunk_id, quote}]}` | answer와 evidence 구조 분리, citations 비면 검증 단계에서 포착 |
-| ③ AskService 후처리 검증 | `domain.citation`(순수 함수)으로 anchor_sec ∈ chunk [start_sec, end_sec], quote ⊂ chunk.text 검증 | 환각 ts·존재하지 않는 인용 차단 |
+| ③ Validate 노드 검증 (graph 내) | `domain.citation`(순수 함수)으로 anchor_sec ∈ chunk [start_sec, end_sec], quote ⊂ chunk.text 검증 | 환각 ts·존재하지 않는 인용 차단 |
 
-**실패 경로 (PRD 0001 line 200)**:
-- citations 비면 **1회 재호출**
-- 재호출 후도 citations 비면 SSE `event: error` + `error_code: "no_grounding"` 전송 (retryable:true)
-- Phase 5엔 Critic 노드로 승격하여 재검색 루프 (max 2 iter, ADR 0005 평가 baseline 확정 후)
+**실패 경로 (#62, ADR 0015)**:
+- overview 에서 검증 citations 0건이면 **fallback 재진입 1회** — route 를 factual 로 교정해 caption 재검색 후 Answer→Validate 재실행 (`original_route` 보존, `fallback_used` 래치)
+- factual 에서 0건(또는 fallback 후에도 0건)이면 SSE `event: error` + `error_code: "no_grounding"` 전송 (retryable:true) — 전면 버퍼링이라 거부된 초안은 화면에 나가지 않는다
+- Phase 5엔 Critic 노드로 승격하여 재검색 루프 (max 2 iter, ADR 0005 평가 baseline 확정 후) — fallback 재진입 구조를 재사용
 
 **Anchor 정밀도 (PRD 0001 line 202)**:
-- caption Source: answer_node가 Chunk payload의 `segments[]` 중 정답 포함 Segment 선택 → `anchor_sec = segment.start_sec`
+- caption Source: validate_node 가 quote 를 Chunk payload의 `segments[]` 와 매칭해 `anchor_sec = segment.start_sec` 도출 (서버 도출 — LLM 이 정하지 않는다)
 - summary Source: `anchor_sec = chapter.start_sec` (Chapter 단위 정밀도)
 
 ---
@@ -229,8 +220,8 @@ flowchart LR
 
 ## SPOF · 레이턴시 노트
 
-- **LLM 호출 횟수 (Phase 1)**: Router 1회(빈 질의만 0회) + Answer 1~2회 (citations 비면 1회 재호출) = 2~3회
-- **레이턴시 기여**: Embedding(~50ms) + Qdrant(~30ms) + BM25(~10ms) + Reranker factual만(~200ms) + Answer LLM(스트리밍 시작 ~500ms) ≈ 첫 토큰 ~600~800ms 목표 (overview Route는 rerank 우회로 더 빠름)
+- **LLM 호출 횟수 (Phase 1)**: Router 1회(빈 질의만 0회) + Answer 1회 (+overview fallback 발동 시 1회) = 2~3회
+- **레이턴시 기여**: Embedding(~50ms) + Qdrant(~30ms) + BM25(~10ms) + Reranker factual만(~200ms) + Answer LLM. 전면 버퍼링(ADR 0015)으로 **첫 방출은 검증 완료 후** — 총 소요는 스트리밍 때와 같고 체감 시점만 뒤로 이동. 방출 전 무음 구간은 15초 주기 keepalive 가 연결을 유지
 - **SPOF**: OpenAI 다운 시 Router·Answer 정지 (Answer 가 어차피 OpenAI 의존이라 실질 가용성은 동일). Phase 3+에서 fallback 모델 검토 — LLMClient 포트 경유로 격리되어 있어 어댑터 교체만 필요
 - **Citation 검증 비용**: 순수 함수, 비용 무시할 수 있음 (factual top_K=5, overview top_K=3)
 
@@ -242,3 +233,4 @@ flowchart LR
 |---|---|---|
 | v0.1 | 2026-05-21 | 초안. Phase 1 한정. PRD 0001 사양 (overview rerank 우회, top_K, no_grounding SSE, Anchor 정밀도, segments payload embedded) 정렬 |
 | v0.2 | 2026-05-21 | C2: 재호출 책임을 LangGraph → AskService로 이전 (PRD line 77 정렬). I3: state diagram을 flat 구조로 재작성 (composite state scope 충돌 회피). I4: 노드 명명 PascalCase 1차 + snake_case implementation hint 병기. C1: BM25 설명 lazy rebuild 통일. M4: Router 2-class 분류를 Phase 1로 명시 |
+| v0.3 | 2026-07-21 | #62 (ADR 0015): Validate 를 graph 노드로 이관(validate_node), AskService 재호출을 fallback_node 로 교체(overview 검증 0건 시 factual 재진입·1회 래치·original_route 보존), 전면 버퍼링(Answer 델타 억제, 검증 통과 후 통짜 방출), done 프레임에 original_route·fallback_used 반영 |
