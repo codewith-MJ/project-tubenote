@@ -66,10 +66,10 @@ data: {"error_code": "no_grounding", "message": "No grounded answer could be pro
 
 | 상황 | error_code | retryable | 비고 |
 |---|---|---|---|
-| 근거 부족(1회 재호출 후에도 인용 0건) | `no_grounding` | true | 인프라는 성공, 답변 근거만 부재 |
+| 근거 부족(검증 인용 0건 — overview 는 factual 재검색 fallback 1회 후에도 0건, #62) | `no_grounding` | true | 인프라는 성공, 답변 근거만 부재. 거부된 초안은 전송되지 않는다(전면 버퍼링, ADR 0015) |
 | 워커 스레드 예외(graph·LLM·retrieve 실패) | `internal_error` | true | 메시지 일반화, 스택은 서버 로그로만 |
 
-같은 스트림의 정상 이벤트는 `event: delta`(`{"text": ...}`)와 `event: done`(`{ask_id, route, citations, latency_ms, reranker_used}`)다. 구현: `apps/api/src/api/routers/ask.py`.
+같은 스트림의 정상 이벤트는 `event: delta`(`{"text": ...}`)와 `event: done`(`{ask_id, route, citations, latency_ms, reranker_used, original_route, fallback_used}`)다. `delta`는 **인용 검증 통과 후 답변 전체가 1건**으로 온다 — 실시간 토큰 스트리밍이 아니다(전면 버퍼링, ADR 0015). `original_route`·`fallback_used`는 overview→factual fallback(#62) 기록으로, 미발동이면 각각 `null`/`false`(키는 항상 존재). 구현: `apps/api/src/api/routers/ask.py`.
 
 ---
 

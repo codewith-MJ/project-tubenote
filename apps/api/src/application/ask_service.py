@@ -1,15 +1,23 @@
-"""AskService — Ask 그래프를 감싸는 유즈케이스 (검색 게이트·Citation 검증·no_grounding 정책).
+"""AskService — Ask 그래프를 감싸는 유즈케이스 (no_grounding 정책 결론·히스토리 영속화).
 
-graph(U5)는 부품 호출만 하고 정책 판단은 남겨 둔다(graph/state.py 주석). 이 서비스가 그래프를
-실행한 뒤 ① 검색 게이트(인용 가능한 근거 0건이면 토큰 흘리기 전 차단 — 게이트 자체는 그래프
-조건부 엣지가 수행, 여기선 그 결과를 no_grounding 으로 결론)② LLM 날것 citation 검증·anchor
-서버 도출(domain.citation) ③ 유효 citation 0건이면 no_grounding 을 판정한다.
+graph 는 부품 호출만 하고 정책 판단은 남겨 둔다(graph/state.py 주석). citation 검증·anchor
+도출은 그래프 validate 노드가 수행하고(#62 U1 이관 — 이 모듈의 validate_for_route 를 호출),
+이 서비스는 그래프 실행 후 그 산출(validated_citations)을 재검증 없이 읽어 "유효 citation
+0건이면 no_grounding" 을 결론낸다. 검색 게이트(근거 0건이면 토큰 흘리기 전 차단)도 그래프
+조건부 엣지가 수행하며, 그 경로는 validate 미경유 = 키 부재 = 인용 0건으로 같은 결론에 닿는다.
 
-스트리밍은 호출자가 넘긴 emit 콜백으로 흘리고(answer_node 가 config 로 받아 호출), 종료 시
-결과 객체를 반환한다. 동기→비동기(SSE) 변환·delta 프레이밍은 transport(api/U7)가 담당한다.
+스트리밍은 호출자가 넘긴 emit 콜백으로 흘리고 종료 시 결과 객체를 반환한다. factual·overview
+모두 answer_node 는 델타를 흘리지 않고, 검증 통과 후 validate 노드가 통짜로 방출한다(#62 U5
+전면 버퍼링 — 검증 실패한 거부 초안은 어느 route 든 방출되지 않는다). 동기→비동기(SSE) 변환·
+delta 프레이밍은 transport(api/U7)가 담당한다.
 
-no_grounding 두 경우(게이트 차단 = 델타 전 / 사후 citation 0 = 델타 후)는 동일한 AskNoGrounding
-으로 귀결된다. 차이는 그 앞에 델타가 흘렀는지뿐이고, 그것은 emit 호출 여부로 자연히 드러난다.
+no_grounding 세 경우(게이트 차단 / factual 사후 citation 0 / overview 사후 citation 0)는 동일한
+AskNoGrounding 으로 귀결된다. 전면 버퍼링이라 화면 노출은 route 무관하게 일관된다: 검증 통과
+전에는 어느 route 든 델타가 흐르지 않으므로, no_grounding 이면 화면에 아무 델타도 나가지 않는다.
+
+fallback(overview→factual, #62 U3) 산출인 original_route/fallback_used 는 성공·no_grounding 두
+결과 경로의 ask_history row 와 AskSuccess 반환 객체에 함께 실어, 라우터 원 분류와 폴백 발동을
+노출·기록한다(done 프레임 노출은 api/routers/ask.py, #62 U6). 미발동이면 None/False.
 
 외부 의존(LLM·retrieve) 자체의 실패는 graph.invoke 가 throw 하며, 여기서 잡지 않고 전파한다
 (catch-all 금지 — 사일런트 실패 방지, api 레이어가 HTTP/error 로 매핑).
@@ -53,6 +61,10 @@ class AskSuccess:
     latency_ms: int
     # 이 답변이 재정렬을 거쳤는지(실패·우회 시 False). 폴백을 클라이언트가 알 수 있게 노출한다.
     reranker_used: bool
+    # overview→factual fallback(#62) 기록. route 는 교정된 factual, original_route 가 라우터 원
+    # 분류(overview)를 보존한다. fallback 미발동이면 None/False(키 부재 = .get 기본값과 일치).
+    original_route: Route | None = None
+    fallback_used: bool = False
 
 
 @dataclass(frozen=True)
@@ -76,7 +88,7 @@ def ask(
     history_store: AskHistoryStore,
     emit: Callable[[str], None] | None = None,
 ) -> AskResult:
-    """그래프를 실행하고 citation 을 검증해 답변 결과(성공 / no_grounding)를 돌려준다.
+    """그래프를 실행하고 검증된 citation(validated_citations)으로 답변 결과를 돌려준다.
 
     세 결과 경로(성공·no_grounding·인프라오류)를 모두 ask_history 에 저장한다(평가 재현·디버깅).
     저장은 best-effort — 이미 전달된 답변을 깨뜨리지 않도록 실패해도 로그만 남긴다(_save_best_effort).
@@ -108,16 +120,16 @@ def ask(
         )
         raise
     route = state["route"]
-    # overview 는 rerank 를 우회해 reranked_chunks 키가 없으므로 retrieved 로 폴백한다
-    # (answer_node 와 동일 형태 — retrieve_node 가 항상 먼저 실행돼 retrieved_chunks 는 보장).
-    chunks = state.get("reranked_chunks")
-    if chunks is None:
-        chunks = state["retrieved_chunks"]
-    raw_citations = state.get("citations", [])
-    validated = validate_for_route(route, raw_citations, chunks)
+    # 검증은 그래프 validate 노드가 수행(#62 U1 이관) — 여기선 산출만 읽고 재검증하지 않는다.
+    # 게이트 END 경로는 validate 미경유 → 키 부재 → [] = "인용 0건" 과 자연 일치.
+    validated = state.get("validated_citations", [])
     latency_ms = int((time.monotonic() - start) * 1000)
     # overview 는 rerank 를 우회해 키가 없으므로 False(재정렬 안 거침). route 가 우회·실패를 구분한다.
     reranker_used = state.get("reranker_used", False)
+    # fallback 산출(#62 U3) 판독 — 키 부재(미발동)면 None/False. 성공·no_grounding row 와 반환
+    # 객체·done 프레임(#62 U6)에 함께 실어 라우터 원 분류와 폴백 발동을 노출·기록한다.
+    original_route = state.get("original_route")
+    fallback_used = state.get("fallback_used", False)
 
     if not validated:
         # no_grounding: 게이트 차단(델타 전)이면 draft_answer 부재 → None, 사후 실패면 초안 보존.
@@ -133,6 +145,8 @@ def ask(
                 route=route,
                 latency_ms=latency_ms,
                 error_code="no_grounding",
+                original_route=original_route,
+                fallback_used=fallback_used,
             ),
         )
         return AskNoGrounding()
@@ -148,6 +162,8 @@ def ask(
             route=route,
             latency_ms=latency_ms,
             error_code=None,
+            original_route=original_route,
+            fallback_used=fallback_used,
         ),
     )
     return AskSuccess(
@@ -156,6 +172,8 @@ def ask(
         citations=validated,
         latency_ms=latency_ms,
         reranker_used=reranker_used,
+        original_route=original_route,
+        fallback_used=fallback_used,
     )
 
 

@@ -63,9 +63,6 @@ class _FakeLLM:
         emit: Any = None,
         text_field: str = "answer",
     ) -> BaseModel:
-        if emit is not None:
-            for i in range(0, len(self._answer), 4):
-                emit(self._answer[i : i + 4])
         return schema(
             answer=self._answer,
             citations=[{"chunk_id": cid, "quote": q} for cid, q in self._citations],
@@ -126,7 +123,10 @@ def test_ask_graph_runs_factual_path_end_to_end() -> None:
     assert reranker.calls == 1  # factual 은 rerank 노드를 1회 거친다
     assert final["draft_answer"] == answer
     assert [c.chunk_id for c in final["citations"]] == ["c1"]
-    assert "".join(received) == answer
+    # validate 노드가 그래프 안에서 검증을 마쳐 anchor 는 픽스처 segment 의 start_sec 로 도출된다.
+    assert [(c.chunk_id, c.anchor_sec) for c in final["validated_citations"]] == [("c1", 18)]
+    # factual 도 검증 통과 후 validate 노드가 통짜 1건으로 방출한다(#62 U5 전면 버퍼링).
+    assert received == [answer]
 
 
 def _build(*, hits: list[SearchHit], sparse: list[tuple[str, float]], reranker: Any = None) -> Any:
@@ -152,6 +152,7 @@ def test_search_gate_skips_answer_when_no_results() -> None:
     assert received == []
     assert "draft_answer" not in final
     assert "citations" not in final
+    assert "validated_citations" not in final  # 게이트 END → validate 노드 미경유
 
 
 def test_search_gate_skips_answer_when_only_sparse_only_chunk() -> None:
@@ -168,6 +169,7 @@ def test_search_gate_skips_answer_when_only_sparse_only_chunk() -> None:
     assert received == []
     assert "draft_answer" not in final
     assert "citations" not in final
+    assert "validated_citations" not in final  # 게이트 END → validate 노드 미경유
 
 
 def _summary_hit(chunk_id: str, *, start: int, end: int, text: str) -> SearchHit:
@@ -209,7 +211,159 @@ def test_ask_graph_runs_overview_path_bypassing_rerank() -> None:
     assert "reranker_used" not in final  # 우회 → 노드가 키를 채우지 않음
     assert reranker.calls == 0  # overview 는 rerank 를 우회한다
     assert final["draft_answer"] == answer
-    assert "".join(received) == answer
+    # overview anchor 는 픽스처 summary hit 의 start_sec (Chapter 시작).
+    assert [(c.chunk_id, c.anchor_sec) for c in final["validated_citations"]] == [("s0", 0)]
+    # overview 는 검증 통과 후 validate 노드가 통짜 1건으로 방출한다(#62 U2 — answer 단계 미방출).
+    assert received == [answer]
+
+
+def test_ask_graph_overview_rejected_answer_is_never_emitted() -> None:
+    """overview 답변이 인용 검증 0건이면 어떤 델타도 흘리지 않는다(#62 U2 완료 기준).
+
+    거부 초안은 state(draft_answer)에만 남고 화면에는 나가지 않는다 — U3 fallback 이 이 미방출
+    초안을 factual 재검색으로 대체할 여지를 남긴다."""
+    reranker = _SpyReranker()
+    graph = build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_FakeVectorStore([_summary_hit("s0", start=0, end=90, text="핵심 요약")]),
+        sparse_index=_FakeSparseIndex([]),
+        # quote 가 요약 텍스트에 없어 검증이 0건으로 떨어진다.
+        llm=_FakeLLM(
+            answer="이 영상에는 그 내용이 없습니다",
+            citations=[("s0", "요약에 없는 엉뚱한 인용")],
+            route="overview",
+        ),
+        reranker=reranker,
+    )
+
+    received: list[str] = []
+    final = graph.invoke(
+        {"query": "이 영상 요약해줘", "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": received.append}},
+    )
+
+    assert received == []  # 거부 답변 비노출
+    assert final["validated_citations"] == []  # 검증 0건
+    assert final["draft_answer"] == "이 영상에는 그 내용이 없습니다"  # 초안은 state 에 잔존
+
+
+class _SourceAwareVectorStore:
+    """source 별로 다른 hit 을 돌려주는 가짜 벡터스토어 (#62 U3 fallback 재진입 검증용).
+
+    실제 Qdrant 단일 collection + source payload 필드(ADR 0003)를 흉내낸다. overview 1차는
+    summary(source=summary)를, fallback 으로 route 가 factual 로 교정된 2차는 caption
+    (source=caption)을 검색하므로, 재진입 전후 검색 결과가 달라지는 것을 재현한다."""
+
+    def __init__(self, *, summary: list[SearchHit], caption: list[SearchHit]) -> None:
+        self._by_source = {"summary": summary, "caption": caption}
+
+    def search(
+        self, query_vector: Any, *, video_id: str, source: str, top_k: int
+    ) -> list[SearchHit]:
+        return self._by_source.get(source, [])
+
+
+def test_ask_graph_falls_back_to_factual_when_overview_ungrounded() -> None:
+    """overview 답변이 인용 검증 0건이면 factual 로 route 교정 후 caption 을 재검색해 답한다.
+
+    라우터 원 분류(overview)는 original_route 로 보존하고, 실제 답변 경로는 factual 로 바뀐다.
+    1차 overview 초안·2차 factual 답변 모두 버퍼링(#62 U5)돼, 2차 검증 통과 후 통짜 1건만 흐른다
+    (번복 없음 — 1차 거부 초안도 2차 생성 중 델타도 화면에 나가지 않는다)."""
+    answer = "useEffect 는 렌더링 후에 실행됩니다"
+    reranker = _SpyReranker()
+    graph = build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_SourceAwareVectorStore(
+            summary=[_summary_hit("s0", start=0, end=90, text="이 영상의 개요 요약")],
+            caption=[_hit("c1", start=18, end=24, text="useEffect 는 렌더링 후에 실행됩니다")],
+        ),
+        sparse_index=_FakeSparseIndex([("c1", 2.0)]),
+        # citation chunk_id=c1 은 overview 1차 후보(s0)에 없어 검증 0건 → fallback.
+        # 2차 factual 은 caption c1 의 자막 매칭으로 통과한다.
+        llm=_FakeLLM(
+            answer=answer,
+            citations=[("c1", "useEffect 는 렌더링 후에 실행됩니다")],
+            route="overview",
+        ),
+        reranker=reranker,
+    )
+
+    received: list[str] = []
+    final = graph.invoke(
+        {"query": "useEffect 언제 실행돼?", "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": received.append}},
+    )
+
+    assert final["route"] == "factual"  # route 교정
+    assert final["original_route"] == "overview"  # 라우터 원 분류 보존
+    assert final["fallback_used"] is True
+    # 2차 factual 검증 통과 — 자막 segment 매칭으로 anchor 도출.
+    assert [(c.chunk_id, c.anchor_sec) for c in final["validated_citations"]] == [("c1", 18)]
+    # 재진입 state replace: retrieved_chunks 가 caption(2차)으로 교체된다.
+    assert [c.chunk_id for c in final["retrieved_chunks"]] == ["c1"]
+    # 2차 factual 도 버퍼링돼 검증 통과 후 validate 가 통짜 1건 방출. 1차 거부 초안·2차 생성
+    # 델타는 화면에 나가지 않는다(#62 U5 — 번복 없음).
+    assert received == [answer]
+
+
+def test_ask_graph_fallback_does_not_loop_when_factual_also_ungrounded() -> None:
+    """fallback 후 2차 factual 도 검증 0건이면 래치가 재발동을 막고 그래프가 정상 종료한다."""
+    reranker = _SpyReranker()
+    graph = build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_SourceAwareVectorStore(
+            summary=[_summary_hit("s0", start=0, end=90, text="개요 요약")],
+            caption=[_hit("c1", start=18, end=24, text="실제 자막 내용")],
+        ),
+        sparse_index=_FakeSparseIndex([("c1", 2.0)]),
+        # quote 가 어느 소스 텍스트에도 없어 1차·2차 모두 검증 0건.
+        llm=_FakeLLM(
+            answer="이 영상에는 그 내용이 없습니다",
+            citations=[("c1", "어디에도 없는 엉뚱한 인용")],
+            route="overview",
+        ),
+        reranker=reranker,
+    )
+
+    final = graph.invoke(
+        {"query": "질문", "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": [].append}},
+    )
+
+    assert final["fallback_used"] is True  # 발동은 하되
+    assert final["route"] == "factual"  # route 교정 후
+    assert final["validated_citations"] == []  # 2차도 0건
+    assert reranker.calls == 1  # factual 경로는 정확히 1회만(재진입 루프 아님)
+
+
+def test_ask_graph_factual_ungrounded_does_not_fall_back() -> None:
+    """factual 이 검색·답변은 했으나 검증 0건이면 fallback 하지 않고 END(단방향 overview→factual)."""
+    reranker = _SpyReranker()
+    graph = build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_SourceAwareVectorStore(
+            summary=[],
+            caption=[_hit("c1", start=18, end=24, text="실제 자막 내용")],
+        ),
+        sparse_index=_FakeSparseIndex([("c1", 2.0)]),
+        llm=_FakeLLM(
+            answer="답",
+            citations=[("c1", "자막에 없는 엉뚱한 인용")],  # factual 검증 0건
+            route="factual",
+        ),
+        reranker=reranker,
+    )
+
+    final = graph.invoke(
+        {"query": "질문", "user_id": "u1", "video_id": VIDEO_ID},
+        config={"configurable": {"emit": [].append}},
+    )
+
+    assert final["route"] == "factual"
+    assert final["validated_citations"] == []
+    assert "fallback_used" not in final  # 미발동
+    assert "original_route" not in final
+    assert reranker.calls == 1  # factual 경로 1회, 재진입 없음
 
 
 def test_routing_graph_runs_router_only() -> None:

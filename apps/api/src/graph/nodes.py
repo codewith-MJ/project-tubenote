@@ -11,7 +11,17 @@ answer_node 설계 요지:
   쓰면 그 값이 실제 근거 위치와 어긋날 수 있어(D-006), 본문에는 타임스탬프를 쓰지 않게 한다.
 - sparse-only(text/segments=None, D-002) chunk 는 인용 불가라 컨텍스트에서 제외하며, 상위
   ANSWER_CONTEXT_TOP_N 개의 payload 보유분만 컨텍스트로 쓴다.
-- citation 검증·anchor 도출·no_grounding 판단은 여기서 하지 않는다(application/AskService 책임).
+- citation 검증·anchor 도출은 answer 뒤의 validate 노드가 수행한다(#62 U1 이관 —
+  application.validate_for_route 를 호출하는 얇은 wrapper). "0건이면 no_grounding" 판단은
+  여전히 여기서 하지 않는다(application/AskService 책임).
+- factual·overview 답변 모두 answer 단계에서 방출하지 않고 검증 통과 후 validate 노드가 통짜로
+  흘린다(#62 U5 전면 버퍼링 — 검증 실패한 거부 초안을 어느 route 든 화면에 내보내지 않기 위함).
+  실시간 토큰 스트리밍은 결정적 인용 검증과 상충해(생성 후 검증해 뒤집는 구조), fallback 후 2차
+  factual 이 흐르다 검증 0건이면 번복이 나므로 스트리밍을 포기하고 버퍼링을 택했다(트레이드오프 ADR U8).
+- overview 답변이 검증 0건이면 fallback 노드가 route 를 factual 로 교정해 caption 을 재검색한다
+  (#62 U3 — validation_gate 조건부 분기). fallback_used 래치로 재진입 1회 제한, overview→factual
+  단방향만. 트리거는 "답변 후 검증 0건" 단독 — 검색 게이트 END(검색 0건, validate 미경유)는
+  트리거가 아니다(overview 검색 0건은 인덱싱된 영상엔 사실상 불가).
 """
 
 import logging
@@ -22,6 +32,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END
 from pydantic import BaseModel
 
+from application.ask_service import validate_for_route
 from application.retrieve_service import RetrievedChunk, retrieve_for_route
 from application.routing_service import classify_route
 from domain.citation import RawCitation
@@ -186,23 +197,93 @@ def make_rerank_node(reranker: Reranker) -> "StateNode[AgentState, None]":
 
 
 def make_answer_node(llm: LLMClient) -> "StateNode[AgentState, None]":
-    """LLMClient 를 바인딩한 answer 노드를 만든다. 요청별 emit 은 config 로 받는다."""
+    """LLMClient 를 바인딩한 answer 노드를 만든다. 초안·날것 citations 만 state 에 기록한다.
 
-    def answer_node(state: AgentState, config: RunnableConfig) -> AgentState:
-        emit = _emit_from_config(config)
+    #62 U5 전면 버퍼링으로 answer 단계는 델타를 흘리지 않는다(emit=None 고정 방출). 검증 통과 후
+    방출은 validate 노드가 맡으므로 이 노드는 emit(config)을 받지 않는다 — emit 을 못 쓰게 하는
+    것이 "answer 는 스트리밍하지 않는다"의 구조적 보장이다."""
+
+    def answer_node(state: AgentState) -> AgentState:
         route = state["route"]
-        # overview 는 rerank 노드를 우회해 reranked_chunks 키가 없으므로 retrieved 로 폴백한다
-        # (.get 기본값은 즉시 평가돼 KeyError 위험 → 지연 형태로 작성).
-        chunks = state.get("reranked_chunks")
-        if chunks is None:
-            chunks = state["retrieved_chunks"]
-        context_chunks = _select_context(chunks, route)
+        context_chunks = _select_context(_effective_chunks(state), route)
         messages = _build_messages(state["query"], context_chunks, route)
-        result = llm.stream_structured(messages, AnswerOutput, emit=emit)
+        # factual·overview 모두 answer 단계에서 델타를 억눌러 둔다(#62 U5 전면 버퍼링). 검증 통과
+        # 후 validate 노드가 통짜로 방출하므로, 검증에 실패한 거부 초안은 어느 route 든 화면에
+        # 나가지 않는다(실시간 스트리밍은 결정적 인용 검증과 상충 → 번복 없음을 택함, ADR U8).
+        result = llm.stream_structured(messages, AnswerOutput, emit=None)
         citations = [RawCitation(chunk_id=c.chunk_id, quote=c.quote) for c in result.citations]
         return {"draft_answer": result.answer, "citations": citations}
 
     return answer_node
+
+
+def make_validate_node() -> "StateNode[AgentState, None]":
+    """validate 노드를 만든다 — LLM raw citation 검증 + 서버 anchor 도출을 그래프 안에서 수행.
+
+    검증 결과를 state(validated_citations)에 실어, 후속 조건부 분기(#62 fallback)와 소비측
+    (AskService)이 재검증 없이 재사용하게 한다. "0건이면 no_grounding" 정책 결론은 여전히
+    application(AskService) 책임. 다른 노드와 달리 어댑터 바인딩이 없지만 make_* 팩토리
+    형태를 유지한다(빌드 배선 일관성).
+
+    방출(#62 U5 전면 버퍼링): factual·overview 모두 answer 단계에서 델타를 억눌러 두므로, 검증
+    통과 여부를 아는 유일한 지점인 이 노드가 route 무관하게 통과 시 draft_answer 를 통짜 1건으로
+    방출한다(별도 emit 노드 불필요). 검증 0건이면 방출하지 않아 거부 초안이 어느 route 든 화면에
+    나가지 않는다."""
+
+    def validate_node(state: AgentState, config: RunnableConfig) -> AgentState:
+        chunks = _effective_chunks(state)
+        validated = validate_for_route(state["route"], state["citations"], chunks)
+        if validated:
+            emit = _emit_from_config(config)
+            if emit is not None:
+                emit(state["draft_answer"])
+        return {"validated_citations": validated}
+
+    return validate_node
+
+
+def validation_gate(state: AgentState) -> str:
+    """검증 게이트: 검증된 인용이 있으면 END, overview 가 0건이면 fallback 으로 재검색.
+
+    grounding_gate 선례를 따르는 조건부 엣지 함수(어댑터 바인딩 없음). answer→validate 뒤에서만
+    도달하므로 validated_citations 는 항상 세팅돼 있다. 트리거는 "검증 0건" 단독 — 검색 게이트
+    END(검색 0건, validate 미경유)는 여기 오지 않는다. fallback 은 overview→factual 단방향이고
+    fallback_used 래치로 1회만 발동한다(래치 소진·factual 0건 → END = no_grounding, AskService 결론)."""
+    if state["validated_citations"]:
+        return END
+    if state["route"] == "overview" and not state.get("fallback_used"):
+        return "fallback"
+    return END
+
+
+def make_fallback_node() -> "StateNode[AgentState, None]":
+    """fallback 노드를 만든다 — overview 검증 0건 시 route 를 factual 로 교정해 재진입시킨다.
+
+    라우터 원 분류(overview)는 original_route 로 보존하고 fallback_used 래치를 세운다. 어댑터
+    바인딩은 없지만 make_* 팩토리 형태를 유지한다(make_validate_node 선례 — 빌드 배선 일관성).
+    명시 흔적으로 재진입을 로그에 남긴다(사일런트 금지 — 민감 정보 없음)."""
+
+    def fallback_node(state: AgentState) -> AgentState:
+        logger.info("overview 인용 검증 0건 — factual 폴백 재진입: video_id=%s", state["video_id"])
+        return {
+            "route": "factual",
+            "original_route": state["route"],
+            "fallback_used": True,
+        }
+
+    return fallback_node
+
+
+def _effective_chunks(state: AgentState) -> list[RetrievedChunk]:
+    """answer·validate 가 함께 보는 chunk 집합 — 답변이 실제로 본 근거로 인용을 검증해야
+    하므로 두 노드는 반드시 같은 선택 규칙을 써야 한다(복제 금지, 이 헬퍼 단일 소스).
+
+    overview 는 rerank 노드를 우회해 reranked_chunks 키가 없으므로 retrieved 로 폴백한다
+    (.get 기본값은 즉시 평가돼 KeyError 위험 → 지연 형태로 작성)."""
+    chunks = state.get("reranked_chunks")
+    if chunks is None:
+        chunks = state["retrieved_chunks"]
+    return chunks
 
 
 def _emit_from_config(config: RunnableConfig) -> Callable[[str], None] | None:

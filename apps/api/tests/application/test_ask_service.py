@@ -2,8 +2,10 @@
 
 검증 대상(U6 정책):
 - 검색 게이트: 인용 가능한 근거 0건이면 토큰 한 개도 흘리기 전(emit 미호출) no_grounding.
-- 사후 안전망: 게이트는 통과했지만(델타는 흘렀지만) 유효 citation 0건이면 no_grounding.
-- 정상: 델타 누적 == 답 전체, anchor 는 매칭 Segment.start_sec(서버 도출), route=factual.
+- 사후 안전망: 게이트는 통과했으나 유효 citation 0건이면 no_grounding(factual 도 #62 U5 전면
+  버퍼링이라 검증 실패 시 델타가 흐르지 않는다 — 초안만 state 에 보존).
+- 정상: 검증 통과 후 validate 가 통짜 1건 방출(델타 == 답 전체), anchor 는 매칭 Segment.start_sec
+  (서버 도출), route=factual.
 - emit=None 도 정상 동작(비스트리밍 호출).
 """
 
@@ -13,6 +15,8 @@ import pytest
 from pydantic import BaseModel
 
 from application.ask_service import AskNoGrounding, AskSuccess, ask
+from application.retrieve_service import RetrievedChunk
+from domain.citation import Citation, RawCitation
 from domain.models import Segment
 from graph.build import build_ask_graph
 from ports.ask_history_store import AskHistoryRecord
@@ -72,9 +76,6 @@ class _FakeLLM:
         emit: Any = None,
         text_field: str = "answer",
     ) -> BaseModel:
-        if emit is not None:
-            for i in range(0, len(self._answer), 4):
-                emit(self._answer[i : i + 4])
         return schema(
             answer=self._answer,
             citations=[{"chunk_id": cid, "quote": q} for cid, q in self._citations],
@@ -193,7 +194,7 @@ def test_sparse_only_chunk_gives_no_grounding() -> None:
     assert isinstance(result, AskNoGrounding)
 
 
-def test_grounded_answer_streams_and_derives_anchor() -> None:
+def test_grounded_answer_emits_after_validation_and_derives_anchor() -> None:
     received: list[str] = []
     result = _ask(
         hits=[_hit("c1", start=18, end=24, text=QUOTE)],
@@ -202,7 +203,7 @@ def test_grounded_answer_streams_and_derives_anchor() -> None:
         emit=received.append,
     )
 
-    assert "".join(received) == ANSWER  # 델타 누적 == 답 전체
+    assert received == [ANSWER]  # factual 도 검증 통과 후 validate 가 통짜 1건 방출(#62 U5)
     assert isinstance(result, AskSuccess)
     assert result.route == "factual"
     assert result.reranker_used is True  # factual 은 rerank 노드를 거친다
@@ -213,9 +214,10 @@ def test_grounded_answer_streams_and_derives_anchor() -> None:
     assert isinstance(result.ask_id, str) and result.ask_id  # 히스토리 매핑용 식별자 노출
 
 
-def test_quote_mismatch_gives_no_grounding_after_streaming() -> None:
+def test_quote_mismatch_gives_no_grounding_without_emitting() -> None:
     received: list[str] = []
-    # 게이트는 통과(본문 있음)해 델타는 흐르지만, quote 가 어느 Segment 와도 안 맞아 citation 탈락.
+    # 게이트는 통과(본문 있음)하나 quote 가 어느 Segment 와도 안 맞아 citation 탈락. factual 도
+    # 버퍼링(#62 U5)이라 검증 실패 시 validate 가 방출하지 않아 델타가 하나도 나가지 않는다.
     result = _ask(
         hits=[_hit("c1", start=18, end=24, text=QUOTE)],
         sparse=[("c1", 2.0)],
@@ -223,7 +225,7 @@ def test_quote_mismatch_gives_no_grounding_after_streaming() -> None:
         emit=received.append,
     )
 
-    assert received != []  # 이미 스트리밍됨(사후 안전망)
+    assert received == []  # 검증 실패 거부 초안 미방출(전면 버퍼링)
     assert isinstance(result, AskNoGrounding)
 
 
@@ -262,7 +264,7 @@ def test_overview_anchors_citation_to_chapter_start() -> None:
         emit=received.append,
     )
 
-    assert "".join(received) == ANSWER
+    assert received == [ANSWER]  # overview 는 검증 통과 후 통짜 1건 방출(#62 U2 버퍼링)
     assert isinstance(result, AskSuccess)
     assert result.route == "overview"
     assert result.reranker_used is False  # overview 는 rerank 를 우회 → 키 부재 → False
@@ -272,7 +274,8 @@ def test_overview_anchors_citation_to_chapter_start() -> None:
 
 
 def test_overview_quote_mismatch_gives_no_grounding() -> None:
-    """overview 에서 quote 가 요약 텍스트에 없으면 사후 안전망으로 no_grounding."""
+    """overview 에서 quote 가 요약 텍스트에 없으면 검증 0건 → no_grounding. 이때 거부 초안은
+    화면에 방출되지 않는다(#62 U2 버퍼링 — 검증 통과 전에는 델타를 흘리지 않음)."""
     received: list[str] = []
     graph = _graph(
         hits=[_summary_hit("dQw:summary:1", start=300, end=600, text=SUMMARY_TEXT)],
@@ -292,8 +295,120 @@ def test_overview_quote_mismatch_gives_no_grounding() -> None:
         emit=received.append,
     )
 
-    assert received != []  # 게이트 통과해 델타는 흐름
+    assert received == []  # 검증 실패 초안은 미방출(#62 U2 버퍼링)
     assert isinstance(result, AskNoGrounding)
+
+
+# --- 검증 이관 리트머스 (validate 노드 산출 재사용, 재검증 금지 — #62 U1) ----------------
+
+
+class _StubGraph:
+    """준비된 state 를 그대로 돌려주는 stub — 재검증하면 결과가 뒤집히는 state 를 줘서
+    ask() 가 그래프 산출(validated_citations)을 다시 검증하지 않고 읽는지 확인한다."""
+
+    def __init__(self, state: dict[str, Any]) -> None:
+        self._state = state
+
+    def invoke(self, inputs: Any, config: Any = None) -> dict[str, Any]:
+        return self._state
+
+
+def test_ask_trusts_validated_citations_over_revalidation() -> None:
+    # raw citation·chunk 가 비어 재검증하면 0건이 될 state — validate 노드 산출이 있으므로
+    # AskSuccess 여야 한다(성공 방향 리트머스).
+    state: dict[str, Any] = {
+        "route": "factual",
+        "retrieved_chunks": [],
+        "reranker_used": True,
+        "draft_answer": ANSWER,
+        "citations": [],
+        "validated_citations": [Citation(chunk_id="c1", quote=QUOTE, anchor_sec=18)],
+    }
+    result = ask(_StubGraph(state), "u1", VIDEO_ID, QUERY, history_store=_FakeAskHistoryStore())
+
+    assert isinstance(result, AskSuccess)
+    assert result.citations[0].anchor_sec == 18
+
+
+def test_ask_trusts_empty_validated_citations_over_revalidation() -> None:
+    # 재검증하면 통과할 raw citation·정합 chunk 가 있어도 validate 노드 산출이 0건이면
+    # AskNoGrounding 이어야 한다(거부 방향 리트머스).
+    chunk = RetrievedChunk(
+        chunk_id="c1",
+        score=1.0,
+        dense_score=1.0,
+        sparse_score=None,
+        text=QUOTE,
+        start_sec=18,
+        end_sec=24,
+        chapter_index=0,
+        segments=(Segment(start_sec=18, end_sec=24, text=QUOTE),),
+    )
+    state: dict[str, Any] = {
+        "route": "factual",
+        "retrieved_chunks": [chunk],
+        "reranker_used": True,
+        "draft_answer": ANSWER,
+        "citations": [RawCitation(chunk_id="c1", quote=QUOTE)],
+        "validated_citations": [],
+    }
+    result = ask(_StubGraph(state), "u1", VIDEO_ID, QUERY, history_store=_FakeAskHistoryStore())
+
+    assert isinstance(result, AskNoGrounding)
+
+
+# --- fallback 기록 노출 (#62 U6 — state 산출을 반환·history 로 배선) ------------------
+
+
+def test_fallback_success_exposes_original_route_and_flag() -> None:
+    # fallback 재진입 후 factual 로 검증 통과한 state — 노출만 검증(트리거는 U3 담당).
+    # _StubGraph 는 이 state 를 그대로 돌려주므로 성공 저장의 state["draft_answer"] 대괄호
+    # 접근을 위해 draft_answer 를 포함한다.
+    store = _FakeAskHistoryStore()
+    state: dict[str, Any] = {
+        "route": "factual",
+        "original_route": "overview",
+        "fallback_used": True,
+        "retrieved_chunks": [],
+        "reranker_used": True,
+        "draft_answer": ANSWER,
+        "citations": [],
+        "validated_citations": [Citation(chunk_id="c1", quote=QUOTE, anchor_sec=18)],
+    }
+    result = ask(_StubGraph(state), "u1", VIDEO_ID, QUERY, history_store=store)
+
+    assert isinstance(result, AskSuccess)
+    assert result.original_route == "overview"  # 라우터 원 분류 노출
+    assert result.fallback_used is True
+    record = store.saved[0]
+    assert record.route == "factual"  # 실제(교정) 경로
+    assert record.original_route == "overview"
+    assert record.fallback_used is True
+    assert record.error_code is None
+
+
+def test_fallback_no_grounding_persists_original_route_and_flag() -> None:
+    # fallback 재진입 후에도 검증 0건 → no_grounding. route 는 교정된 factual 로 기록하고
+    # original_route 가 원 분류(overview)를 보존한다("route=실제 경로" 규칙을 실패 경로에도 적용).
+    store = _FakeAskHistoryStore()
+    state: dict[str, Any] = {
+        "route": "factual",
+        "original_route": "overview",
+        "fallback_used": True,
+        "retrieved_chunks": [],
+        "reranker_used": True,
+        "draft_answer": ANSWER,
+        "citations": [],
+        "validated_citations": [],
+    }
+    result = ask(_StubGraph(state), "u1", VIDEO_ID, QUERY, history_store=store)
+
+    assert isinstance(result, AskNoGrounding)
+    record = store.saved[0]
+    assert record.route == "factual"
+    assert record.original_route == "overview"
+    assert record.fallback_used is True
+    assert record.error_code == "no_grounding"
 
 
 # --- 영속화 (ask_history) ---------------------------------------------------------
@@ -320,6 +435,10 @@ def test_success_persists_history_row() -> None:
     assert record.route == "factual"
     assert record.error_code is None
     assert record.latency_ms >= 0
+    assert record.original_route is None  # fallback 미발동 → 원 분류 보존값 없음
+    assert record.fallback_used is False
+    assert result.original_route is None  # 반환 객체에도 비fallback 기본값 노출
+    assert result.fallback_used is False
 
 
 def test_no_grounding_before_streaming_persists_row_without_answer() -> None:
@@ -336,8 +455,9 @@ def test_no_grounding_before_streaming_persists_row_without_answer() -> None:
     assert record.route == "factual"
 
 
-def test_no_grounding_after_streaming_persists_draft_answer() -> None:
-    # 사후 안전망(quote mismatch): 게이트 통과로 델타가 흘러 draft_answer 가 보존된다.
+def test_no_grounding_after_answer_persists_draft_answer() -> None:
+    # 사후 안전망(quote mismatch): 게이트 통과로 answer_node 가 실행돼 draft_answer 가 state 에
+    # 남아 보존된다(#62 U5 버퍼링이라 화면엔 델타가 안 나가도 초안은 기록된다).
     store = _FakeAskHistoryStore()
     result = _ask(
         hits=[_hit("c1", start=18, end=24, text=QUOTE)],

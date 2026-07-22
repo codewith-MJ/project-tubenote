@@ -941,7 +941,7 @@
     "expected_spans": [
       { "start_sec": 413, "end_sec": 481, "note": "엔트로픽 권장 4원칙(같은 사실, four-principles 와 동일 구간)" }
     ],
-    "notes": "의도는 한 섹션의 특정 목록 = factual. 과거 '요약' 키워드 트랩(#54에서 해소) — factual 로 분류해야. four-principles 와 같은 사실이지만 라우팅 경계를 테스트."
+    "notes": "의도는 한 섹션의 특정 목록 = factual. '요약' 표현 트랩 — factual 로 분류해야 하나 #54 이후에도 overview 오분류가 잔존(2026-07 실측). 오분류 시 summary 를 인용한 오답이 방출돼 #62 fallback(인용 0건 트리거)으로는 잡히지 않음 — Phase 5 Critic 이관. four-principles 와 같은 사실이지만 라우팅 경계를 테스트."
   },
   {
     "case_id": "IyOgsIFUUcY-factual-karpathy-summary-trap",
@@ -1323,7 +1323,7 @@
     "expected_spans": [
       { "start_sec": 851, "end_sec": 921, "note": "belief-types 와 동일 구간 — 같은 사실, 라우팅 경계만 테스트" }
     ],
-    "notes": "의도는 한 섹션의 특정 목록 = factual. 과거 '요약' 키워드 트랩(#54에서 해소) — factual 로 분류해야. belief-types 와 같은 사실."
+    "notes": "의도는 한 섹션의 특정 목록 = factual. '요약' 표현 트랩 — factual 로 분류해야 하나 #54 이후에도 overview 오분류가 잔존(2026-07 실측, 안정 오답). 오분류 시 summary 를 인용한 오답이 방출돼 #62 fallback(인용 0건 트리거)으로는 잡히지 않음 — Phase 5 Critic 이관. belief-types 와 같은 사실."
   },
   {
     "case_id": "Qhfz525cRTs-factual-trauma-gist-trap",

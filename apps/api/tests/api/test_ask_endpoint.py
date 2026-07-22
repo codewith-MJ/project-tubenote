@@ -121,8 +121,9 @@ class _FakeStreamingLLM:
 
     실 LLM 의 비결정성을 피하면서, 검증(quote↔원문 매칭·anchor 도출)이 실제 적재 데이터로
     돌아가게 한다. Route 별 컨텍스트 포맷이 달라 분기한다 — factual 은 `[mm:ss] 자막` 줄에서,
-    overview 는 `[청크 id] [mm:ss-mm:ss] 요약` 줄에서 quote 를 뽑는다. answer 는 몇 조각으로
-    emit 해 스트리밍 계약(델타 합 == 전체)을 만족시킨다."""
+    overview 는 `[청크 id] [mm:ss-mm:ss] 요약` 줄에서 quote 를 뽑는다. answer_node 가 emit=None 으로
+    호출하므로(#62 U5 전면 버퍼링) 여기선 스트리밍하지 않고 결과만 반환한다 — 델타는 검증 통과
+    후 validate 노드가 통짜 1건으로 흘린다."""
 
     def complete(
         self,
@@ -155,10 +156,6 @@ class _FakeStreamingLLM:
             assert match is not None, "프롬프트에 [청크 id] + [mm:ss] 줄이 없음"
             chunk_id, quote = match.group(1), match.group(2)
             answer = f"{quote} 라고 자막에 나옵니다."
-        if emit is not None:
-            mid = len(answer) // 2
-            emit(answer[:mid])
-            emit(answer[mid:])
         return schema(answer=answer, citations=[{"chunk_id": chunk_id, "quote": quote}])
 
 
@@ -358,6 +355,8 @@ def test_ask_streams_answer_with_grounded_citation(
     assert citation["anchor_sec"] == _START_SEC_BY_TEXT[citation["quote"]]
     assert isinstance(payload["latency_ms"], int)
     assert payload["reranker_used"] is True  # factual 은 rerank 노드를 거친다
+    assert payload["original_route"] is None  # 정상 경로는 fallback 미발동
+    assert payload["fallback_used"] is False
 
 
 def test_ask_streams_overview_answer(
@@ -393,6 +392,8 @@ def test_ask_streams_overview_answer(
     assert payload["citations"][0]["anchor_sec"] == 0
     assert isinstance(payload["latency_ms"], int)
     assert payload["reranker_used"] is False  # overview 는 rerank 를 우회
+    assert payload["original_route"] is None  # 정상 overview 경로도 fallback 미발동
+    assert payload["fallback_used"] is False
 
 
 def test_ask_unindexed_video_returns_409(

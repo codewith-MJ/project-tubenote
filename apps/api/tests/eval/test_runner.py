@@ -9,7 +9,7 @@ langsmith_run_id 는 LangGraph 콜백 내부 동작이라 계약 수준(None 또
 from typing import Any
 
 from application.retrieve_service import RetrievedChunk
-from domain.citation import RawCitation
+from domain.citation import Citation, RawCitation
 from domain.models import Segment
 from domain.routing import Route
 from eval.runner import _record_from_state, run_eval
@@ -66,6 +66,9 @@ def test_run_eval_overview_case_recorded() -> None:
     rec = records[0]
     assert rec.case_id == "c1"
     assert rec.predicted_route == "overview"
+    # 라우터 전용 그래프는 fallback 미경유 → 원 분류가 답변 경로와 같고 fallback_used=False
+    assert rec.answer_route == "overview"
+    assert rec.fallback_used is False
     # 계약 수준만: 잡혔으면 str, 못 잡았으면 None (둘 다 허용)
     assert rec.langsmith_run_id is None or isinstance(rec.langsmith_run_id, str)
 
@@ -214,3 +217,71 @@ def test_record_anchor_secs_empty_when_no_citations() -> None:
     rec = _record_from_state("c1", state, None)
 
     assert rec.predicted_anchor_secs == []
+
+
+def test_record_scores_original_route_when_fallback() -> None:
+    """#62 fallback: 채점 대상 predicted_route 는 라우터 원 분류(overview)여야 한다.
+
+    fallback 이 route 를 factual 로 교정해 답을 찾았어도, 라우터 성적은 원 분류 기준이라야
+    정직하다(fallback 이 라우터 실수를 덮어준 것). answer_route 에 실제 답변 경로를 따로 남긴다.
+    """
+    state: AgentState = {
+        "route": "factual",
+        "original_route": "overview",
+        "fallback_used": True,
+    }
+
+    rec = _record_from_state("c1", state, None)
+
+    assert rec.predicted_route == "overview"  # 채점 = 원 분류
+    assert rec.answer_route == "factual"  # 실제 답 만든 경로
+    assert rec.fallback_used is True
+
+
+def test_record_normal_route_leaves_fallback_fields_default() -> None:
+    """fallback 미발동(original_route 키 없음): predicted_route=answer_route=route, fallback_used=False."""
+    state: AgentState = {"route": "factual"}
+
+    rec = _record_from_state("c1", state, None)
+
+    assert rec.predicted_route == "factual"
+    assert rec.answer_route == "factual"
+    assert rec.fallback_used is False
+
+
+def test_record_reuses_validated_citations_for_anchor() -> None:
+    """검증 결과가 state 에 있으면 재도출 없이 그 anchor_sec 을 그대로 쓴다(이중 검증 회피).
+
+    validate 노드(그래프)가 이미 낸 validated_citations 를 소비 — citations/chunks 없이도
+    anchor 가 나오는 것으로 재사용을 증명한다.
+    """
+    state: AgentState = {
+        "route": "factual",
+        "validated_citations": [Citation(chunk_id="a", quote="칼파시", anchor_sec=84)],
+    }
+
+    rec = _record_from_state("c1", state, None)
+
+    assert rec.predicted_anchor_secs == [84]
+
+
+def test_record_fallback_full_shape() -> None:
+    """fallback full-graph 레코드의 결합 형태를 한 건으로 잠근다(U8 trap 흡수 증명이 의존).
+
+    실제 재진입 후 최종 state: route=factual(2차), original_route=overview(라우터 원 분류),
+    fallback_used=True, validated_citations=2차 factual 검증 결과. 이 한 레코드에서 원 분류 채점·
+    실제 답변 경로·anchor 재사용이 동시에 맞아야 한다(분리 테스트만으론 결합 회귀를 못 잡음).
+    """
+    state: AgentState = {
+        "route": "factual",
+        "original_route": "overview",
+        "fallback_used": True,
+        "validated_citations": [Citation(chunk_id="a", quote="칼파시", anchor_sec=84)],
+    }
+
+    rec = _record_from_state("c1", state, None)
+
+    assert rec.predicted_route == "overview"  # 채점 = 라우터 원 분류(miss 로 정직 집계)
+    assert rec.answer_route == "factual"  # 실제 답 만든 경로
+    assert rec.fallback_used is True
+    assert rec.predicted_anchor_secs == [84]  # 2차 validated_citations 재사용

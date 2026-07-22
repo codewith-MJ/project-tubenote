@@ -5,7 +5,7 @@
 - retrieve_node: route 별 retrieve_for_route 결과를 retrieved_chunks 로 (fake 포트 주입)
 - grounding_gate: route-aware 3-way(END / "rerank" / "answer")
 - make_rerank_node: 후보 재정렬→top_k 매핑 / 실패·빈 후보 폴백 + reranker_used 노출
-- answer_node: LLM 델타를 emit 으로 순서대로 흘리고, 최종 답·날것 citations 를 state 에 기록
+- answer_node: 델타를 흘리지 않고(#62 U5 전면 버퍼링, emit 미수신) 최종 답·날것 citations 만 state 에 기록
 - answer_node 컨텍스트: factual=자막 [mm:ss]·상위 N개 / overview=Chapter 요약·cap 없음
 """
 
@@ -26,6 +26,7 @@ from graph.nodes import (
     make_rerank_node,
     make_retrieve_node,
     make_router_node,
+    make_validate_node,
 )
 from ports.llm_client import Message
 from ports.reranker import RerankError, RerankResult
@@ -63,7 +64,8 @@ class _FakeSparseIndex:
 
 
 class _FakeLLM:
-    """stream_structured 로 answer 를 델타로 흘리고 정해진 AnswerOutput 을 돌려주는 fake."""
+    """정해진 AnswerOutput 을 돌려주는 fake. answer_node 가 emit=None 으로 호출하므로(#62 U5 전면
+    버퍼링) 스트리밍하지 않고 결과만 반환한다."""
 
     def __init__(self, *, answer: str, citations: list[tuple[str, str]]) -> None:
         self._answer = answer
@@ -84,9 +86,6 @@ class _FakeLLM:
         text_field: str = "answer",
     ) -> BaseModel:
         self.seen_messages = messages
-        if emit is not None:
-            for i in range(0, len(self._answer), 3):
-                emit(self._answer[i : i + 3])
         return schema(
             answer=self._answer,
             citations=[{"chunk_id": cid, "quote": q} for cid, q in self._citations],
@@ -319,7 +318,11 @@ def test_rerank_node_maps_indices_to_text_candidates_only() -> None:
 # --- answer ------------------------------------------------------------------
 
 
-def test_answer_node_emits_deltas_and_records_state() -> None:
+def test_answer_node_records_draft_and_citations() -> None:
+    """answer 노드는 초안·날것 citations 만 state 에 기록한다. #62 U5 전면 버퍼링으로 emit(config)
+    을 아예 받지 않아 델타를 흘릴 수단이 없다(스트리밍 불가의 구조적 보장) — 방출은 검증 통과 후
+    validate 가 맡는다. answer 단계 무방출은 test_ask_graph_runs_factual_path_end_to_end(통짜 1건)
+    로 e2e 확인한다."""
     llm = _FakeLLM(
         answer="useEffect 는 렌더링 후에 실행됩니다 [00:18]",
         citations=[("c1", "useEffect 는 렌더링 후에 실행됩니다")],
@@ -331,29 +334,24 @@ def test_answer_node_emits_deltas_and_records_state() -> None:
         "reranked_chunks": [_chunk("c1", segments=(seg,), text=seg.text)],
     }
 
-    received: list[str] = []
-    out = make_answer_node(llm)(state, {"configurable": {"emit": received.append}})
+    out = make_answer_node(llm)(state)
 
-    assert "".join(received) == "useEffect 는 렌더링 후에 실행됩니다 [00:18]"
     assert out["draft_answer"] == "useEffect 는 렌더링 후에 실행됩니다 [00:18]"
     assert out["citations"] == [
         RawCitation(chunk_id="c1", quote="useEffect 는 렌더링 후에 실행됩니다")
     ]
 
 
-def test_answer_node_without_emit_records_state_only() -> None:
-    llm = _FakeLLM(answer="답변", citations=[("c1", "근거 문장")])
-    seg = Segment(start_sec=0, end_sec=5, text="근거 문장")
-    state = {
-        "query": QUERY,
-        "route": "factual",
-        "reranked_chunks": [_chunk("c1", segments=(seg,), text="근거 문장")],
-    }
+def test_answer_node_overview_records_draft_and_citations() -> None:
+    """overview 도 초안·citations 만 기록한다(route별 컨텍스트만 다를 뿐 기록 책임은 동일)."""
+    llm = _FakeLLM(answer="요약 답변", citations=[("s0", "핵심 요약")])
+    summary = _summary_chunk("s0", start=0, end=90, text="핵심 요약")
+    state = {"query": OVERVIEW_QUERY, "route": "overview", "retrieved_chunks": [summary]}
 
-    out = make_answer_node(llm)(state, {})
+    out = make_answer_node(llm)(state)
 
-    assert out["draft_answer"] == "답변"
-    assert out["citations"] == [RawCitation(chunk_id="c1", quote="근거 문장")]
+    assert out["draft_answer"] == "요약 답변"
+    assert out["citations"] == [RawCitation(chunk_id="s0", quote="핵심 요약")]
 
 
 def test_answer_node_context_formats_mmss_and_excludes_sparse_only() -> None:
@@ -366,7 +364,7 @@ def test_answer_node_context_formats_mmss_and_excludes_sparse_only() -> None:
     sparse_only = _chunk("c2", segments=None, text=None)
     state = {"query": QUERY, "route": "factual", "reranked_chunks": [payload, sparse_only]}
 
-    make_answer_node(llm)(state, {})
+    make_answer_node(llm)(state)
 
     user_message = llm.seen_messages[-1].content
     assert "[01:18] 의존성 배열이 비어 있으면" in user_message  # 78초 → 01:18 (표시=anchor)
@@ -386,7 +384,7 @@ def test_answer_node_context_caps_at_top_n() -> None:
     ]
     state = {"query": QUERY, "route": "factual", "reranked_chunks": chunks}
 
-    make_answer_node(llm)(state, {})
+    make_answer_node(llm)(state)
 
     user_message = llm.seen_messages[-1].content
     assert "c0" in user_message
@@ -404,7 +402,7 @@ def test_answer_node_overview_formats_chapter_summaries() -> None:
     ]
     state = {"query": OVERVIEW_QUERY, "route": "overview", "retrieved_chunks": summaries}
 
-    make_answer_node(llm)(state, {})
+    make_answer_node(llm)(state)
 
     user_message = llm.seen_messages[-1].content
     assert "Chapter별 요약" in user_message
@@ -424,10 +422,81 @@ def test_answer_node_overview_has_no_context_cap() -> None:
     ]
     state = {"query": OVERVIEW_QUERY, "route": "overview", "retrieved_chunks": summaries}
 
-    make_answer_node(llm)(state, {})
+    make_answer_node(llm)(state)
 
     user_message = llm.seen_messages[-1].content
     assert f"[청크 s{ANSWER_CONTEXT_TOP_N + 2}]" in user_message  # cap 초과분도 포함
+
+
+# --- validate ----------------------------------------------------------------
+
+
+def test_validate_node_overview_emits_answer_after_grounding() -> None:
+    """overview 는 검증 통과 시 validate 노드가 draft_answer 를 통짜 1건으로 방출한다(버퍼링
+    해소 지점). answer 단계가 억눌러 둔 답을 검증이라는 유일한 앎의 지점에서 내보낸다."""
+    summary = _summary_chunk("s0", start=0, end=90, text="핵심 요약 텍스트")
+    state = {
+        "route": "overview",
+        "citations": [RawCitation(chunk_id="s0", quote="핵심 요약")],
+        "draft_answer": "이 영상은 세 가지 핵심을 다룹니다",
+        "retrieved_chunks": [summary],
+    }
+
+    received: list[str] = []
+    out = make_validate_node()(state, {"configurable": {"emit": received.append}})
+
+    assert received == ["이 영상은 세 가지 핵심을 다룹니다"]  # 통짜 1건
+    assert [c.chunk_id for c in out["validated_citations"]] == ["s0"]
+
+
+def test_validate_node_overview_suppresses_emit_when_grounding_fails() -> None:
+    """overview 검증 0건이면 거부 초안을 방출하지 않는다(#62 U2 완료 기준 — 거짓 거부 비노출)."""
+    summary = _summary_chunk("s0", start=0, end=90, text="핵심 요약 텍스트")
+    state = {
+        "route": "overview",
+        "citations": [RawCitation(chunk_id="s0", quote="요약에 없는 엉뚱한 인용")],
+        "draft_answer": "이 영상에는 그 내용이 없습니다",
+        "retrieved_chunks": [summary],
+    }
+
+    received: list[str] = []
+    out = make_validate_node()(state, {"configurable": {"emit": received.append}})
+
+    assert received == []  # 검증 실패 초안 미방출
+    assert out["validated_citations"] == []
+
+
+def test_validate_node_factual_emits_answer_after_grounding() -> None:
+    """factual 도 answer 단계에서 버퍼링되므로(#62 U5), 검증 통과 시 validate 가 draft_answer 를
+    통짜 1건으로 방출한다(overview 와 동일 경로 — route 무관)."""
+    seg = Segment(start_sec=18, end_sec=24, text="렌더링 후에 실행됩니다")
+    state = {
+        "route": "factual",
+        "citations": [RawCitation(chunk_id="c1", quote="렌더링 후에 실행됩니다")],
+        "draft_answer": "useEffect 는 렌더링 후에 실행됩니다",
+        "reranked_chunks": [_chunk("c1", segments=(seg,), text="렌더링 후에 실행됩니다")],
+    }
+
+    received: list[str] = []
+    out = make_validate_node()(state, {"configurable": {"emit": received.append}})
+
+    assert received == ["useEffect 는 렌더링 후에 실행됩니다"]  # 검증 통과 후 통짜 1건
+    assert [c.chunk_id for c in out["validated_citations"]] == ["c1"]
+
+
+def test_validate_node_overview_without_emit_still_validates() -> None:
+    """emit 미주입(eval·비스트리밍) 경로에서도 검증은 정상 수행되고 방출만 생략된다."""
+    summary = _summary_chunk("s0", start=0, end=90, text="핵심 요약 텍스트")
+    state = {
+        "route": "overview",
+        "citations": [RawCitation(chunk_id="s0", quote="핵심 요약")],
+        "draft_answer": "이 영상은 세 가지 핵심을 다룹니다",
+        "retrieved_chunks": [summary],
+    }
+
+    out = make_validate_node()(state, {})
+
+    assert [c.chunk_id for c in out["validated_citations"]] == ["s0"]
 
 
 def test_answer_output_schema_citation_has_no_anchor() -> None:

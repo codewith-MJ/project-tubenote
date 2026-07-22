@@ -16,6 +16,9 @@ class AskHistoryRecord:
     answer/citations/route 는 결과 경로에 따라 None 일 수 있다(인프라오류는 답변 생성 전 실패 →
     answer/route None, citations 는 성공 외 None). latency_ms 는 모든 경로에서 측정해 채운다.
     created_at 은 DB default(now())가 채우므로 저장 시 미지정(None) — 조회 시에만 값이 실린다.
+
+    original_route/fallback_used 는 overview→factual fallback(이슈 #62) 기록이다. fallback 발동 시
+    route 는 교정된 factual 로 저장되므로, original_route 가 라우터 원 분류를 보존한다.
     """
 
     ask_id: str
@@ -28,6 +31,8 @@ class AskHistoryRecord:
     latency_ms: int
     error_code: str | None  # None=성공 / "no_grounding" / "internal_error"
     created_at: datetime | None = None  # 저장 시 미지정(DB now()), 조회 시 채워짐
+    original_route: str | None = None  # fallback 시 라우터 원 분류. None=fallback 없음
+    fallback_used: bool = False  # fallback 발동 여부(1회 래치)
 
 
 @dataclass(frozen=True)
