@@ -139,20 +139,22 @@ def test_ambiguous_excluded_from_scoring() -> None:
 
 
 def test_refuse_expected_included_in_scoring() -> None:
-    # refuse-expected 는 의도가 명확 → 라우팅 채점에 포함된다(답 부재와 무관).
+    # refuse-expected·correction-expected 는 의도가 명확 → 라우팅 채점에 포함된다(답 부재·전제 오류와 무관).
     cases = [
         _case("c1", "factual", expectation="refuse-expected"),
         _case("c2", "overview"),
+        _case("c3", "factual", expectation="correction-expected"),
     ]
     records = [
         _record("c1", "factual"),  # 의도(factual)는 맞힘 → 정답
         _record("c2", "overview"),
+        _record("c3", "factual"),  # 의도(factual)는 맞힘 → 정답
     ]
 
     result = score_routing(cases, records)
 
-    assert result.total == 2  # refuse-expected 도 분모 포함
-    assert result.correct == 2
+    assert result.total == 3  # refuse-expected·correction-expected 도 분모 포함
+    assert result.correct == 3
     assert result.excluded_ambiguous == 0
 
 

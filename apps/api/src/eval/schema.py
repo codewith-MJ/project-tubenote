@@ -10,11 +10,12 @@ from pydantic import BaseModel, Field, model_validator
 
 from domain.routing import Route
 
-Expectation = Literal["grounded", "refuse-expected", "ambiguous"]
-"""케이스의 거부 타입 — 답이 있나(grounded)/거부가 정답(refuse-expected)/질문이 모호(ambiguous).
+Expectation = Literal["grounded", "refuse-expected", "ambiguous", "correction-expected"]
+"""케이스의 거부 타입 — 답이 있나(grounded)/거부가 정답(refuse-expected)/질문이 모호(ambiguous)/
+전제가 틀렸고 자막의 인접 사실로 바로잡은 정정 답변이 정답(correction-expected, #66).
 
-라우팅 채점에서 ambiguous 는 의도 불명이라 제외하고, refuse-expected 는 의도가 명확해 포함한다.
-필드 자체의 채점(거부율 등)은 후속 거부 평가 이슈가 소비한다(여기선 라벨만 싣는다)."""
+라우팅 채점에서 ambiguous 는 의도 불명이라 제외하고, refuse-expected·correction-expected 는
+의도가 명확해 포함한다. 필드 자체의 채점(거부·정정 준수 등)은 후속 평가 단위가 소비한다."""
 
 
 class GoldenSetError(Exception):
@@ -61,15 +62,16 @@ class EvalCase(BaseModel):
     notes: str | None = None  # 케이스 자기설명 — 무엇을 검증하는지
 
     @model_validator(mode="after")
-    def _non_grounded_has_no_evidence(self) -> "EvalCase":
+    def _refuse_or_ambiguous_has_no_evidence(self) -> "EvalCase":
         """거부/모호 케이스는 정답 구간이 없어야 한다 — 채워지면 검색·앵커 채점을 오염시키므로 거부.
 
         refuse-expected(영상에 답 없음)·ambiguous(질문 모호)는 정답 시각·구간이 존재할 수 없는데,
         작성자가 실수로 채우면 그 케이스가 검색·앵커 채점에 잘못 끼어 점수가 조용히 틀어진다.
-        로드 시점에 명시적으로 막는다(절대 규칙: 조용한 실패 금지). grounded 의 구간 필수 여부는
-        route 와의 조합이 복잡해 여기서 강제하지 않고 작성 가이드(docs/evaluation.md)로만 둔다.
+        로드 시점에 명시적으로 막는다(절대 규칙: 조용한 실패 금지). correction-expected 는 정정
+        근거 구간이 존재할 수 있어 허용한다(#66). grounded 의 구간 필수 여부는 route 와의 조합이
+        복잡해 여기서 강제하지 않고 작성 가이드(docs/evaluation.md)로만 둔다.
         """
-        if self.expectation != "grounded" and (
+        if self.expectation in ("refuse-expected", "ambiguous") and (
             self.expected_spans or self.expected_anchor_sec is not None
         ):
             raise ValueError(

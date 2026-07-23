@@ -148,8 +148,8 @@ def test_expectation_defaults_to_grounded() -> None:
     assert case.expectation == "grounded"
 
 
-def test_expectation_accepts_three_values() -> None:
-    for value in ("grounded", "refuse-expected", "ambiguous"):
+def test_expectation_accepts_four_values() -> None:
+    for value in ("grounded", "refuse-expected", "ambiguous", "correction-expected"):
         case = EvalCase(
             case_id="c1",
             video_id="dQw4w9WgXcQ",
@@ -195,6 +195,22 @@ def test_non_grounded_with_anchor_rejected() -> None:
             expectation="refuse-expected",  # type: ignore[arg-type]
             expected_anchor_sec=42,
         )
+
+
+def test_correction_expected_with_spans_and_anchor_allowed() -> None:
+    # correction-expected 는 정정 근거 구간을 가질 수 있다(#66) — refuse·ambiguous 금지는 불변.
+    case = EvalCase(
+        case_id="c1",
+        video_id="dQw4w9WgXcQ",
+        question="질문",
+        expected_route="factual",
+        expectation="correction-expected",
+        expected_spans=[ExpectedSpan(start_sec=10, end_sec=20)],
+        expected_anchor_sec=12,
+    )
+
+    assert case.expectation == "correction-expected"
+    assert case.expected_anchor_sec == 12
 
 
 def test_grounded_with_spans_and_anchor_allowed() -> None:
