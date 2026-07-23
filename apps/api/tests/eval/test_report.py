@@ -1,12 +1,20 @@
-"""Eval 마크다운 리포트(routing·retrieval·anchor) 단위 테스트.
+"""Eval 마크다운 리포트(routing·retrieval·anchor·expectation) 단위 테스트.
 
 리포트는 순수 문자열 생성(I/O 없음). 전체 지표·per-route/per-video 행·per-case 분해가 글에
 드러나야 한다. 미채점(None)·미라벨은 깨지지 않고 placeholder 로 표기돼야 한다.
 """
 
-from eval.report import format_anchor_report, format_retrieval_report, format_routing_report
+from eval.report import (
+    format_anchor_report,
+    format_expectation_report,
+    format_retrieval_report,
+    format_routing_report,
+)
 from eval.schema import (
     AnchorEvalResult,
+    ExpectationEvalResult,
+    ExpectationScore,
+    ExpectationViolation,
     PerCaseAnchor,
     PerCaseRetrieval,
     RetrievalEvalResult,
@@ -246,3 +254,59 @@ def test_format_anchor_report_handles_none_hit_rate() -> None:
     report = format_anchor_report(unlabeled)
     assert isinstance(report, str)
     assert "—" in report
+
+
+# --- Expectation 리포트 ---------------------------------------------------------
+
+
+def _expectation_result() -> ExpectationEvalResult:
+    """위반 1건 + ambiguous 제외 1건 + 크래시 제외 1건."""
+    return ExpectationEvalResult(
+        total=3,
+        compliant=2,
+        compliance=2 / 3,
+        per_expectation=[
+            ExpectationScore(expectation="grounded", total=2, compliant=1, compliance=0.5),
+            ExpectationScore(expectation="refuse-expected", total=1, compliant=1, compliance=1.0),
+        ],
+        violations=[
+            ExpectationViolation(case_id="g2", expectation="grounded", outcome="refused"),
+        ],
+        excluded_ambiguous=1,
+        crashed_case_ids=["x1"],
+    )
+
+
+def test_format_expectation_report_renders_compliance_and_breakdown() -> None:
+    report = format_expectation_report(_expectation_result())
+
+    assert "Expectation Eval 리포트" in report
+    assert "66" in report  # 2/3 ≈ 66.7% — 준수율 퍼센트 표기
+    # 라벨별 분해 행이 드러난다.
+    assert "grounded" in report
+    assert "refuse-expected" in report
+    # 위반 케이스 표에 case_id·실제 행동이 드러난다.
+    assert "g2" in report
+    assert "refused" in report
+    # 제외 건수·크래시 case_id 가 분리 표기된다.
+    assert "ambiguous" in report.lower() or "제외" in report
+    assert "x1" in report
+
+
+def test_format_expectation_report_handles_no_violations() -> None:
+    clean = ExpectationEvalResult(
+        total=1,
+        compliant=1,
+        compliance=1.0,
+        per_expectation=[
+            ExpectationScore(expectation="grounded", total=1, compliant=1, compliance=1.0),
+        ],
+        violations=[],
+        excluded_ambiguous=0,
+        crashed_case_ids=[],
+    )
+
+    # 위반·크래시가 없어도 깨지지 않고 문자열을 만든다.
+    report = format_expectation_report(clean)
+    assert isinstance(report, str)
+    assert "100.0%" in report

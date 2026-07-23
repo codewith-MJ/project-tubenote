@@ -220,6 +220,54 @@ class RetrievalEvalResult(BaseModel):
     per_case: list[PerCaseRetrieval]  # 미라벨 포함 전체 케이스 분해
 
 
+class ExpectationEvalError(Exception):
+    """Expectation Eval 채점 입력 무결성 위반 — 조용히 넘기지 않고 명시적으로 던진다.
+
+    정답지↔실행결과의 짝(case_id)이 맞지 않으면(레코드 없는 케이스·고아 레코드·중복 case_id·빈 입력)
+    채점 숫자를 믿을 수 없으므로 채점 전에 throw 한다. Routing/Retrieval/AnchorEvalError 와 같은
+    정직성 패턴.
+    """
+
+
+ExpectationOutcome = Literal["answered", "refused"]
+"""시스템의 실제 행동 판독 — predicted_anchor_secs 가 있으면 answered(검증 인용 ≥1),
+비면 refused(인용 0건 = no_grounding). crashed(predicted_route None)는 채점 전 제외라
+위반 행동엔 등장하지 않는다(#66 U2)."""
+
+
+class ExpectationViolation(BaseModel):
+    """기대와 실제 행동이 어긋난 케이스 한 건 — 디버깅용(어느 질문이 어떻게 어긋났나)."""
+
+    case_id: str
+    expectation: Expectation  # 사람이 라벨한 기대
+    outcome: ExpectationOutcome  # 실제 행동
+
+
+class ExpectationScore(BaseModel):
+    """expectation 이 이 라벨인 케이스들의 준수율 집계 (RouteScore 와 동형)."""
+
+    expectation: Expectation
+    total: int  # 이 라벨의 채점 대상 수 (crashed 제외, per_expectation 에는 등장 라벨만)
+    compliant: int
+    compliance: float  # compliant / total
+
+
+class ExpectationEvalResult(BaseModel):
+    """Expectation Eval 채점 결과. report.py 가 사람이 읽는 리포트로 포맷한다.
+
+    ambiguous(채점 대상 아님)·crashed(판정 불가)는 분모에서 빼되 건수·목록으로 노출한다 —
+    routing 의 excluded_ambiguous 관례와 같은 투명성(사일런트 드롭 금지).
+    """
+
+    total: int  # 채점한 케이스 수 (ambiguous·crashed 제외)
+    compliant: int  # 기대 행동과 일치한 케이스 수
+    compliance: float  # compliant / total (total==0 이면 0.0)
+    per_expectation: list[ExpectationScore]  # Expectation 정의 순서, 등장 라벨만
+    violations: list[ExpectationViolation]  # 기대와 어긋난 케이스
+    excluded_ambiguous: int  # 채점 대상 아님 (건수만 노출)
+    crashed_case_ids: list[str]  # 실행 크래시로 판정 불가 (건수 = len)
+
+
 class AnchorEvalError(Exception):
     """Anchor Eval 채점 입력 무결성 위반 — 조용히 넘기지 않고 명시적으로 던진다.
 

@@ -1,4 +1,4 @@
-"""Eval 결과 → 사람이 읽는 마크다운 리포트(routing·retrieval·anchor).
+"""Eval 결과 → 사람이 읽는 마크다운 리포트(routing·retrieval·anchor·expectation).
 
 순수 문자열 생성(파일 쓰기·I/O 없음). 각 리포트는 전체 지표 + per-route/per-video 롤업 +
 per-case 분해를 낸다. errors(크래시·도출 실패)는 본 지표와 분리해 표기하고, 미채점(None)·
@@ -9,6 +9,7 @@ from typing import TypeVar
 
 from eval.schema import (
     AnchorEvalResult,
+    ExpectationEvalResult,
     PerCaseAnchor,
     PerCaseRetrieval,
     RetrievalEvalResult,
@@ -196,6 +197,53 @@ def format_anchor_report(result: AnchorEvalResult) -> str:
             f"| {p.video_id} | {p.case_id} | {p.expected_route} | {expected} | "
             f"{predicted} | {tol} | {p.outcome} |"
         )
+    lines.append("")
+
+    return "\n".join(lines)
+
+
+def format_expectation_report(result: ExpectationEvalResult) -> str:
+    """ExpectationEvalResult 를 마크다운 문자열로 포맷한다(준수율 + 라벨별 + 위반 케이스).
+
+    ambiguous(채점 대상 아님)·crashed(판정 불가)는 준수율과 분리 표기한다 — 크래시는 건수만이
+    아니라 case_id 목록으로 노출해 어느 케이스가 빠졌는지 보이게 한다.
+    """
+    lines: list[str] = ["# Expectation Eval 리포트", ""]
+
+    lines.append(
+        f"- 기대 준수율(ambiguous·크래시 제외): **{_pct(result.compliance)}** "
+        f"({result.compliant}/{result.total} 준수)"
+    )
+    lines.append(f"- 채점 제외 (ambiguous, 채점 대상 아님): {result.excluded_ambiguous}건")
+    crashed = ", ".join(result.crashed_case_ids) or "없음"
+    lines.append(
+        f"- 집계 제외 (실행 크래시, 판정 불가): {len(result.crashed_case_ids)}건 — {crashed}"
+    )
+    lines.append("")
+
+    lines.append("## 기대 라벨별 준수율")
+    lines.append("")
+    if not result.per_expectation:
+        lines.append("없음")
+    else:
+        lines.append("| expectation | 준수율 | 준수/전체 |")
+        lines.append("|---|---|---|")
+        for score in result.per_expectation:
+            lines.append(
+                f"| {score.expectation} | {_pct(score.compliance)} | "
+                f"{score.compliant}/{score.total} |"
+            )
+    lines.append("")
+
+    lines.append("## 위반 케이스")
+    lines.append("")
+    if not result.violations:
+        lines.append("없음")
+    else:
+        lines.append("| case_id | 기대 | 실제 행동 |")
+        lines.append("|---|---|---|")
+        for violation in result.violations:
+            lines.append(f"| {violation.case_id} | {violation.expectation} | {violation.outcome} |")
     lines.append("")
 
     return "\n".join(lines)
