@@ -121,6 +121,7 @@ def main(argv: list[str] | None = None) -> None:
         sparse_index=sparse_index,
         llm=llm,
         reranker=reranker,
+        answer_temperature=settings.OPENAI_ANSWER_TEMPERATURE,
     )
     cases = load_golden_set()
     if args.expectation is not None:

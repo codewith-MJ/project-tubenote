@@ -41,13 +41,17 @@ def build_ask_graph(
     sparse_index: SparseIndex,
     llm: LLMClient,
     reranker: Reranker,
+    answer_temperature: float | None = None,
 ) -> CompiledStateGraph[AgentState]:
-    """Ask 그래프를 컴파일한다. 노드는 부품에 바인딩, emit 은 invoke config 로 주입."""
+    """Ask 그래프를 컴파일한다. 노드는 부품에 바인딩, emit 은 invoke config 로 주입.
+
+    answer_temperature 는 answer 노드에만 적용(#66 U6 실험 배선). None 이면 제공자 기본값,
+    라우터의 temperature=0 과는 무관하다."""
     graph: StateGraph[AgentState] = StateGraph(AgentState)
     graph.add_node("router", make_router_node(llm))
     graph.add_node("retrieve", make_retrieve_node(embedder, vector_store, sparse_index))
     graph.add_node("rerank", make_rerank_node(reranker))
-    graph.add_node("answer", make_answer_node(llm))
+    graph.add_node("answer", make_answer_node(llm, temperature=answer_temperature))
     graph.add_node("validate", make_validate_node())
     graph.add_node("fallback", make_fallback_node())
 

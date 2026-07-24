@@ -219,6 +219,26 @@ def test_stream_structured_respects_text_field() -> None:
     assert received == ["ab", "c"]
 
 
+def test_stream_structured_passes_temperature_when_given() -> None:
+    stream = _FakeStream(events=[], final=_completion(parsed=_Answer(answer="x")))
+    client = _client(stream=stream)
+
+    client.stream_structured([Message("user", "U")], _Answer, temperature=0.2)
+
+    assert stream.kwargs is not None
+    assert stream.kwargs["temperature"] == 0.2
+
+
+def test_stream_structured_temperature_omitted_when_not_given() -> None:
+    """미전달 시 kwargs 에 temperature 부재 — OpenAI 기본값 유지(기존 동작 보존)."""
+    stream = _FakeStream(events=[], final=_completion(parsed=_Answer(answer="x")))
+    client = _client(stream=stream)
+
+    client.stream_structured([Message("user", "U")], _Answer)
+
+    assert stream.kwargs is not None and "temperature" not in stream.kwargs
+
+
 def test_stream_structured_empty_final_raises() -> None:
     stream = _FakeStream(events=[], final=_completion(parsed=None))
     client = _client(stream=stream)

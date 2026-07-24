@@ -25,6 +25,7 @@
 | `FRONTEND_ORIGIN` | CORS 허용 origin (기본 `http://localhost:3000`) | Phase 1 |
 | `OPENAI_API_KEY` | LLM 호출 | Phase 1 (도입 시) |
 | `OPENAI_CHAT_MODEL` | chapter_split 모델(기본 `gpt-4o-mini`, 교체·비교용) | Phase 1 |
+| `OPENAI_ANSWER_TEMPERATURE` | Ask 답변 전용 temperature(#66 실험용). 미설정 = 제공자 기본값. 빈 값 금지(float 파싱 실패) | Phase 1 |
 | `DATABASE_URL` | Supabase Postgres 직접 접속 (postgres 역할 = RLS 우회). dev/운영은 `.env` 로 클라우드 지정 | Phase 1 |
 | `TEST_DATABASE_URL` | 통합 테스트 전용 DB (미지정 시 로컬 `127.0.0.1:54322`). §4.3 참조 | Phase 1 |
 | `REDIS_URL` / `QDRANT_URL` | 로컬 인프라 (`docker-compose.yml`) | Phase 1~ |

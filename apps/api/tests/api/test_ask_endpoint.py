@@ -144,6 +144,7 @@ class _FakeStreamingLLM:
         *,
         emit: Callable[[str], None] | None = None,
         text_field: str = "answer",
+        temperature: float | None = None,
     ) -> AnswerOutput:
         user_content = messages[-1].content
         if "Chapter별 요약" in user_content:  # overview 컨텍스트

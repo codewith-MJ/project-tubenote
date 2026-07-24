@@ -71,6 +71,7 @@ class _FakeLLM:
         self._answer = answer
         self._citations = citations
         self.seen_messages: list[Message] | None = None
+        self.seen_temperature: float | None = None
 
     def complete(  # pragma: no cover
         self, messages: list[Message], schema: Any = None, *, temperature: float | None = None
@@ -84,8 +85,10 @@ class _FakeLLM:
         *,
         emit: Any = None,
         text_field: str = "answer",
+        temperature: float | None = None,
     ) -> BaseModel:
         self.seen_messages = messages
+        self.seen_temperature = temperature
         return schema(
             answer=self._answer,
             citations=[{"chunk_id": cid, "quote": q} for cid, q in self._citations],
@@ -340,6 +343,21 @@ def test_answer_node_records_draft_and_citations() -> None:
     assert out["citations"] == [
         RawCitation(chunk_id="c1", quote="useEffect 는 렌더링 후에 실행됩니다")
     ]
+
+
+def test_answer_node_passes_temperature_to_llm() -> None:
+    """make_answer_node 에 준 temperature 가 stream_structured 호출까지 전달된다(U6 실험 배선)."""
+    llm = _FakeLLM(answer="x", citations=[])
+    seg = Segment(start_sec=0, end_sec=1, text="본문")
+    state = {
+        "query": QUERY,
+        "route": "factual",
+        "reranked_chunks": [_chunk("c1", segments=(seg,), text=seg.text)],
+    }
+
+    make_answer_node(llm, temperature=0.2)(state)
+
+    assert llm.seen_temperature == 0.2
 
 
 def test_answer_node_overview_records_draft_and_citations() -> None:

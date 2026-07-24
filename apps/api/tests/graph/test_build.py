@@ -48,6 +48,7 @@ class _FakeLLM:
         self._answer = answer
         self._citations = citations
         self._route = route
+        self.seen_temperature: float | None = None
 
     def complete(
         self, messages: list[Message], schema: Any = None, *, temperature: float | None = None
@@ -62,7 +63,9 @@ class _FakeLLM:
         *,
         emit: Any = None,
         text_field: str = "answer",
+        temperature: float | None = None,
     ) -> BaseModel:
+        self.seen_temperature = temperature
         return schema(
             answer=self._answer,
             citations=[{"chunk_id": cid, "quote": q} for cid, q in self._citations],
@@ -127,6 +130,23 @@ def test_ask_graph_runs_factual_path_end_to_end() -> None:
     assert [(c.chunk_id, c.anchor_sec) for c in final["validated_citations"]] == [("c1", 18)]
     # factual 도 검증 통과 후 validate 노드가 통짜 1건으로 방출한다(#62 U5 전면 버퍼링).
     assert received == [answer]
+
+
+def test_ask_graph_passes_answer_temperature_to_llm() -> None:
+    """build_ask_graph(answer_temperature=...) 가 answer 노드를 거쳐 LLM 호출까지 도달한다(U6 실험 배선)."""
+    llm = _FakeLLM(answer="X [00:18]", citations=[("c1", "X")])
+    graph = build_ask_graph(
+        embedder=_FakeEmbedder(),
+        vector_store=_FakeVectorStore([_hit("c1", start=18, end=24, text="X")]),
+        sparse_index=_FakeSparseIndex([("c1", 2.0)]),
+        llm=llm,
+        reranker=_SpyReranker(),
+        answer_temperature=0.2,
+    )
+
+    graph.invoke({"query": QUERY, "user_id": "u1", "video_id": VIDEO_ID})
+
+    assert llm.seen_temperature == 0.2
 
 
 def _build(*, hits: list[SearchHit], sparse: list[tuple[str, float]], reranker: Any = None) -> Any:

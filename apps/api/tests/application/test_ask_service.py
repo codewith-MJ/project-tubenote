@@ -75,6 +75,7 @@ class _FakeLLM:
         *,
         emit: Any = None,
         text_field: str = "answer",
+        temperature: float | None = None,
     ) -> BaseModel:
         return schema(
             answer=self._answer,
