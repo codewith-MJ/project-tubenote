@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from application.ask_service import AskNoGrounding, AskSuccess, ask
+from application.ask_service import AskNoGrounding, AskSuccess, ask, validate_for_route
 from application.retrieve_service import RetrievedChunk
 from domain.citation import Citation, RawCitation
 from domain.models import Segment
@@ -523,3 +523,51 @@ def test_save_retries_once_and_persists_after_transient_failure() -> None:
     assert store.calls == 2  # 최초 1회 + 재시도 1회
     assert len(store.saved) == 1  # 재시도에서 최종 저장됨
     assert store.saved[0].ask_id == result.ask_id
+
+
+def test_validate_for_route_logs_rescued_citation_count(caplog: pytest.LogCaptureFixture) -> None:
+    """구제 발동(통과 인용의 chunk_id ≠ LLM 신고값) 시 경고 로그로 건수를 남긴다 — 조용한
+    수리 금지: LLM 의 chunk_id 오기가 늘면 로그로 드러나야 한다(#66 U5b 관측 요건)."""
+    chunk = RetrievedChunk(
+        chunk_id="c_real:caption:0:0",
+        score=1.0,
+        dense_score=1.0,
+        sparse_score=None,
+        text=QUOTE,
+        start_sec=18,
+        end_sec=24,
+        chapter_index=0,
+        segments=(Segment(start_sec=18, end_sec=24, text=QUOTE),),
+    )
+    raw = [RawCitation(chunk_id="c_real", quote=QUOTE)]  # 신고 ID 는 후보에 없음(잘린 형태)
+
+    with caplog.at_level("WARNING", logger="application.ask_service"):
+        validated = validate_for_route("factual", raw, [chunk])
+
+    assert [c.chunk_id for c in validated] == ["c_real:caption:0:0"]  # 구제 통과
+    assert any("역산 구제 1건" in record.message for record in caplog.records)
+
+
+def test_validate_for_route_no_rescue_log_when_chunk_id_correct(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """정상 chunk_id 경로에서는 구제 로그가 남지 않는다 (거짓 경보 방지)."""
+    chunk = RetrievedChunk(
+        chunk_id="c1",
+        score=1.0,
+        dense_score=1.0,
+        sparse_score=None,
+        text=QUOTE,
+        start_sec=18,
+        end_sec=24,
+        chapter_index=0,
+        segments=(Segment(start_sec=18, end_sec=24, text=QUOTE),),
+    )
+
+    with caplog.at_level("WARNING", logger="application.ask_service"):
+        validated = validate_for_route(
+            "factual", [RawCitation(chunk_id="c1", quote=QUOTE)], [chunk]
+        )
+
+    assert [c.chunk_id for c in validated] == ["c1"]
+    assert not any("역산 구제" in record.message for record in caplog.records)

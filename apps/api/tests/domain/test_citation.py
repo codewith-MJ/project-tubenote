@@ -1,8 +1,9 @@
 """Citation 검증 순수 함수 테스트 (외부 의존 0).
 
 LLM 은 {chunk_id, quote} 만 내고 anchor_sec 는 내지 않는다 (서버 도출). validate_citations 는
-quote 를 그 chunk 의 Segment 와 정규화 후 매칭해 anchor = 매칭 Segment.start_sec 로 도출하고,
-매칭 안 되거나 존재하지 않는 chunk_id 를 인용한 citation 은 탈락시킨다. 빈 결과(=검증 실패 신호)는
+quote 를 후보 chunk 의 Segment 와 정규화 후 매칭해 anchor = 매칭 Segment.start_sec 로 도출한다.
+신고 chunk_id 청크를 우선 시도하고 실패 시 나머지 후보를 랭킹 순으로 스캔해 구제하며(#66 U5b),
+quote 가 어느 후보에도 없는 citation 은 탈락시킨다. 빈 결과(=검증 실패 신호)는
 빈 리스트로 돌려주고, no_grounding 판단은 application(AskService) 책임이라 여기서 throw 하지 않는다.
 """
 
@@ -109,6 +110,79 @@ def test_multi_segment_match_picks_earliest_start_sec() -> None:
             anchor_sec=200,
         )
     ]
+
+
+def test_wrong_chunk_id_rescued_when_quote_exists_in_candidate() -> None:
+    """chunk_id 가 후보에 없어도(U5 실측: 영상 ID 만 기재) quote 가 어느 후보 Segment 에
+    verbatim 존재하면 그 청크로 구제된다 — chunk_id·anchor 는 실제 매칭 청크 기준(#66 U5b)."""
+    candidates = [
+        _candidate(
+            "vid:caption:0:0", (Segment(start_sec=10, end_sec=20, text="버셀에서 일했습니다"),)
+        ),
+        _candidate("vid:caption:0:1", (Segment(start_sec=20, end_sec=30, text="전혀 다른 문장"),)),
+    ]
+    raw = [RawCitation(chunk_id="vid", quote="버셀에서 일했습니다")]
+
+    result = validate_citations(raw, candidates)
+
+    assert result == [
+        Citation(chunk_id="vid:caption:0:0", quote="버셀에서 일했습니다", anchor_sec=10)
+    ]
+
+
+def test_existing_chunk_id_with_quote_elsewhere_rescued() -> None:
+    """chunk_id 가 실재하는 다른 청크를 가리켜도, quote 가 실존하는 청크 쪽으로 구제된다
+    (신고 청크에서 매칭 실패 → 나머지 후보 스캔)."""
+    candidates = [
+        _candidate("c_a", (Segment(start_sec=5, end_sec=9, text="A 청크의 문장"),)),
+        _candidate("c_b", (Segment(start_sec=50, end_sec=55, text="B 청크의 문장"),)),
+    ]
+    raw = [RawCitation(chunk_id="c_a", quote="B 청크의 문장")]
+
+    result = validate_citations(raw, candidates)
+
+    assert result == [Citation(chunk_id="c_b", quote="B 청크의 문장", anchor_sec=50)]
+
+
+def test_rescue_picks_first_matching_candidate_in_order() -> None:
+    """quote 가 여러 후보에 매칭되면 후보 리스트 순서(랭킹 순) 첫 번째로 결정적으로 구제된다."""
+    duplicate = "여러 청크에 반복되는 문장"
+    candidates = [
+        _candidate("c_rank1", (Segment(start_sec=100, end_sec=110, text=duplicate),)),
+        _candidate("c_rank2", (Segment(start_sec=300, end_sec=310, text=duplicate),)),
+    ]
+    raw = [RawCitation(chunk_id="ghost", quote=duplicate)]
+
+    result = validate_citations(raw, candidates)
+
+    assert result == [Citation(chunk_id="c_rank1", quote=duplicate, anchor_sec=100)]
+
+
+def test_claimed_chunk_wins_over_other_matching_candidates() -> None:
+    """신고 chunk_id 청크에서 매칭되면, 같은 quote 가 다른 후보에 있어도 신고 청크가 우선된다
+    (기존 통과 동작 불변 리트머스 — 랭킹상 앞선 청크가 있어도 신고가 이긴다)."""
+    duplicate = "양쪽에 있는 문장"
+    candidates = [
+        _candidate("c_first", (Segment(start_sec=7, end_sec=12, text=duplicate),)),
+        _candidate("c_claimed", (Segment(start_sec=77, end_sec=82, text=duplicate),)),
+    ]
+    raw = [RawCitation(chunk_id="c_claimed", quote=duplicate)]
+
+    result = validate_citations(raw, candidates)
+
+    assert result == [Citation(chunk_id="c_claimed", quote=duplicate, anchor_sec=77)]
+
+
+def test_wrong_chunk_id_with_quote_nowhere_still_dropped() -> None:
+    """chunk_id 도 틀리고 quote 가 어느 후보에도 없으면 여전히 탈락 — 구제는 verbatim 실존
+    요건을 완화하지 않는다(검증 엄격성 불변)."""
+    candidates = [
+        _candidate("c_1", (Segment(start_sec=0, end_sec=5, text="원문 문장 하나"),)),
+        _candidate("c_2", (Segment(start_sec=5, end_sec=10, text="원문 문장 둘"),)),
+    ]
+    raw = [RawCitation(chunk_id="ghost", quote="어디에도 없는 지어낸 말")]
+
+    assert validate_citations(raw, candidates) == []
 
 
 def _summary(chunk_id: str, *, text: str, start_sec: int) -> SummaryCitationCandidate:

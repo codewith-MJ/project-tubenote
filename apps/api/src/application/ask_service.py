@@ -222,4 +222,21 @@ def validate_for_route(
         for c in chunks
         if c.segments is not None
     ]
-    return validate_citations(raw_citations, factual_candidates)
+    validated = validate_citations(raw_citations, factual_candidates)
+    _log_rescued_citations(raw_citations, validated)
+    return validated
+
+
+def _log_rescued_citations(raw_citations: list[RawCitation], validated: list[Citation]) -> None:
+    """chunk_id 역산 구제(#66 U5b) 발동 건수를 경고 로그로 남긴다 — 조용한 수리 금지.
+
+    구제가 LLM 의 chunk_id 오기를 화면에서 지워 주므로, 오기 빈도가 늘어도 지표가 조용히
+    좋아 보이는 위장이 생긴다. 통과 인용 중 (chunk_id, quote) 쌍이 신고값과 다른 건수를 세어
+    드리프트를 관측 가능하게 유지한다(질문·본문 등 민감 정보는 남기지 않는다).
+    """
+    claimed_pairs = {(raw.chunk_id, raw.quote) for raw in raw_citations}
+    rescued = sum(1 for c in validated if (c.chunk_id, c.quote) not in claimed_pairs)
+    if rescued:
+        logger.warning(
+            "인용 chunk_id 역산 구제 %d건 — LLM 신고 chunk_id 와 실제 매칭 청크 불일치", rescued
+        )

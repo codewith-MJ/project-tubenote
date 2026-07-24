@@ -502,6 +502,27 @@ def test_validate_node_factual_emits_answer_after_grounding() -> None:
     assert [c.chunk_id for c in out["validated_citations"]] == ["c1"]
 
 
+def test_validate_node_rescues_wrong_chunk_id_and_emits() -> None:
+    """LLM 이 chunk_id 에 영상 ID 만 적어도(U5 실측 회귀 재현) quote 가 컨텍스트 청크에
+    verbatim 실존하면 validate 가 실제 청크로 구제해 방출한다(#66 U5b)."""
+    seg = Segment(start_sec=18, end_sec=24, text="렌더링 후에 실행됩니다")
+    state = {
+        "route": "factual",
+        "citations": [RawCitation(chunk_id="dQw4w9WgXcQ", quote="렌더링 후에 실행됩니다")],
+        "draft_answer": "useEffect 는 렌더링 후에 실행됩니다",
+        "reranked_chunks": [
+            _chunk("dQw4w9WgXcQ:caption:0:0", segments=(seg,), text="렌더링 후에 실행됩니다")
+        ],
+    }
+
+    received: list[str] = []
+    out = make_validate_node()(state, {"configurable": {"emit": received.append}})
+
+    assert received == ["useEffect 는 렌더링 후에 실행됩니다"]  # 구제 통과 후 통짜 1건
+    assert [c.chunk_id for c in out["validated_citations"]] == ["dQw4w9WgXcQ:caption:0:0"]
+    assert out["validated_citations"][0].anchor_sec == 18
+
+
 def test_validate_node_overview_without_emit_still_validates() -> None:
     """emit 미주입(eval·비스트리밍) 경로에서도 검증은 정상 수행되고 방출만 생략된다."""
     summary = _summary_chunk("s0", start=0, end=90, text="핵심 요약 텍스트")
