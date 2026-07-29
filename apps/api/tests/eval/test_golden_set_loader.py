@@ -79,9 +79,11 @@ def test_committed_seed_loads_with_default_path() -> None:
     assert len(cases) >= 2
     routes = {case.expected_route for case in cases}
     assert {"factual", "overview"} <= routes  # 두 route 모두 포함(라우팅 정확도 의미 확보)
-    # 골든셋은 거부 타입 믹스를 싣는다(#52): grounded 다수 + refuse-expected·ambiguous 각 1건 이상.
+    # 골든셋은 거부 타입 믹스를 싣는다(#52, correction-expected 는 #66): grounded 다수 +
+    # refuse-expected·ambiguous·correction-expected 각 1건 이상.
     # (무결성 위반은 load_golden_set 이 GoldenSetError 로 던지므로, 무예외 로드 자체가 통과 증명이다.)
     expectations = {case.expectation for case in cases}
     assert "grounded" in expectations
     assert "refuse-expected" in expectations
     assert "ambiguous" in expectations
+    assert "correction-expected" in expectations

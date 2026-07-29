@@ -10,11 +10,12 @@ from pydantic import BaseModel, Field, model_validator
 
 from domain.routing import Route
 
-Expectation = Literal["grounded", "refuse-expected", "ambiguous"]
-"""케이스의 거부 타입 — 답이 있나(grounded)/거부가 정답(refuse-expected)/질문이 모호(ambiguous).
+Expectation = Literal["grounded", "refuse-expected", "ambiguous", "correction-expected"]
+"""케이스의 거부 타입 — 답이 있나(grounded)/거부가 정답(refuse-expected)/질문이 모호(ambiguous)/
+전제가 틀렸고 자막의 인접 사실로 바로잡은 정정 답변이 정답(correction-expected, #66).
 
-라우팅 채점에서 ambiguous 는 의도 불명이라 제외하고, refuse-expected 는 의도가 명확해 포함한다.
-필드 자체의 채점(거부율 등)은 후속 거부 평가 이슈가 소비한다(여기선 라벨만 싣는다)."""
+라우팅 채점에서 ambiguous 는 의도 불명이라 제외하고, refuse-expected·correction-expected 는
+의도가 명확해 포함한다. 필드 자체의 채점(거부·정정 준수 등)은 후속 평가 단위가 소비한다."""
 
 
 class GoldenSetError(Exception):
@@ -61,15 +62,16 @@ class EvalCase(BaseModel):
     notes: str | None = None  # 케이스 자기설명 — 무엇을 검증하는지
 
     @model_validator(mode="after")
-    def _non_grounded_has_no_evidence(self) -> "EvalCase":
+    def _refuse_or_ambiguous_has_no_evidence(self) -> "EvalCase":
         """거부/모호 케이스는 정답 구간이 없어야 한다 — 채워지면 검색·앵커 채점을 오염시키므로 거부.
 
         refuse-expected(영상에 답 없음)·ambiguous(질문 모호)는 정답 시각·구간이 존재할 수 없는데,
         작성자가 실수로 채우면 그 케이스가 검색·앵커 채점에 잘못 끼어 점수가 조용히 틀어진다.
-        로드 시점에 명시적으로 막는다(절대 규칙: 조용한 실패 금지). grounded 의 구간 필수 여부는
-        route 와의 조합이 복잡해 여기서 강제하지 않고 작성 가이드(docs/evaluation.md)로만 둔다.
+        로드 시점에 명시적으로 막는다(절대 규칙: 조용한 실패 금지). correction-expected 는 정정
+        근거 구간이 존재할 수 있어 허용한다(#66). grounded 의 구간 필수 여부는 route 와의 조합이
+        복잡해 여기서 강제하지 않고 작성 가이드(docs/evaluation.md)로만 둔다.
         """
-        if self.expectation != "grounded" and (
+        if self.expectation in ("refuse-expected", "ambiguous") and (
             self.expected_spans or self.expected_anchor_sec is not None
         ):
             raise ValueError(
@@ -216,6 +218,54 @@ class RetrievalEvalResult(BaseModel):
     mrr: RetrievalMetricSummary
     ndcg: RetrievalMetricSummary
     per_case: list[PerCaseRetrieval]  # 미라벨 포함 전체 케이스 분해
+
+
+class ExpectationEvalError(Exception):
+    """Expectation Eval 채점 입력 무결성 위반 — 조용히 넘기지 않고 명시적으로 던진다.
+
+    정답지↔실행결과의 짝(case_id)이 맞지 않으면(레코드 없는 케이스·고아 레코드·중복 case_id·빈 입력)
+    채점 숫자를 믿을 수 없으므로 채점 전에 throw 한다. Routing/Retrieval/AnchorEvalError 와 같은
+    정직성 패턴.
+    """
+
+
+ExpectationOutcome = Literal["answered", "refused"]
+"""시스템의 실제 행동 판독 — predicted_anchor_secs 가 있으면 answered(검증 인용 ≥1),
+비면 refused(인용 0건 = no_grounding). crashed(predicted_route None)는 채점 전 제외라
+위반 행동엔 등장하지 않는다(#66 U2)."""
+
+
+class ExpectationViolation(BaseModel):
+    """기대와 실제 행동이 어긋난 케이스 한 건 — 디버깅용(어느 질문이 어떻게 어긋났나)."""
+
+    case_id: str
+    expectation: Expectation  # 사람이 라벨한 기대
+    outcome: ExpectationOutcome  # 실제 행동
+
+
+class ExpectationScore(BaseModel):
+    """expectation 이 이 라벨인 케이스들의 준수율 집계 (RouteScore 와 동형)."""
+
+    expectation: Expectation
+    total: int  # 이 라벨의 채점 대상 수 (crashed 제외, per_expectation 에는 등장 라벨만)
+    compliant: int
+    compliance: float  # compliant / total
+
+
+class ExpectationEvalResult(BaseModel):
+    """Expectation Eval 채점 결과. report.py 가 사람이 읽는 리포트로 포맷한다.
+
+    ambiguous(채점 대상 아님)·crashed(판정 불가)는 분모에서 빼되 건수·목록으로 노출한다 —
+    routing 의 excluded_ambiguous 관례와 같은 투명성(사일런트 드롭 금지).
+    """
+
+    total: int  # 채점한 케이스 수 (ambiguous·crashed 제외)
+    compliant: int  # 기대 행동과 일치한 케이스 수
+    compliance: float  # compliant / total (total==0 이면 0.0)
+    per_expectation: list[ExpectationScore]  # Expectation 정의 순서, 등장 라벨만
+    violations: list[ExpectationViolation]  # 기대와 어긋난 케이스
+    excluded_ambiguous: int  # 채점 대상 아님 (건수만 노출)
+    crashed_case_ids: list[str]  # 실행 크래시로 판정 불가 (건수 = len)
 
 
 class AnchorEvalError(Exception):

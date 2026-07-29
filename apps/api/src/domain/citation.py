@@ -65,21 +65,29 @@ def validate_citations(
 ) -> list[Citation]:
     """LLM citation 을 검증·보정해 유효한 Citation 목록을 돌려준다 (빈 리스트 가능).
 
-    각 citation 은 ① chunk_id 가 후보에 실재하고 ② quote 가 그 chunk 의 어느 Segment 와
-    정규화 후 매칭될 때만 통과하며, anchor 는 가장 이른 매칭 Segment.start_sec 로 도출된다.
+    quote 가 어느 후보 chunk 의 Segment 와 정규화 후 매칭될 때만 통과하며, anchor 는 가장 이른
+    매칭 Segment.start_sec 로 도출된다. chunk_id 는 신고값이 아니라 실제 매칭 청크 기준이다:
+    LLM 이 신고한 chunk_id 의 청크를 먼저 시도하고, 거기서 매칭 실패하면 나머지 후보를 리스트
+    순서(랭킹 순)대로 스캔해 구제한다(#66 U5b — LLM 이 chunk_id 를 잘못 적어도 verbatim 실존하는
+    quote 를 버리지 않는다). quote 가 어느 후보에도 없으면 여전히 탈락(엄격성 불변).
     """
-    segments_by_chunk = {c.chunk_id: c.segments for c in candidates}
-
     validated: list[Citation] = []
     for raw in raw_citations:
-        segments = segments_by_chunk.get(raw.chunk_id)
-        if segments is None:
-            continue
-        anchor_sec = _derive_anchor(raw.quote, segments)
-        if anchor_sec is None:
-            continue
-        validated.append(Citation(chunk_id=raw.chunk_id, quote=raw.quote, anchor_sec=anchor_sec))
+        citation = _validate_one(raw, candidates)
+        if citation is not None:
+            validated.append(citation)
     return validated
+
+
+def _validate_one(raw: RawCitation, candidates: list[CitationCandidate]) -> Citation | None:
+    """citation 1건을 신고 청크 우선 → 나머지 후보 랭킹 순으로 매칭한다. 매칭 없으면 None."""
+    claimed = [c for c in candidates if c.chunk_id == raw.chunk_id]
+    others = [c for c in candidates if c.chunk_id != raw.chunk_id]
+    for candidate in claimed + others:
+        anchor_sec = _derive_anchor(raw.quote, candidate.segments)
+        if anchor_sec is not None:
+            return Citation(chunk_id=candidate.chunk_id, quote=raw.quote, anchor_sec=anchor_sec)
+    return None
 
 
 def validate_summary_citations(

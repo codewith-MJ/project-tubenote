@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # chapter_split 이 쓰는 모델. 코드 수정 없이 교체·비교가 가능하도록 설정값으로 노출.
     # 정량 비교(golden set)는 Phase 2 eval 에서. 기본은 비용 효율적인 mini.
     OPENAI_CHAT_MODEL: str = "gpt-4o-mini"
+    # Ask answer 노드 전용 temperature(#66 U6 실험용). None = 제공자 기본값(현행 동작).
+    # 빈 문자열은 float 파싱 오류로 기동이 실패하므로 .env 에는 값을 주거나 키 자체를 빼야 한다.
+    OPENAI_ANSWER_TEMPERATURE: float | None = None
     FRONTEND_ORIGIN: str = "http://localhost:3000"
     # Postgres 직접 연결(postgres 역할 = RLS 우회). 기본값은 로컬 Supabase(supabase start).
     # psycopg3 드라이버 명시(+psycopg) — psycopg2 미설치.

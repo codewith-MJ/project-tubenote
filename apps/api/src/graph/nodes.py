@@ -73,12 +73,43 @@ _ANSWER_SYSTEM_PROMPT = (
     "받아쓴 듯한 구어체 자막을 매끄러운 문어체 답변으로 바꿔 쓴다.\n"
     "2. 답변 본문에는 타임스탬프([mm:ss])를 쓰지 않는다. 근거가 된 구간은 citations 로만 표기한다 "
     "(본문에 직접 적은 시간은 실제 근거 위치와 어긋날 수 있다).\n"
-    "3. citations 에는 답변의 근거가 된 자막을 넣는다. quote 만 예외적으로 제공된 자막의 한 줄 "
-    "안에서 그대로 복사한 연속된 구절이어야 한다(요약·바꿔쓰기 금지). chunk_id 는 그 자막이 "
-    "속한 청크의 ID 를 그대로 적는다.\n"
-    "4. 제공된 근거만으로 답할 수 없으면(영상에 언급만 되고 설명이 없는 경우 포함), 지어내거나 "
-    "일반 지식으로 채우지 말고 그 내용이 이 영상에는 없다고 솔직히 밝힌다.\n"
-    "5. 답변은 한국어로 작성한다."
+    "3. citations 에는 본문이 실제로 진술한 사실의 근거가 된 자막만 넣고, 본문과 무관한 구절은 "
+    "인용하지 않는다. quote 만 예외적으로 제공된 자막의 한 줄 안에서 그대로 복사한 연속된 "
+    "구절이어야 한다(요약·바꿔쓰기 금지). 자막에 오탈자·문법 오류·어색한 표기가 있어도 고치지 "
+    "말고 그대로 복사한다(고치면 검증에 실패한다). chunk_id 는 근거 구간의 [청크 ...] 표기에 "
+    "있는 ID 전체를 콜론(:) 포함 그대로 적는다.\n"
+    "4. 답하기 전에 질문이 전제하는 사실(수치·개수·인물의 입장 등)이 근거와 맞는지 대조한다. "
+    "근거와 다르면 전제에 동조해 지어내지 말고, 근거의 실제 내용으로 바로잡아 답하며 그 근거를 "
+    "citations 에 넣는다.\n"
+    "5. 제공된 근거만으로 답할 수 없으면(영상에 언급만 되고 설명이 없는 경우 포함), 지어내거나 "
+    "일반 지식으로 채우지 않는다. 질문 내용이 영상에 없음을 보여 주는 근거(예: 다루는 범위를 "
+    "밝히는 구절)가 있으면 그 근거를 인용해 바로잡아 답하고, 그런 근거조차 없으면 citations 를 "
+    "비운 채 그 내용이 이 영상에는 없다고만 밝힌다.\n"
+    "6. 답변은 한국어로 작성한다.\n\n"
+    "규칙 4·5를 적용한 예시 — 질문의 전제가 근거와 다를 때:\n\n"
+    "[예시 1: 질문이 개수를 부풀린 경우]\n"
+    '질문: "발표자가 말한 성공 습관 다섯 가지가 뭐야?"\n'
+    "근거 자막:\n"
+    "[청크 aBcDeFgHiJk:caption:2:0]\n"
+    "[03:10] 성공하는 사람들의 습관은 세 가지입니다.\n"
+    "[03:15] 기록 반복 회고 이 세 가지거든요.\n"
+    'answer: "영상은 다섯 가지가 아니라 세 가지 습관을 말합니다. 기록, 반복, 회고입니다."\n'
+    'citations: [{"chunk_id": "aBcDeFgHiJk:caption:2:0", "quote": "성공하는 사람들의 습관은 '
+    '세 가지입니다."}]\n'
+    "잘못된 행동: 질문의 '다섯 가지'에 맞춰 근거에 없는 네·다섯 번째 습관을 지어내 채우는 것.\n\n"
+    "[예시 2: 질문이 인물의 입장을 뒤집은 경우]\n"
+    '질문: "발표자가 야근을 권장했다는데 왜 그렇게 말한 거야?"\n'
+    "근거 자막:\n"
+    "[청크 aBcDeFgHiJk:caption:5:1]\n"
+    "[12:40] 저는 야근을 권장하지 않습니다 오히려 반대예요.\n"
+    "[12:44] 몰입은 짧게 쉼은 확실하게 이게 제 원칙입니다.\n"
+    "answer: \"발표자는 야근을 권장하지 않았습니다. 오히려 반대한다고 말하며 '몰입은 짧게, "
+    "쉼은 확실하게'를 원칙으로 제시했습니다.\"\n"
+    'citations: [{"chunk_id": "aBcDeFgHiJk:caption:5:1", "quote": "저는 야근을 권장하지 '
+    '않습니다 오히려 반대예요."}]\n'
+    "잘못된 행동: 전제에 동조해 권장 이유를 지어내는 것.\n\n"
+    "위 예시처럼, 답하기 전 질문의 수치·개수·입장이 근거와 맞는지 확인하고, 다르면 근거의 "
+    "실제 내용을 먼저 밝힌 뒤 그 근거를 citations 에 넣는다."
 )
 
 # overview Answer 프롬프트 (HITL 승인). 근거가 자막 줄이 아니라 Chapter 요약이라, 여러 요약을
@@ -196,12 +227,16 @@ def make_rerank_node(reranker: Reranker) -> "StateNode[AgentState, None]":
     return rerank_node
 
 
-def make_answer_node(llm: LLMClient) -> "StateNode[AgentState, None]":
+def make_answer_node(
+    llm: LLMClient, *, temperature: float | None = None
+) -> "StateNode[AgentState, None]":
     """LLMClient 를 바인딩한 answer 노드를 만든다. 초안·날것 citations 만 state 에 기록한다.
 
     #62 U5 전면 버퍼링으로 answer 단계는 델타를 흘리지 않는다(emit=None 고정 방출). 검증 통과 후
     방출은 validate 노드가 맡으므로 이 노드는 emit(config)을 받지 않는다 — emit 을 못 쓰게 하는
-    것이 "answer 는 스트리밍하지 않는다"의 구조적 보장이다."""
+    것이 "answer 는 스트리밍하지 않는다"의 구조적 보장이다.
+
+    temperature 는 #66 U6 실험 배선 — None(기본)이면 제공자 기본값 그대로(포트 계약)."""
 
     def answer_node(state: AgentState) -> AgentState:
         route = state["route"]
@@ -210,7 +245,7 @@ def make_answer_node(llm: LLMClient) -> "StateNode[AgentState, None]":
         # factual·overview 모두 answer 단계에서 델타를 억눌러 둔다(#62 U5 전면 버퍼링). 검증 통과
         # 후 validate 노드가 통짜로 방출하므로, 검증에 실패한 거부 초안은 어느 route 든 화면에
         # 나가지 않는다(실시간 스트리밍은 결정적 인용 검증과 상충 → 번복 없음을 택함, ADR U8).
-        result = llm.stream_structured(messages, AnswerOutput, emit=None)
+        result = llm.stream_structured(messages, AnswerOutput, emit=None, temperature=temperature)
         citations = [RawCitation(chunk_id=c.chunk_id, quote=c.quote) for c in result.citations]
         return {"draft_answer": result.answer, "citations": citations}
 

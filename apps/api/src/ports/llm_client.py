@@ -47,6 +47,7 @@ class LLMClient(Protocol):
         *,
         emit: Callable[[str], None] | None = None,
         text_field: str = "answer",
+        temperature: float | None = None,
     ) -> T:
         """구조화 출력을 스트리밍하며 `text_field` 의 증가분을 emit 으로 흘린다.
 
@@ -55,5 +56,6 @@ class LLMClient(Protocol):
           emit 으로 받은 델타를 이어붙이면 최종 `text_field` 텍스트가 복원된다(델타 합 == 전체).
         - 종료 시 최종 파싱된 `schema` 인스턴스를 반환.
         - `emit=None` 이면 델타 없이 최종 객체만 반환(비스트리밍 컨텍스트·테스트용).
+        - `temperature=None` 이면 제공자 기본값(비지정) — `complete` 와 같은 계약.
         """
         ...

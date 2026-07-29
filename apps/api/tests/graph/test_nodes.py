@@ -71,6 +71,7 @@ class _FakeLLM:
         self._answer = answer
         self._citations = citations
         self.seen_messages: list[Message] | None = None
+        self.seen_temperature: float | None = None
 
     def complete(  # pragma: no cover
         self, messages: list[Message], schema: Any = None, *, temperature: float | None = None
@@ -84,8 +85,10 @@ class _FakeLLM:
         *,
         emit: Any = None,
         text_field: str = "answer",
+        temperature: float | None = None,
     ) -> BaseModel:
         self.seen_messages = messages
+        self.seen_temperature = temperature
         return schema(
             answer=self._answer,
             citations=[{"chunk_id": cid, "quote": q} for cid, q in self._citations],
@@ -342,6 +345,21 @@ def test_answer_node_records_draft_and_citations() -> None:
     ]
 
 
+def test_answer_node_passes_temperature_to_llm() -> None:
+    """make_answer_node 에 준 temperature 가 stream_structured 호출까지 전달된다(U6 실험 배선)."""
+    llm = _FakeLLM(answer="x", citations=[])
+    seg = Segment(start_sec=0, end_sec=1, text="본문")
+    state = {
+        "query": QUERY,
+        "route": "factual",
+        "reranked_chunks": [_chunk("c1", segments=(seg,), text=seg.text)],
+    }
+
+    make_answer_node(llm, temperature=0.2)(state)
+
+    assert llm.seen_temperature == 0.2
+
+
 def test_answer_node_overview_records_draft_and_citations() -> None:
     """overview 도 초안·citations 만 기록한다(route별 컨텍스트만 다를 뿐 기록 책임은 동일)."""
     llm = _FakeLLM(answer="요약 답변", citations=[("s0", "핵심 요약")])
@@ -482,6 +500,27 @@ def test_validate_node_factual_emits_answer_after_grounding() -> None:
 
     assert received == ["useEffect 는 렌더링 후에 실행됩니다"]  # 검증 통과 후 통짜 1건
     assert [c.chunk_id for c in out["validated_citations"]] == ["c1"]
+
+
+def test_validate_node_rescues_wrong_chunk_id_and_emits() -> None:
+    """LLM 이 chunk_id 에 영상 ID 만 적어도(U5 실측 회귀 재현) quote 가 컨텍스트 청크에
+    verbatim 실존하면 validate 가 실제 청크로 구제해 방출한다(#66 U5b)."""
+    seg = Segment(start_sec=18, end_sec=24, text="렌더링 후에 실행됩니다")
+    state = {
+        "route": "factual",
+        "citations": [RawCitation(chunk_id="dQw4w9WgXcQ", quote="렌더링 후에 실행됩니다")],
+        "draft_answer": "useEffect 는 렌더링 후에 실행됩니다",
+        "reranked_chunks": [
+            _chunk("dQw4w9WgXcQ:caption:0:0", segments=(seg,), text="렌더링 후에 실행됩니다")
+        ],
+    }
+
+    received: list[str] = []
+    out = make_validate_node()(state, {"configurable": {"emit": received.append}})
+
+    assert received == ["useEffect 는 렌더링 후에 실행됩니다"]  # 구제 통과 후 통짜 1건
+    assert [c.chunk_id for c in out["validated_citations"]] == ["dQw4w9WgXcQ:caption:0:0"]
+    assert out["validated_citations"][0].anchor_sec == 18
 
 
 def test_validate_node_overview_without_emit_still_validates() -> None:

@@ -71,8 +71,8 @@ api → application → domain ← ports ← adapters
 | DB 스키마 (Postgres + Qdrant payload) | `docs/db-schema.md` | (예정) |
 | API 명세 (REST + SSE) | [docs/api-spec.md](./docs/api-spec.md) | v0.1 (Phase 1 — 에러 계약) |
 | LangGraph State·노드 시그니처 | `docs/agent-state.md` | (예정) |
-| 프롬프트 템플릿 (Router·Answer·Critic) | [docs/prompts.md](./docs/prompts.md) | v0.3 (Summary·Router LLM 단독·Answer factual/overview) |
-| 평가 메트릭·Golden Set 포맷 | [docs/evaluation.md](./docs/evaluation.md) | v0.1 (Routing Eval) |
+| 프롬프트 템플릿 (Router·Answer·Critic) | [docs/prompts.md](./docs/prompts.md) | v0.5 (Summary·Router LLM 단독·Answer factual/overview·factual 전제 검증 few-shot) |
+| 평가 메트릭·Golden Set 포맷 | [docs/evaluation.md](./docs/evaluation.md) | v0.2 (Routing·Retrieval·Anchor·Expectation Eval) |
 
 ---
 

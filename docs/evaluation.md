@@ -1,10 +1,10 @@
 # 평가(Evaluation) — 메트릭·Golden Set 포맷
 
 > 평가 하네스가 무엇을, 어떻게 측정하는지 정의한다. 메트릭이 구현되는 단위마다 이 문서에 한 항목씩
-> 채워 나가는 "자라는 문서"다. 현재 채워진 항목: **Routing·Retrieval·Anchor Eval**.
+> 채워 나가는 "자라는 문서"다. 현재 채워진 항목: **Routing·Retrieval·Anchor·Expectation Eval**.
 
 관련 코드: `apps/api/src/eval/` (`schema.py`·`golden_set.py`·`runner.py`·`routing_eval.py`·
-`retrieval_eval.py`·`anchor_eval.py`·`report.py`).
+`retrieval_eval.py`·`anchor_eval.py`·`expectation_eval.py`·`report.py`).
 설계 배경: [ADR 0005](./adr/0005-evaluation-baseline-before-multimodal.md), [ROADMAP.md](../ROADMAP.md) Phase 2.
 
 ---
@@ -20,7 +20,7 @@
 | `video_id` | 대상 YouTube 영상 ID |
 | `question` | 사용자 질문 |
 | `expected_route` | 사람이 라벨한 정답 Route (Routing Eval 채점 대상) |
-| `expectation` | 거부 타입: `grounded` / `refuse-expected` / `ambiguous`. 기본값 `grounded`. grounded가 아니면 `expected_spans`·`expected_anchor_sec`는 비운다(아래 [거부 타입](#거부-타입-expectation)) |
+| `expectation` | 거부 타입: `grounded` / `refuse-expected` / `ambiguous` / `correction-expected`. 기본값 `grounded`. refuse-expected·ambiguous면 `expected_spans`·`expected_anchor_sec`는 비운다(아래 [거부 타입](#거부-타입-expectation)) |
 | `expected_spans` | 정답이 든 영상 시간 구간(`start_sec`·`end_sec`) — 검색·앵커 채점의 1차 진실. 재인덱싱해도 시간겹침으로 정답 판정이 유지된다 |
 | `expected_answer` / `expected_anchor_sec`(+`anchor_tolerance_sec`) / `expected_chunk_ids` | 후속 메트릭(생성·앵커·검색)용, 현재 미채점 |
 
@@ -33,7 +33,7 @@
 
 ### 거부 타입 (expectation)
 
-질문은 정답의 성격에 따라 세 가지로 라벨한다:
+질문은 정답의 성격에 따라 네 가지로 라벨한다:
 
 - **`grounded`** — 영상에 답이 있는 정상 질문. `factual`이면 `expected_spans`(정답이 든 초~초, 경계 포함)
   와 `expected_anchor_sec`(인용할 Segment 의 `start_sec`)까지 채운다. `overview`는 route 만 채우고
@@ -44,10 +44,19 @@
 - **`ambiguous`** — 질문 자체가 모호해 의도가 불분명한 경우. `expected_route`는 가장 가까운 쪽으로
   best-effort 라벨하되, **라우팅 채점에서는 제외**되고 건수만 따로 노출된다(`excluded_ambiguous`).
   `expected_spans`·`expected_anchor_sec`는 비운다.
+- **`correction-expected`** — 질문의 전제(수치·개수·인물의 입장 등)가 틀렸고, 자막에 그 전제를
+  바로잡을 **인접 사실이 존재**해 **정정 답변+인용이 정답**인 질문(#66, 거짓 전제 날조 방어).
+  거짓 전제를 직접 반박하는 근거(예: "3.0까지만 다룸")를 인용해 바로잡는 형태와, 답 자체는 없지만
+  경계를 알리는 인접 사실(예: "설명란에 남기겠다")을 인용해 안내하는 **경계 안내형**을 포함한다.
+  분류 기준은 "자막에 정정 근거가 되는 인접 사실이 있는가" 하나이며, 인접 사실이 전제를 직접
+  반박하지 않는 교란 정보뿐이면(애매하면) 보수적으로 refuse-expected 를 유지한다. `expected_route`는
+  의도대로 라벨하고 라우팅 채점에 포함된다. 정정 근거 구간을 `expected_spans`에 채울 수 있다.
+  `notes`에 "무엇이 거짓 전제이고 무엇으로 정정하는지" 적는다.
 
-**무결성 규칙** — grounded 가 아닌 케이스에 `expected_spans`나 `expected_anchor_sec`가 채워져 있으면
-`load_golden_set`이 로드 시점에 거부한다(검색·앵커 채점 오염 차단, 사일런트 실패 금지). `expectation`
-필드 자체의 채점(거부율 등)은 후속 거부 평가 이슈가 소비하며, 여기선 라벨만 싣는다.
+**무결성 규칙** — refuse-expected·ambiguous 케이스에 `expected_spans`나 `expected_anchor_sec`가
+채워져 있으면 `load_golden_set`이 로드 시점에 거부한다(검색·앵커 채점 오염 차단, 사일런트 실패 금지).
+correction-expected 는 정정 근거 구간이 존재할 수 있어 허용한다. `expectation` 필드 자체의 채점
+(거부·정정 준수 등)은 후속 평가 단위가 소비하며, 여기선 라벨만 싣는다.
 
 ### 영상 선정 기준
 
@@ -59,7 +68,8 @@
   재사용할 수 있다(영어 발화+한국어 자막 영상은 STT 시 영어로 전사돼 재라벨이 필요).
 - 난이도·길이·자막 품질에 **편차**를 두어(짧고 또렷한 영상부터 길고 자막이 거친 영상까지) 검색·앵커가
   쉬운 조건과 어려운 조건을 모두 측정하게 한다.
-- 영상당 거부 타입을 섞는다(예: grounded ~22 · refuse-expected ~5 · ambiguous ~3 — 파일럿에서 조정).
+- 영상당 거부 타입을 섞는다(예: grounded ~22 · refuse-expected/correction-expected 합쳐 ~5 ·
+  ambiguous ~3 — 파일럿에서 조정).
 
 ### 작성 절차
 
@@ -175,14 +185,52 @@ overview 는 Chapter 의 `start_sec`(뭉툭)이라 Anchor 는 주로 factual 에
 
 ---
 
+## Expectation Eval
+
+**무엇을 재나** — 케이스의 거부 타입 라벨([거부 타입](#거부-타입-expectation))이 기대하는 행동
+(답변/거부)을 시스템이 실제로 따랐는지. 날조 방어 작업(#66)에서 "거부해야 할 질문에 답했나(과잉
+응답)", "답해야 할 질문을 거부했나(과잉 거부)"를 자동 감시하기 위해 도입했다.
+
+**판정** — 시스템 행동은 실행 레코드에서 판독한다: `predicted_anchor_secs` 비어 있지 않음 =
+**answered**(검증 통과 인용 존재), 빈 리스트 = **refused**(no_grounding), `predicted_route is None` =
+**crashed**(실행 실패). 라벨별 기대 행동:
+
+| expectation | 기대 행동 | 위반 |
+|---|---|---|
+| `grounded` | answered | refused 면 과잉 거부 신호 |
+| `correction-expected` | answered (정정 답변 + 인용) | refused 면 정정 근거 인용 실패 |
+| `refuse-expected` | refused | answered 면 과잉 응답(환각 신호) |
+| `ambiguous` | 채점 제외 (건수만 노출) | — |
+
+crashed 는 집계에서 제외하고 건수를 별도 노출한다(크래시를 거부로 위장하지 않기 위해).
+
+위반의 해석 예 — `grounded` 문항이 refused 로 나오면 "답이 자막에 있는데 시스템이 거부했다"는
+신호다. 단 원인이 과잉 거부(답변 자체를 거부)인지 인용 매칭 실패(답변은 맞는데 인용 문자열 대조
+탈락)인지는 이 채점만으로 구분되지 않으므로, 위반 case_id 의 답변 원문을 확인해 귀인한다.
+
+**한계 — answered ≠ 올바른 답변.** 이 채점은 검증 통과 인용의 **유무**만 본다. correction-expected
+케이스가 answered 라도 본문이 실제 정정인지 날조인지는 판정하지 못한다(인용 검증은 인용의 실재만
+보증하므로 — ADR 0016 한계 절). 내용 판정은 답변 원문 수동 검토 또는 후속 Generation Eval
+(LLM-as-Judge, #51) 소관이다. 결과는 `ExpectationEvalResult`(위반 case_id 목록 포함),
+`format_expectation_report`가 라벨별 준수율·위반 표와 함께 마크다운으로 낸다.
+
+---
+
 ## 실행 방법 (`python -m eval`)
 
 `python -m eval`(코드: `eval/cli.py`·`eval/__main__.py`)이 흐름을 한 명령으로 묶는다. 정답지 로드 →
-**full ask 그래프**(Router→Retrieve→Rerank?→Answer)로 실행 → routing·retrieval·anchor 채점 →
-마크다운 리포트 3종을 stdout 에 출력한다.
+**full ask 그래프**(Router→Retrieve→Rerank?→Answer)로 실행 → routing·retrieval·anchor·expectation
+채점 → 마크다운 리포트 4종을 stdout 에 출력한다.
 
 ```
 cd apps/api && PYTHONPATH=src uv run python -m eval
+```
+
+`--expectation` 플래그(쉼표 구분 라벨 목록)로 골든셋을 라벨 부분집합으로 좁혀 돌릴 수 있다 —
+표적 반복 실험용(예: 거짓 전제·거부 케이스만 반복 측정).
+
+```
+python -m eval --expectation refuse-expected,correction-expected
 ```
 
 - **전제조건**: full 그래프가 검색·답변을 돌리므로 Qdrant·임베더·리랭커·`OPENAI_API_KEY`가 필요하고,

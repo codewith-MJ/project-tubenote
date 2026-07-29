@@ -8,9 +8,11 @@ test_report 가, 라이브 배선(실제 OpenAI)은 U4 라이브 실행이 검�
 
 from typing import Any
 
+import pytest
+
 from application.retrieve_service import RetrievedChunk
 from domain.routing import Route
-from eval.cli import evaluate_full, evaluate_routing
+from eval.cli import evaluate_full, evaluate_routing, filter_cases_by_expectation
 from eval.schema import EvalCase, ExpectedSpan
 from graph.build import build_routing_graph
 from ports.llm_client import Message
@@ -109,8 +111,8 @@ def test_evaluate_routing_reports_mismatch_case() -> None:
     assert "0.0%" in report
 
 
-def test_evaluate_full_concatenates_three_reports() -> None:
-    """full 그래프 합성은 routing·retrieval·anchor 3리포트를 한 번에 낸다(라벨 없으면 skipped)."""
+def test_evaluate_full_concatenates_four_reports() -> None:
+    """full 그래프 합성은 routing·retrieval·anchor·expectation 4리포트를 한 번에 낸다."""
     graph = _FakeFullGraph(route="factual", chunk=_chunk("c1", 10, 20))
     cases = [
         _case("a", "칼파시가 만든 게 뭐야?", "factual"),
@@ -122,8 +124,11 @@ def test_evaluate_full_concatenates_three_reports() -> None:
     assert "Routing Eval 리포트" in report
     assert "Retrieval Eval 리포트" in report
     assert "Anchor Eval 리포트" in report
+    assert "Expectation Eval 리포트" in report
     # 라벨(expected_spans·expected_anchor_sec)이 없어 검색·앵커는 전부 skipped 로 렌더된다.
     assert "skipped" in report.lower() or "미라벨" in report
+    # 가짜 그래프는 citations=[] → 전 케이스 refused → grounded 기대 위반으로 잡힌다.
+    assert "refused" in report
 
 
 def test_evaluate_full_scores_labeled_case() -> None:
@@ -141,3 +146,45 @@ def test_evaluate_full_scores_labeled_case() -> None:
 
     # 검색 청크(10~20초)가 정답 구간(10~20초)을 덮으므로 coverage_recall = 1.0.
     assert "1.000" in report
+
+
+# --- --expectation 필터 ---------------------------------------------------------
+
+
+def _labeled_case(case_id: str, expectation: str) -> EvalCase:
+    return EvalCase(
+        case_id=case_id,
+        video_id=VIDEO_ID,
+        question="질문",
+        expected_route="factual",
+        expectation=expectation,  # type: ignore[arg-type]
+    )
+
+
+def test_filter_cases_by_expectation_returns_subset() -> None:
+    """지정한 라벨의 케이스만 남긴다(2단계 표적 반복용 부분집합 실행)."""
+    cases = [
+        _labeled_case("g1", "grounded"),
+        _labeled_case("r1", "refuse-expected"),
+        _labeled_case("c1", "correction-expected"),
+    ]
+
+    subset = filter_cases_by_expectation(cases, ["refuse-expected", "correction-expected"])
+
+    assert [case.case_id for case in subset] == ["r1", "c1"]
+
+
+def test_filter_cases_by_expectation_unknown_label_raises() -> None:
+    """미지의 라벨은 조용히 무시하지 않고 명시적으로 거부한다(오타가 빈 부분집합으로 위장 금지)."""
+    cases = [_labeled_case("g1", "grounded")]
+
+    with pytest.raises(ValueError, match="refuse-expectd"):
+        filter_cases_by_expectation(cases, ["refuse-expectd"])
+
+
+def test_filter_cases_by_expectation_empty_result_raises() -> None:
+    """필터 결과 0건이면 채점기의 빈 입력 에러보다 먼저 명확한 메시지로 실패한다."""
+    cases = [_labeled_case("g1", "grounded")]
+
+    with pytest.raises(ValueError, match="0건"):
+        filter_cases_by_expectation(cases, ["ambiguous"])

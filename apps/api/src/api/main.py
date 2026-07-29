@@ -110,6 +110,7 @@ def _make_ask_graph_provider(
                 sparse_index=sparse_index,
                 llm=llm,
                 reranker=reranker,
+                answer_temperature=settings.OPENAI_ANSWER_TEMPERATURE,
             )
         return cache["graph"]
 
