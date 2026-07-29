@@ -1,10 +1,10 @@
 # 평가(Evaluation) — 메트릭·Golden Set 포맷
 
 > 평가 하네스가 무엇을, 어떻게 측정하는지 정의한다. 메트릭이 구현되는 단위마다 이 문서에 한 항목씩
-> 채워 나가는 "자라는 문서"다. 현재 채워진 항목: **Routing·Retrieval·Anchor Eval**.
+> 채워 나가는 "자라는 문서"다. 현재 채워진 항목: **Routing·Retrieval·Anchor·Expectation Eval**.
 
 관련 코드: `apps/api/src/eval/` (`schema.py`·`golden_set.py`·`runner.py`·`routing_eval.py`·
-`retrieval_eval.py`·`anchor_eval.py`·`report.py`).
+`retrieval_eval.py`·`anchor_eval.py`·`expectation_eval.py`·`report.py`).
 설계 배경: [ADR 0005](./adr/0005-evaluation-baseline-before-multimodal.md), [ROADMAP.md](../ROADMAP.md) Phase 2.
 
 ---
@@ -185,14 +185,52 @@ overview 는 Chapter 의 `start_sec`(뭉툭)이라 Anchor 는 주로 factual 에
 
 ---
 
+## Expectation Eval
+
+**무엇을 재나** — 케이스의 거부 타입 라벨([거부 타입](#거부-타입-expectation))이 기대하는 행동
+(답변/거부)을 시스템이 실제로 따랐는지. 날조 방어 작업(#66)에서 "거부해야 할 질문에 답했나(과잉
+응답)", "답해야 할 질문을 거부했나(과잉 거부)"를 자동 감시하기 위해 도입했다.
+
+**판정** — 시스템 행동은 실행 레코드에서 판독한다: `predicted_anchor_secs` 비어 있지 않음 =
+**answered**(검증 통과 인용 존재), 빈 리스트 = **refused**(no_grounding), `predicted_route is None` =
+**crashed**(실행 실패). 라벨별 기대 행동:
+
+| expectation | 기대 행동 | 위반 |
+|---|---|---|
+| `grounded` | answered | refused 면 과잉 거부 신호 |
+| `correction-expected` | answered (정정 답변 + 인용) | refused 면 정정 근거 인용 실패 |
+| `refuse-expected` | refused | answered 면 과잉 응답(환각 신호) |
+| `ambiguous` | 채점 제외 (건수만 노출) | — |
+
+crashed 는 집계에서 제외하고 건수를 별도 노출한다(크래시를 거부로 위장하지 않기 위해).
+
+위반의 해석 예 — `grounded` 문항이 refused 로 나오면 "답이 자막에 있는데 시스템이 거부했다"는
+신호다. 단 원인이 과잉 거부(답변 자체를 거부)인지 인용 매칭 실패(답변은 맞는데 인용 문자열 대조
+탈락)인지는 이 채점만으로 구분되지 않으므로, 위반 case_id 의 답변 원문을 확인해 귀인한다.
+
+**한계 — answered ≠ 올바른 답변.** 이 채점은 검증 통과 인용의 **유무**만 본다. correction-expected
+케이스가 answered 라도 본문이 실제 정정인지 날조인지는 판정하지 못한다(인용 검증은 인용의 실재만
+보증하므로 — ADR 0016 한계 절). 내용 판정은 답변 원문 수동 검토 또는 후속 Generation Eval
+(LLM-as-Judge, #51) 소관이다. 결과는 `ExpectationEvalResult`(위반 case_id 목록 포함),
+`format_expectation_report`가 라벨별 준수율·위반 표와 함께 마크다운으로 낸다.
+
+---
+
 ## 실행 방법 (`python -m eval`)
 
 `python -m eval`(코드: `eval/cli.py`·`eval/__main__.py`)이 흐름을 한 명령으로 묶는다. 정답지 로드 →
-**full ask 그래프**(Router→Retrieve→Rerank?→Answer)로 실행 → routing·retrieval·anchor 채점 →
-마크다운 리포트 3종을 stdout 에 출력한다.
+**full ask 그래프**(Router→Retrieve→Rerank?→Answer)로 실행 → routing·retrieval·anchor·expectation
+채점 → 마크다운 리포트 4종을 stdout 에 출력한다.
 
 ```
 cd apps/api && PYTHONPATH=src uv run python -m eval
+```
+
+`--expectation` 플래그(쉼표 구분 라벨 목록)로 골든셋을 라벨 부분집합으로 좁혀 돌릴 수 있다 —
+표적 반복 실험용(예: 거짓 전제·거부 케이스만 반복 측정).
+
+```
+python -m eval --expectation refuse-expected,correction-expected
 ```
 
 - **전제조건**: full 그래프가 검색·답변을 돌리므로 Qdrant·임베더·리랭커·`OPENAI_API_KEY`가 필요하고,
